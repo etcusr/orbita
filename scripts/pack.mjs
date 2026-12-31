@@ -1,0 +1,39 @@
+// Bundle as a single portable HTML document without a framework or network access.
+import { readFile, writeFile, rename } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { Script } from 'node:vm';
+import score from '../src/score.js';
+// Fail before touching a working instrument if a preset or a script is invalid.
+for (const piece of score.presets) score.validate(piece);
+const root = fileURLToPath(new URL('../', import.meta.url));
+const read = file => readFile(join(root, file), 'utf8');
+const readData = async (file,type) => 'data:'+type+';base64,'+(await readFile(join(root,file))).toString('base64');
+const inline = (script,id) => {
+  new Script(script,{filename:id+'.js'});
+  if (/<\/script/i.test(script)) throw new Error('Unescaped script end in '+id);
+  return '<script id="'+id+'">\n'+script+'\n</script>';
+};
+const scripts = async names => (await Promise.all(names.map(name=>read(name+'.js')))).join('\n');
+let [page,styles,icon,engine,controls,manrope,prata] = await Promise.all([
+  read('src/shell.html'), read('src/style.css'), readData('assets/orbita.svg','image/svg+xml'),
+  scripts(['assets/samples','src/icons','src/score','src/sun','src/planets','src/constellation','src/scene','src/keys','src/audio','src/transport']),
+  scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
+]);
+styles+='\n'+await read('src/performance.css');
+for (const [asset,type] of [['sky.png','image/png'], ['fonts/Manrope.ttf','font/ttf'], ['fonts/Prata.ttf','font/ttf']]) {
+  const name='../assets/'+asset;
+  if (!styles.includes(name)) throw new Error('Missing reference to '+asset);
+  styles=styles.replaceAll(name,await readData('assets/'+asset,type));
+}
+styles+='\n/*\n'+manrope+'\n'+prata+'\n*/\n';
+page=page.replaceAll('assets/orbita.svg',icon)
+  .replace('<link rel="stylesheet" href="src/style.css">',()=>'<style id="theme">\n'+styles+'</style>')
+  .replace('<!-- scripts -->',()=>inline(engine,'engine')+'\n  '+inline(controls,'controls'));
+if (page.includes('src="src/') || page.includes('src="assets/') || !page.includes('<script id="controls">')) {
+  throw new Error('Bundle contains unresolved assets or scripts');
+}
+const dest = join(root,'index.html');
+await writeFile(dest+'.new',page);
+await rename(dest+'.new',dest);
+console.log('index.html · '+(Buffer.byteLength(page)/1048576).toFixed(2)+' MiB');

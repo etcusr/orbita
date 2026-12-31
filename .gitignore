@@ -1,0 +1,9 @@
+.originals/
+.scratch/
+.impeccable.md
+.DS_Store
+__pycache__/
+index.html.new
+node_modules/
+.env
+.env.*

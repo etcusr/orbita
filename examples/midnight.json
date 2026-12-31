@@ -1,0 +1,265 @@
+{
+  "orbita": 1,
+  "score": {
+    "name": "После полуночи",
+    "bpm": 64,
+    "key": 2,
+    "scale": 2,
+    "space": 73,
+    "planets": [
+      {
+        "id": 0,
+        "name": "Ио",
+        "voice": 2,
+        "degree": 11,
+        "period": 16,
+        "offset": 5.25,
+        "volume": 39,
+        "muted": false,
+        "hits": [
+          1,
+          7
+        ]
+      },
+      {
+        "id": 6,
+        "name": "Веста",
+        "voice": 0,
+        "degree": 9,
+        "period": 16,
+        "offset": 9,
+        "volume": 68,
+        "muted": false,
+        "hits": [
+          12
+        ]
+      },
+      {
+        "id": 1,
+        "name": "Рея",
+        "voice": 0,
+        "degree": 8,
+        "period": 16,
+        "offset": 1.5,
+        "volume": 63,
+        "muted": false,
+        "hits": [
+          15
+        ]
+      },
+      {
+        "id": 2,
+        "name": "Лира",
+        "voice": 1,
+        "degree": 7,
+        "period": 16,
+        "offset": 7.5,
+        "volume": 55,
+        "muted": false,
+        "hits": [
+          2,
+          14
+        ]
+      },
+      {
+        "id": 3,
+        "name": "Мира",
+        "voice": 0,
+        "degree": 5,
+        "period": 16,
+        "offset": 11,
+        "volume": 61,
+        "muted": false,
+        "hits": [
+          0
+        ]
+      },
+      {
+        "id": 4,
+        "name": "Атлас",
+        "voice": 1,
+        "degree": 4,
+        "period": 8,
+        "offset": 7.5,
+        "volume": 51,
+        "muted": false,
+        "hits": [
+          0,
+          4
+        ]
+      },
+      {
+        "id": 7,
+        "name": "Эхо",
+        "voice": 0,
+        "degree": -4,
+        "period": 16,
+        "offset": 3,
+        "volume": 77,
+        "muted": false,
+        "hits": [
+          7,
+          15
+        ]
+      },
+      {
+        "id": 5,
+        "name": "Оберон",
+        "voice": 0,
+        "degree": -7,
+        "period": 16,
+        "offset": 9,
+        "volume": 79,
+        "muted": false,
+        "hits": [
+          1,
+          9
+        ]
+      }
+    ],
+    "loop": {
+      "length": 32,
+      "grid": 0.25,
+      "muted": false,
+      "solo": false,
+      "notes": [
+        {
+          "id": 2,
+          "beat": 0
+        },
+        {
+          "id": 1,
+          "beat": 1
+        },
+        {
+          "id": 4,
+          "beat": 2.5
+        },
+        {
+          "id": 1,
+          "beat": 3.75
+        },
+        {
+          "id": 3,
+          "beat": 4
+        },
+        {
+          "id": 2,
+          "beat": 5.5
+        },
+        {
+          "id": 0,
+          "beat": 6.25
+        },
+        {
+          "id": 1,
+          "beat": 7.5
+        },
+        {
+          "id": 6,
+          "beat": 8
+        },
+        {
+          "id": 2,
+          "beat": 9
+        },
+        {
+          "id": 1,
+          "beat": 9.75
+        },
+        {
+          "id": 4,
+          "beat": 10.5
+        },
+        {
+          "id": 5,
+          "beat": 11.5
+        },
+        {
+          "id": 2,
+          "beat": 12
+        },
+        {
+          "id": 3,
+          "beat": 13
+        },
+        {
+          "id": 4,
+          "beat": 14.5
+        },
+        {
+          "id": 1,
+          "beat": 16
+        },
+        {
+          "id": 6,
+          "beat": 16.75
+        },
+        {
+          "id": 1,
+          "beat": 17.25
+        },
+        {
+          "id": 2,
+          "beat": 18
+        },
+        {
+          "id": 0,
+          "beat": 20
+        },
+        {
+          "id": 3,
+          "beat": 20.75
+        },
+        {
+          "id": 1,
+          "beat": 21.5
+        },
+        {
+          "id": 4,
+          "beat": 23
+        },
+        {
+          "id": 6,
+          "beat": 24
+        },
+        {
+          "id": 1,
+          "beat": 25
+        },
+        {
+          "id": 2,
+          "beat": 25.5
+        },
+        {
+          "id": 5,
+          "beat": 27
+        },
+        {
+          "id": 4,
+          "beat": 27.5
+        },
+        {
+          "id": 3,
+          "beat": 28
+        },
+        {
+          "id": 2,
+          "beat": 29.25
+        },
+        {
+          "id": 4,
+          "beat": 30
+        },
+        {
+          "id": 5,
+          "beat": 30
+        },
+        {
+          "id": 2,
+          "beat": 31
+        }
+      ]
+    }
+  }
+}

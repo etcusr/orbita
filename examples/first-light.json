@@ -1,0 +1,113 @@
+{
+  "orbita": 1,
+  "score": {
+    "name": "Первый свет",
+    "bpm": 68,
+    "key": 5,
+    "scale": 1,
+    "space": 77,
+    "planets": [
+      {
+        "id": 0,
+        "name": "Ио",
+        "voice": 2,
+        "degree": 11,
+        "period": 12,
+        "offset": 4.5,
+        "volume": 41,
+        "muted": false,
+        "hits": [
+          6,
+          11
+        ]
+      },
+      {
+        "id": 1,
+        "name": "Рея",
+        "voice": 0,
+        "degree": 8,
+        "period": 16,
+        "offset": 10.25,
+        "volume": 69,
+        "muted": false,
+        "hits": [
+          0,
+          4,
+          8,
+          13
+        ]
+      },
+      {
+        "id": 2,
+        "name": "Лира",
+        "voice": 1,
+        "degree": 5,
+        "period": 20,
+        "offset": 2,
+        "volume": 58,
+        "muted": false,
+        "hits": [
+          1,
+          5,
+          11,
+          13,
+          16
+        ]
+      },
+      {
+        "id": 3,
+        "name": "Мира",
+        "voice": 0,
+        "degree": 2,
+        "period": 16,
+        "offset": 6.5,
+        "volume": 66,
+        "muted": false,
+        "hits": [
+          2,
+          5,
+          7,
+          10,
+          14
+        ]
+      },
+      {
+        "id": 4,
+        "name": "Атлас",
+        "voice": 1,
+        "degree": 0,
+        "period": 24,
+        "offset": 23,
+        "volume": 70,
+        "muted": false,
+        "hits": [
+          0,
+          4,
+          10,
+          12,
+          16,
+          20,
+          23
+        ]
+      },
+      {
+        "id": 5,
+        "name": "Оберон",
+        "voice": 0,
+        "degree": -3,
+        "period": 32,
+        "offset": 18,
+        "volume": 72,
+        "muted": false,
+        "hits": [
+          3,
+          11,
+          16,
+          22,
+          26,
+          30
+        ]
+      }
+    ]
+  }
+}

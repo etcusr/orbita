@@ -1,0 +1,1010 @@
+(function() {
+  'use strict';
+  const S=window.OrbitaScore;
+  const $=id=>document.getElementById(id);
+  const on=(id,fn)=>$(id).addEventListener('click',fn);
+  const label=(el,text,title=text)=>{ el.setAttribute('aria-label',text); el.title=title; };
+  const pad=n=>String(n).padStart(2,'0');
+  const duration=t=>pad(Math.floor(t/60))+':'+pad(Math.floor(t%60));
+  const tonality=s=>S.notes[s.key]+' '+S.scales[s.scale].name;
+  const beats=n=>n+([4,24,32].includes(n)?' доли':' долей');
+  const planet=id=>score.planets.find(p=>p.id===id);
+  const selected=()=>planet(sky.selected);
+  const option=(value,text)=>new Option(text,String(value));
+  const dialog=$('dialog');
+  const modalBody=$('dialog-body');
+  const prefs='orbita.v1.';
+  function read(key,fallback) {
+    try { return JSON.parse(localStorage.getItem(prefs+key)) ?? fallback; }
+    catch { return fallback; }
+  }
+  function write(key,value) {
+    try { localStorage.setItem(prefs+key,JSON.stringify(value)); return true; }
+    catch { return false; }
+  }
+  function library() {
+    const data=read('library',[]);
+    if (!Array.isArray(data)) return [];
+    return data.flatMap(item=>{ try { return [S.validate(item)]; } catch { return []; } });
+  }
+  let index=0, score=S.clone(S.presets[0]), dirty=false, origin='preset';
+  let volume=Number(read('volume',75));
+  if (!Number.isInteger(volume)||volume<0||volume>100) volume=75;
+  let previousVolume=volume||75;
+  const draft=read('draft');
+  if (draft) {
+    try {
+      score=S.validate(draft.score);
+      index=Number.isInteger(draft.index)&&S.presets[draft.index]?draft.index:0;
+      origin=['preset','saved','generated','file'].includes(draft.origin)?draft.origin:'file';
+      dirty=!!draft.dirty;
+    } catch { /* Start with the first piece when a draft came from another format. */ }
+  }
+
+  let raf=0, toastTimer, lastStep=-1, recording=false, inTake=false;
+  function notify(message) {
+    clearTimeout(toastTimer);
+    $('notice').textContent=message;
+    $('notice').hidden=false;
+    toastTimer=setTimeout(()=>$('notice').hidden=true,2900);
+  }
+  function soundError(error) {
+    console.error(error);
+    notify('Звук недоступен. Проверьте разрешение на воспроизведение в браузере.');
+  }
+  const audio=new OrbitaAudio();
+  const clock=new OrbitaTransport(audio,updatePlayer,soundError);
+  const keys=new OrbitaKeys($('pads'),{
+    layout:read('keyboard',0), hit:perform, release:()=>roll.commitStep(),
+    point(id) {
+      sky.pointed=id;
+      invalidate();
+    },
+    settings(id) {
+      if (echo.active) return perform(planet(id));
+      stopRecording();
+      if (dialog.open) dialog.close();
+      if (document.body.classList.contains('focused')) toggleFocus();
+      choosePlanet(id,true);
+    }
+  });
+  const roll=new OrbitaRoll({edit,hit:audition,notify});
+  let wasPlaying=false;
+  const echo=new OrbitaEcho({
+    sound:audio,invalidate,paint:paintEcho,error:soundError,
+    highlight(id,age) { sky.flash(id,true,performance.now()-age*1000);keys.flash(id,true); },
+    enter() {
+      if (dialog.open) dialog.close();
+      if (roll.zoomed) roll.zoom(false);
+      wasPlaying=clock.playing||clock.pending;
+      clock.pause();
+      closeEditor();
+      closeKey();
+      closeLights();
+      $('notice').hidden=$('hint').hidden=true;
+      switchEcho(true);
+    },
+    leave(resume) {
+      switchEcho(false);
+      if (resume && wasPlaying) clock.play();
+    }
+  });
+  const sky=new OrbitaSky($('field'),{
+    invalidate,choose:choosePlanet,drag:dragPlanet,toggle:changeHit,blank:()=>closeEditor(),isRecording:()=>recording||echo.active,
+    hint(hit) {
+      keys.link(hit?.id);
+      const p=planet(hit?.id);
+      const action=p?.hits.includes(hit?.step)?'убрать':'добавить';
+      $('hint').hidden=!p || sky.readOnly || !!selected();
+      if (p) $('hint').lastElementChild.textContent=hit.body?
+        'Нажмите для настройки или потяните по орбите':'Нажмите, чтобы '+action+' ноту · '+p.name;
+    }
+  });
+  sky.names=read('names',true)!==false;
+  const effects=[...$('lights-panel').children];
+  function setLights(mode) {
+    sky.mode=effects.some(b=>b.dataset.effect===mode)?mode:'constellation';
+    for (const b of effects) b.setAttribute('aria-pressed',String(b.dataset.effect===sky.mode));
+    sky.lights.clear();
+    invalidate();
+  }
+  function closeLights() {
+    $('lights-panel').hidden=true;
+    $('lights').setAttribute('aria-expanded','false');
+  }
+  function updateFocusLabel() {
+    const key=keys.layout?'V':'F';
+    $('focus').title='Скрыть интерфейс ('+key+')';
+    $('exit-focus').title='Показать интерфейс ('+key+')';
+  }
+  function invalidate() {
+    if (!raf) raf=requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    raf=0;
+    echo.tick();
+    clock.pulses((id,live,age)=>{
+      sky.flash(id,live,now-age);
+      keys.flash(id,live);
+    });
+    const time=clock.seconds, beat=clock.beat;
+    const timeStr=duration(time);
+    if ($('clock').textContent!==timeStr) $('clock').textContent=timeStr;
+    sky.draw(beat,time,now);
+    roll.tick(beat);
+    if (clock.metronome) $('metro').classList.toggle('beat',clock.playing && beat%1<.15);
+    const p=selected();
+    if (p) {
+      const current=Math.floor(S.mod(beat+p.offset,p.period));
+      if (current!==lastStep) {
+        $('steps').children[lastStep]?.classList.remove('now');
+        $('steps').children[current]?.classList.add('now');
+        lastStep=current;
+      }
+    }
+    if (clock.playing||sky.active(now)||echo.playing) invalidate();
+  }
+  function updatePlayer() {
+    const playing=clock.playing;
+    if (!playing) stopRecording();
+    for (const id of ['play','compact-play']) {
+      const text=playing?'Пауза':'Играть';
+      label($(id),text,text+' (пробел)');
+      $(id).innerHTML=icon(playing?'pause':'play',id==='play'?26:21);
+    }
+    invalidate();
+  }
+  function play() {
+    if (roll.entering) roll.stepMode(false);
+    if (clock.pending||clock.playing) clock.pause();
+    else clock.play();
+  }
+  async function audition(p,force=false,live=false) {
+    if (!p || (!force && (p.muted||!p.volume))) return;
+    const ev=S.note(score,p,clock.beat);
+    try {
+      await audio.unlock();
+      audio.play(ev);
+      sky.flash(p.id,live);
+      keys.flash(p.id,live);
+      if (dialog.open && $('mapped')) {
+        const row=$('mapped').children[score.planets.indexOf(p)]?.firstChild;
+        if (row && !sky.motion.matches) row.animate([{background:'#f3ca8d40'},{background:'transparent'}],{duration:280});
+      }
+    } catch(err) { soundError(err); }
+  }
+  function perform(p) {
+    if (!p) return;
+    if (echo.active) {
+      if (echo.phase==='answer' && !p.muted && p.volume) {
+        audition(p,false,true);
+        echo.answer(p.id);
+      }
+      return;
+    }
+    if (p.muted||!p.volume) {
+      notify(p.name+' · Звук планеты выключен');
+      return;
+    }
+    const beat=clock.beat;
+    audition(p,false,true);
+    if (roll.entering && !dialog.open) return roll.enter(p);
+    if (!recording) return;
+    const before=inTake?null:snapshot();
+    const loop=score.loop??=S.createLoop();
+    const note=S.putNote(loop,p.id,beat);
+    if (!note) {
+      const target=S.snapBeat(loop,beat);
+      const existing=S.matchingNote(loop,p.id,target);
+      if (existing) clock.performed(existing,beat);
+      else if (loop.notes.length>=S.maxLoopNotes) {
+        stopRecording();
+        notify('Партия заполнена · 256 нот');
+      }
+      return;
+    }
+    // The transport reads the same score on its next scheduling pass.
+    // No resync between finger taps, so simultaneous notes sound together.
+    clock.performed(note,beat);
+    dirty=true;
+    $('dirty').hidden=false;
+    if (!inTake) remember(before);
+    inTake=true;
+    write('draft',{score,index,dirty,origin});
+    roll.update(score,true,keys.layout);
+    invalidate();
+  }
+  function stopRecording() {
+    if (!recording) return;
+    recording=inTake=false;
+    document.body.classList.remove('recording');
+    roll.update(score,false,keys.layout);
+  }
+  function toggleRecord() {
+    if (recording) return stopRecording();
+    if (roll.entering) roll.stepMode(false);
+    if (document.body.classList.contains('focused')) toggleFocus();
+    closeEditor();
+    closeKey();
+    closeLights();
+    $('hint').hidden=true;
+    if (score.loop?.muted) edit(()=>score.loop.muted=false);
+    recording=true;
+    document.body.classList.add('recording');
+    roll.expand(true);
+    roll.update(score,true,keys.layout);
+    if (!clock.playing) clock.play();
+    invalidate();
+  }
+  function showRoll(open) {
+    if (!open) {
+      stopRecording();
+      if (clock.metronome) metronome(false);
+    }
+    else closeEditor();
+    roll.expand(open);
+    invalidate();
+  }
+  function metronome(on) {
+    if (on) {
+      if (document.body.classList.contains('focused')) toggleFocus();
+      if (!roll.open) showRoll(true);
+    }
+    clock.setMetronome(on);
+    $('metro').setAttribute('aria-pressed',String(on));
+    $('metro').classList.remove('beat');
+    $('metro').title=(on?'Отключить':'Включить')+' метроном (B)';
+    if (on && !clock.playing) notify('Метроном зазвучит во время игры или записи');
+    invalidate();
+  }
+  function range(id,value,unit='') {
+    const el=$(id);
+    el.value=value;
+    el.setAttribute('aria-valuetext',value+unit);
+    el.style.setProperty('--progress',((value-el.min)/(el.max-el.min)*100)+'%');
+  }
+  function updateVolume(v) {
+    volume=v;
+    if (v>0) previousVolume=v;
+    range('volume',v,'%');
+    label($('mute'),v?'Выключить звук':'Включить звук',(v?'Выключить звук':'Включить звук')+' (M)');
+    $('mute').innerHTML=icon(v?'speaker':'mute',22);
+    $('echo-volume').innerHTML=icon(v?'speaker':'mute',20);
+    label($('echo-volume'),$('mute').getAttribute('aria-label'),$('mute').title);
+    audio.volume(v/100);
+    write('volume',v);
+    if (echo.active) paintEcho();
+  }
+  function updateNames() {
+    $('names').setAttribute('aria-pressed',sky.names);
+    $('names').title=sky.names?'Скрыть названия':'Показать названия';
+    $('names').innerHTML=icon(sky.names?'eye':'hidden',21);
+    invalidate();
+  }
+
+  const undo=[], redo=[];
+  const snapshot=()=>JSON.stringify({score,dirty,origin,index});
+  function historyState() {
+    $('undo').disabled=!undo.length;
+    $('redo').disabled=!redo.length;
+  }
+  function remember(before) {
+    if (!before || before===snapshot()) return;
+    if (undo.at(-1)!==before) undo.push(before);
+    if (undo.length>90) undo.shift();
+    redo.length=0;
+    historyState();
+  }
+  function restore(from,to) {
+    if (!from.length) return;
+    stopRecording();
+    to.push(snapshot());
+    const state=JSON.parse(from.pop());
+    const reset=state.index!==index||state.origin!==origin||state.score.name!==score.name;
+    ({score,index,dirty,origin}=state);
+    if (reset || !selected()) closeEditor();
+    update(reset);
+  }
+  function update(reset=false) {
+    $('counter').textContent=origin==='preset'?'Система '+pad(index+1)+' / '+pad(S.presets.length):
+      {saved:'Моя система',generated:'Случайная система',file:'Из файла'}[origin];
+    $('dirty').hidden=!dirty;
+    $('title').textContent=score.name;
+    $('title').title=score.name;
+    $('bpm-value').innerHTML=score.bpm+' <small>BPM</small>';
+    $('space-value').textContent=score.space+'%';
+    range('bpm',score.bpm,' ударов в минуту');
+    range('space',score.space,'%');
+    $('key-value').textContent=tonality(score);
+    $('add').disabled=score.planets.length>=S.names.length;
+    $('add').title=$('add').disabled?'В одной системе до восьми планет':'Добавить планету';
+    updateKey();
+    historyState();
+    sky.load(score);
+    audio.prepare(score);
+    clock.sync(score,reset);
+    if (reset) sky.clear();
+    keys.update(score);
+    keys.select(sky.selected);
+    roll.update(score,recording,keys.layout);
+    if (reset) {
+      if (clock.metronome) metronome(false);
+      if (roll.zoomed) roll.zoom(false);
+      roll.expand(!!score.loop?.notes.length);
+    }
+    if (selected()) updateEditor();
+    write('draft',{score,index,dirty,origin});
+    invalidate();
+  }
+  function edit(fn) {
+    inTake=false;
+    const before=snapshot();
+    fn();
+    if (snapshot()===before) return;
+    dirty=true;
+    remember(before);
+    update();
+  }
+  function openScore(s,from,idx=index) {
+    stopRecording();
+    const before=snapshot();
+    closeEditor();
+    closeKey();
+    closeLights();
+    if (dialog.open) dialog.close();
+    score=S.clone(s);
+    index=idx;
+    dirty=false;
+    origin=from;
+    remember(before);
+    update(true);
+  }
+  function stepSystem(direction) {
+    const idx=origin==='preset'?S.mod(index+direction,S.presets.length):(direction>0?0:S.presets.length-1);
+    openScore(S.presets[idx],'preset',idx);
+  }
+
+  // Group all pointer movement on a slider or orbit into one undo operation.
+  function slider(id,change) {
+    let before=null;
+    $(id).addEventListener('input',e=>{
+      inTake=false;
+      before??=snapshot();
+      const value=Number(e.target.value);
+      change(value);
+      dirty=true;
+      range(id,value,id==='bpm'?' ударов в минуту':'%');
+      $('dirty').hidden=false;
+      if (id==='space') audio.space(value/100);
+      else clock.sync(score);
+      if (id==='gain') sky.load(score);
+    });
+    $(id).addEventListener('change',()=>{
+      remember(before);
+      before=null;
+      update();
+      if (id==='gain'&&!clock.playing) audition(selected());
+    });
+  }
+  let dragStart;
+  function dragPlanet(id,turn,done) {
+    const p=planet(id);
+    if (!p) return;
+    if (done) {
+      remember(dragStart);
+      dragStart=null;
+      update();
+      if (!clock.playing) audition(p);
+      return;
+    }
+    dragStart??=snapshot();
+    p.offset=S.mod(Math.round((turn*p.period-clock.beat)*8)/8,p.period);
+    dirty=true;
+    clock.sync(score);
+    invalidate();
+  }
+  function changeHit(id,step) {
+    const p=planet(id);
+    if (!p || step>=p.period) return;
+    const wasOn=p.hits.includes(step);
+    edit(()=>S.toggle(p,step));
+    if (!wasOn) audition(p);
+    if (!selected()) notify(p.name+' · '+(wasOn?'Нота убрана':'Нота добавлена'));
+  }
+  function addPlanet() {
+    stopRecording();
+    const id=S.names.findIndex((_,i)=>!planet(i));
+    if (id===-1) return;
+    const p=S.createPlanet(id);
+    edit(()=>score.planets.push(p));
+    choosePlanet(id);
+  }
+  let editorFromKey=false;
+  function closeEditor(returnFocus=false) {
+    if (returnFocus) {
+      const target=editorFromKey?keys.keys.get(sky.selected):sky.buttons.get(sky.selected);
+      target?.focus({preventScroll:true});
+    }
+    editorFromKey=false;
+    sky.selected=null;
+    keys.select(null);
+    $('editor').hidden=true;
+    invalidate();
+  }
+  function choosePlanet(id,fromKey=false) {
+    const p=planet(id);
+    if (!p) return;
+    if (recording || echo.active || document.body.classList.contains('focused')) { perform(p);return; }
+    if (roll.zoomed) roll.zoom(false);
+    if (sky.selected===id) { closeEditor(fromKey);return; }
+    closeKey();
+    editorFromKey=fromKey;
+    sky.selected=id;
+    keys.select(id);
+    $('hint').hidden=true;
+    const pos=sky.positions?.find(q=>q.p.id===id);
+    $('notice').hidden=true;
+    const editor=$('editor');
+    editor.hidden=false;
+    editor.classList.toggle('west',pos?.x>sky.w-390 && sky.w>720);
+    editor.scrollTop=0;
+    updateEditor();
+    if (fromKey || document.activeElement?.matches('.body:focus-visible')) $('voice').focus({preventScroll:true});
+    audition(p);
+    invalidate();
+  }
+  function portrait(canvas,id) {
+    const c=canvas.getContext('2d');
+    c.clearRect(0,0,canvas.width,canvas.height);
+    PlanetArt.draw(c,id,canvas.width/2,canvas.height/2,id===4?31:37,-.7,-.71,0);
+  }
+  function updateEditor() {
+    const p=selected();
+    if (!p) return;
+    $('planet-name').textContent=p.name;
+    $('editor').style.setProperty('--planet',PlanetArt.color(p.id));
+    portrait($('portrait'),p.id);
+    $('silence').innerHTML=icon(p.muted?'mute':'speaker',18);
+    label($('silence'),p.muted?'Включить планету':'Заглушить планету');
+    $('voice').value=p.voice;
+    $('pitch').replaceChildren(...Array.from({length:22},(_,i)=>option(i-7,S.pitch(score,i-7))));
+    $('pitch').value=p.degree;
+    $('pitch-down').disabled=p.degree===-7;
+    $('pitch-up').disabled=p.degree===14;
+    range('gain',p.volume,'%');
+    $('period').value=p.period;
+    const steps=$('steps');
+    if (steps.children.length!==p.period) {
+      steps.replaceChildren();
+      for (let j=0;j<p.period;j++) {
+        const el=document.createElement('button');
+        el.textContent=j+1;
+        el.setAttribute('aria-label','Доля '+(j+1));
+        el.addEventListener('click',()=>changeHit(sky.selected,j));
+        steps.append(el);
+      }
+    }
+    const columns={4:4,6:6,8:8,12:6,16:8,20:5,24:6,32:8};
+    steps.style.gridTemplateColumns='repeat('+columns[p.period]+',1fr)';
+    [...steps.children].forEach((el,j)=>{
+      el.setAttribute('aria-pressed',p.hits.includes(j));
+      el.classList.remove('now');
+    });
+    lastStep=-1;
+    $('remove').disabled=score.planets.length===1;
+    $('listen').disabled=p.volume===0;
+    invalidate();
+  }
+  function updateKey() {
+    for (const [id,value] of [['roots',score.key],['scales',score.scale]]) {
+      [...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',i===value));
+    }
+  }
+  function closeKey() {
+    $('key-panel').hidden=true;
+    $('key').setAttribute('aria-expanded','false');
+  }
+  function toggleFocus() {
+    stopRecording();
+    if (clock.metronome) metronome(false);
+    if (roll.zoomed) roll.zoom(false);
+    const focused=document.body.classList.toggle('focused');
+    closeEditor();
+    closeKey();
+    closeLights();
+    $('hint').hidden=true;
+    $('compact').hidden=!focused;
+    (focused?$('exit-focus'):$('focus')).focus({preventScroll:true});
+    invalidate();
+  }
+
+  function show(title,html) {
+    stopRecording();
+    closeKey();
+    closeLights();
+    $('notice').hidden=true;
+    $('dialog-title').textContent=title;
+    modalBody.innerHTML=html;
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  function showHelp() {
+    show('Как играть',`
+      <div class="instructions">
+        <p><strong>Сыграйте на клавиатуре.</strong> Нажмите цифру под нужной планетой или коснитесь её неподвижной клавиши. Можно нажать несколько сразу. Для настройки удерживайте Shift и нажмите цифру.</p>
+        <p><strong>Попробуйте «Эхо».</strong> Откройте «Клавиши» и запустите «Эхо». Повторяйте ноты в своём темпе. «На слух» скроет подсветку, а «В партию» добавит фразу к вашей записи.</p>
+        <p><strong>Запишите партию.</strong> Нажмите «Запись» и играйте. По умолчанию фраза повторяется каждые восемь долей. «Стоп» завершает запись, пока музыка продолжает звучать. Ноты можно добавлять и убирать в сетке.</p>
+        <p><strong>Сочиняйте без спешки.</strong> Нажмите P и сыграйте на клавишах. Когда отпустите все клавиши аккорда, курсор перейдёт к следующей ячейке. Стрелка вправо пропускает шаг. Пробел включит музыку.</p>
+        <p><strong>Переместите ноту.</strong> Потяните её по сетке или выберите стрелками и сдвиньте с Shift. Enter добавляет или убирает ноту. В крупной сетке Page Up и Page Down листают фрагменты.</p>
+        <p><strong>Сыграйте с орбитами.</strong> Каждая планета играет одну ноту при встрече со светлой точкой. «Соло» оставит только вашу партию.</p>
+        <p><strong>Придумайте ритм.</strong> Нажмите на орбиту, чтобы поставить ноту, и на точку, чтобы её убрать. Перетащите планету вдоль орбиты, чтобы сместить партию во времени.</p>
+        <p><strong>Выберите планету.</strong> Меняйте инструмент, высоту ноты и число долей за оборот. Кнопки с цифрами в настройках включают и выключают ноты.</p>
+        <p><strong>Сохраните находку.</strong> Коллекция хранится в этом браузере. Через «Экспорт» можно скачать звук, дорожки MIDI или файл системы.</p>
+        <p><strong>Подарите музыку.</strong> Создайте открытку с посланием. Её можно слушать отдельно или открыть в «Коллекции», чтобы изменить мелодию.</p>
+      </div>
+      <div class="shortcuts">
+        <div>Играть или приостановить <kbd>Пробел</kbd></div>
+        <div>Сыграть отдельную ноту <kbd>1 – 8</kbd></div>
+        <div>Настроить планету <kbd>Shift + 1 – 8</kbd></div>
+        <div>Сыграть в «Эхо» <kbd>E</kbd></div>
+        <div>Начать и закончить запись <kbd>T</kbd></div>
+        <div>Метроном для репетиции <kbd>B</kbd></div>
+        <div>Открыть редактор партии <kbd>L</kbd></div>
+        <div>Увеличить сетку <kbd>Z</kbd></div>
+        <div>Вводить аккорды по шагам <kbd>P</kbd></div>
+        <div>Переключить систему <kbd>← →</kbd></div>
+        <div>Сдвинуть выбранную планету <kbd>Shift + ← →</kbd></div>
+        <div>Случайная система <kbd>R</kbd></div>
+        <div>Скрыть интерфейс <kbd>V</kbd></div>
+        <div>Включить или выключить звук <kbd>M</kbd></div>
+        <div>Отменить правку <kbd>⌘ / Ctrl + Z</kbd></div>
+      </div>
+      <button id="got-it" class="primary">К орбитам</button>`);
+    on('got-it',()=>dialog.close());
+  }
+  function showKeyboard() {
+    show('Клавиши',`
+      <p>Сыграйте на клавиатуре или коснитесь клавиши на экране. Удерживайте Shift для настройки планеты.</p>
+      <div class="choices three" id="layouts">
+        <button aria-label="Цифры 1–8">12345678</button><button aria-label="Латиница ASDFGHJK">ASDFGHJK</button><button aria-label="Кириллица ФЫВАПРОЛ">ФЫВАПРОЛ</button>
+      </div>
+      <div id="mapped"></div>
+      <p class="caption">Цифры 1–8 и правый цифровой блок работают при любой раскладке. Буквы привязаны к положению клавиш.</p>
+      <div class="key-actions">
+        <button id="start-echo" class="with-icon action" title="Послушать фразу и повторить её (E)">${icon('ear',19)}Сыграть в «Эхо»</button>
+        <button id="ready" class="primary">К инструменту</button>
+      </div>`);
+    const render=()=>{
+      const list=$('mapped');
+      list.replaceChildren();
+      [...$('layouts').children].forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===keys.layout)));
+      score.planets.forEach((p,i)=>{
+        const row=document.createElement('div');
+        row.innerHTML='<button><kbd></kbd><canvas width="104" height="72" aria-hidden="true"></canvas><b></b><small></small></button><button class="square">'+icon('tune',18)+'</button>';
+        const name=OrbitaKeys.layouts[keys.layout][i];
+        row.querySelector('kbd').textContent=name;
+        PlanetArt.draw(row.querySelector('canvas').getContext('2d'),p.id,52,36,p.id===4?24:29,-.72,-.69,0);
+        row.querySelector('b').textContent=p.name;
+        row.querySelector('small').textContent=S.pitch(score,p.degree)+' · '+S.voices[p.voice];
+        row.firstChild.onclick=()=>perform(p);
+        label(row.lastChild,'Настроить · '+p.name);
+        row.lastChild.onclick=()=>{dialog.close();closeEditor();choosePlanet(p.id,true);};
+        list.append(row);
+      });
+    };
+    [...$('layouts').children].forEach((b,i)=>b.onclick=()=>{
+      keys.layout=i;
+      write('keyboard',i);
+      keys.update(score);
+      keys.select(sky.selected);
+      roll.update(score,recording,keys.layout);
+      updateFocusLabel();
+      render();
+    });
+    render();
+    on('ready',()=>dialog.close());
+    on('start-echo',startEcho);
+  }
+
+  function startEcho() {
+    if (document.body.classList.contains('focused')) toggleFocus();
+    if (!echo.start(score)) {
+      if (dialog.open) dialog.close();
+      notify('Для «Эха» включите звук хотя бы у двух планет.');
+    }
+  }
+  function switchEcho(open) {
+    document.body.classList.toggle('echoing',open);
+    for (const id of ['echo-nav','echo-copy','echo-desk']) $(id).hidden=!open;
+    if (!open) keys.select(null);
+    sky.clear();
+    invalidate();
+  }
+  function paintEcho() {
+    const listening=echo.playing||echo.phase==='prepare';
+    const hold=echo.phase==='hold';
+    const last=echo.round===OrbitaEcho.rounds;
+    const next=echo.steps[echo.index];
+    const indexOf=id=>score.planets.findIndex(p=>p.id===id);
+    const keyOf=id=>OrbitaKeys.layouts[keys.layout][indexOf(id)];
+    $('echo-round').textContent='Эхо · '+echo.round+' из '+OrbitaEcho.rounds;
+    $('echo-state').textContent=echo.done?(last?'Все пять сыграны':'Получилось'):(hold?'Пауза':listening?'Слушайте':'Теперь вы');
+    let tip=listening?'Запомните порядок нот':hold?'Нажмите «Повторить», когда будете готовы':
+      echo.done?'Добавьте фразу в партию или '+(last?'начните новую игру':'продолжайте'):
+        echo.miss?'Попробуйте эту ноту ещё раз':'Повторите в своём темпе';
+    if (echo.help && next) tip='Клавиша '+keyOf(next.id)+' · '+planet(next.id).name;
+    if (!volume) tip='Звук выключен · Нажмите M или значок динамика';
+    if ($('echo-tip').textContent!==tip) $('echo-tip').textContent=tip;
+    keys.select(echo.help?next?.id:null);
+    $('ear').setAttribute('aria-pressed',String(echo.ear));
+    $('echo-hint').hidden=echo.done;
+    $('echo-hint').disabled=listening||hold||echo.help;
+    $('echo-replay').disabled=echo.phase==='prepare';
+    $('echo-take').hidden=$('echo-next').hidden=!echo.done;
+    $('echo-next').innerHTML=(last?'Ещё раз':'Дальше')+icon('right',17);
+    $('echo-memory').replaceChildren(...echo.steps.map(({id},i)=>{
+      const el=document.createElement('span');
+      const past=i<echo.index;
+      el.classList.toggle('correct',past);
+      el.classList.toggle('wrong',echo.miss && i===echo.index);
+      el.classList.toggle('current',!listening && !hold && i===echo.index);
+      if (past && (!listening || !echo.ear)) {
+        el.textContent=keyOf(id);
+        el.style.setProperty('--tone',PlanetArt.color(id));
+      } else if (past) el.textContent='♪';
+      return el;
+    }));
+  }
+  on('ear',()=>{
+    echo.ear=!echo.ear;
+    if (echo.done) paintEcho();
+    else { sky.clear();echo.replay(); }
+  });
+  on('echo-replay',()=>{sky.clear();echo.replay();});
+  on('echo-next',()=>{sky.clear();echo.next();});
+  on('echo-hint',()=>{ echo.help=true;paintEcho(); });
+  on('echo-leave',()=>echo.stop());
+  on('echo-volume',()=>$('mute').click());
+  on('echo-take',()=>{
+    const loop=OrbitaEcho.merge(score,echo.steps);
+    if (!loop) return notify('Для фразы мало места. Освободите ноты в партии и попробуйте ещё раз.');
+    echo.stop(false);
+    edit(()=>score.loop=loop);
+    showRoll(true);
+    clock.sync(score,true);
+    clock.play();
+    notify('Фраза из «Эха» в партии · Изменение можно отменить');
+  });
+  function showSave() {
+    show('Сохранить систему',`
+      <form id="save-form">
+        <label for="save-name">Название</label>
+        <input id="save-name" required type="text" maxlength="36" autocomplete="off" spellcheck="false">
+        <p id="save-message">Музыка и настройки останутся в коллекции этого браузера.</p>
+        <button id="commit" class="primary">Сохранить</button>
+      </form>`);
+    const field=$('save-name');
+    field.value=score.name;
+    field.select();
+    const cleanName=()=>field.value.replace(/[\x00-\x1f]/g,' ').trim();
+    const duplicate=()=>library().findIndex(s=>s.name===cleanName());
+    const check=()=>{
+      const repeat=duplicate()!==-1;
+      $('save-message').textContent=repeat?'Система с таким названием уже есть. Измените название, чтобы создать копию.':'Музыка и настройки останутся в коллекции этого браузера.';
+      $('commit').textContent=repeat?'Заменить систему':'Сохранить';
+      $('commit').disabled=!cleanName();
+    };
+    field.addEventListener('input',check);
+    check();
+    $('save-form').onsubmit=e=>{
+      e.preventDefault();
+      if (!cleanName()) return;
+      const item=S.validate({...score,name:cleanName()});
+      const all=library().filter(s=>s.name!==item.name);
+      if (!write('library',[item,...all])) {
+        $('save-message').textContent='Браузер не смог сохранить систему. Скачайте её через «Экспорт» в формате JSON.';
+        $('save-message').classList.add('error');
+        return;
+      }
+      score.name=item.name;
+      origin='saved';
+      dirty=false;
+      update();
+      dialog.close();
+      notify('Система сохранена в коллекции');
+    };
+  }
+  function showLibrary(mine=library().length>0) {
+    const saved=library();
+    const items=mine?saved:S.presets;
+    show('Коллекция',`
+      <div class="choices" style="grid-template-columns:1fr 1fr">
+        <button id="originals" aria-pressed="${!mine}">Встроенные</button>
+        <button id="mine" aria-pressed="${mine}">Мои системы · ${saved.length}</button>
+      </div>
+      <div class="collection" id="list"></div>
+      <button id="import" class="action">${icon('upload',18)}Открыть систему или открытку</button>
+      <p class="error" id="import-error" hidden></p>`);
+    on('originals',()=>showLibrary(false));
+    on('mine',()=>showLibrary(true));
+    if (!items.length) $('list').innerHTML='<p>Ваша коллекция пока пуста. Настройте планеты и нажмите «Сохранить».</p>';
+    for (const [i,s] of items.entries()) {
+      const row=document.createElement('div');
+      row.className='entry';
+      row.classList.toggle('current',mine?origin==='saved'&&score.name===s.name:origin==='preset'&&index===i);
+      row.innerHTML='<button><canvas aria-hidden="true" width="140" height="96"></canvas><span class="info"><b></b><small></small></span>'+icon('right',15)+'</button>';
+      row.querySelector('b').textContent=s.name;
+      row.querySelector('small').textContent=tonality(s)+'  ·  '+s.bpm+' BPM';
+      portrait(row.querySelector('canvas'),s.planets[(i+2)%s.planets.length].id);
+      row.firstChild.onclick=()=>openScore(s,mine?'saved':'preset',mine?index:i);
+      if (mine) {
+        const remove=document.createElement('button');
+        remove.className='square';
+        label(remove,'Удалить «'+s.name+'»');
+        remove.innerHTML=icon('trash',17);
+        remove.onclick=()=>{
+          show('Удалить систему?',`
+            <p id="delete-copy"></p>
+            <button id="delete" class="primary">Удалить из коллекции</button>
+            <button id="cancel" class="action">Отмена</button>`);
+          $('delete-copy').textContent='Сохранённая копия «'+s.name+'» исчезнет из этого браузера.';
+          on('cancel',()=>showLibrary(true));
+          on('delete',()=>{
+            const remaining=library().filter(item=>JSON.stringify(item)!==JSON.stringify(s));
+            if (write('library',remaining)) {
+              if (origin==='saved'&&score.name===s.name) { dirty=true;update(); }
+              showLibrary(true);
+            } else $('delete-copy').textContent='Браузер не разрешил изменить коллекцию.';
+          });
+        };
+        row.append(remove);
+      }
+      $('list').append(row);
+    }
+    on('import',()=>$('open-file').click());
+  }
+  $('open-file').onchange=async e=>{
+    const f=e.target.files[0];
+    e.target.value='';
+    if (!f) return;
+    try {
+      if (f.size>8*1024*1024) throw new RangeError();
+      const item=S.parseFile(await f.text());
+      if (dialog.open && $('import-error')) openScore(item,'file');
+    } catch {
+      const warning=$('import-error');
+      if (!warning) return;
+      warning.innerText='Не удалось открыть систему. Выберите JSON или HTML-открытку, созданные в «Орбите».';
+      warning.hidden=false;
+    }
+  };
+
+  function showExport() {
+    OrbitaExport({score,mode:sky.mode,audio,dialog,modalBody,show,notify});
+  }
+
+  on('help',showHelp);
+  on('keyboard',showKeyboard);
+  on('record',toggleRecord);
+  on('metro',()=>metronome(!clock.metronome));
+  on('loop-open',()=>showRoll(!roll.open));
+  on('loop-close',()=>showRoll(false));
+  function zoomRoll() {
+    if (document.body.classList.contains('focused')) toggleFocus();
+    closeEditor();
+    closeLights();
+    closeKey();
+    showRoll(true);
+    roll.zoom(!roll.zoomed);
+    invalidate();
+  }
+  on('roll-zoom',zoomRoll);
+  function stepMode() {
+    if (roll.entering) return roll.stepMode(false);
+    if (!roll.zoomed) zoomRoll();
+    if (clock.playing||clock.pending) clock.pause();
+    stopRecording();
+    roll.stepMode(true);
+    $('piano-roll').focus({preventScroll:true});
+    notify('Сыграйте ноту или аккорд · → пропускает шаг');
+  }
+  on('step-mode',stepMode);
+  on('lights',()=>{
+    if (!$('lights-panel').hidden) return closeLights();
+    closeEditor();
+    closeKey();
+    $('lights').setAttribute('aria-expanded','true');
+    $('lights-panel').hidden=false;
+    $('lights-panel').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+  });
+  for (const b of effects) b.onclick=()=>{
+    setLights(b.dataset.effect);
+    write('lights',sky.mode);
+    closeLights();
+    $('lights').focus({preventScroll:true});
+  };
+  on('library',()=>showLibrary());
+  on('save',showSave);
+  on('export',showExport);
+  on('dismiss',()=>dialog.close());
+  dialog.addEventListener('click',e=>{
+    if (e.target!==dialog) return;
+    const r=dialog.getBoundingClientRect();
+    if (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) dialog.close();
+  });
+  on('prev',()=>stepSystem(-1));
+  on('next',()=>stepSystem(1));
+  on('shuffle',()=>openScore(S.generate(),'generated'));
+  on('add',addPlanet);
+  on('undo',()=>restore(undo,redo));
+  on('redo',()=>restore(redo,undo));
+  on('names',()=>{
+    sky.names=!sky.names;
+    write('names',sky.names);
+    updateNames();
+  });
+  on('focus',toggleFocus);
+  on('exit-focus',toggleFocus);
+  on('compact-play',play);
+  on('play',play);
+  on('reset',()=>{stopRecording();clock.sync(score,true);sky.clear();invalidate();});
+  on('mute',()=>updateVolume(volume?0:previousVolume));
+  $('volume').oninput=e=>updateVolume(Number(e.target.value));
+  slider('bpm',v=>{ score.bpm=v; $('bpm-value').innerHTML=v+' <small>BPM</small>'; });
+  slider('space',v=>{ score.space=v; $('space-value').textContent=v+'%'; });
+  slider('gain',v=>{ if (selected()) selected().volume=v; });
+
+  for (const [id,names,prop] of [['roots',S.notes,'key'],['scales',S.scales.map(s=>s.name),'scale']]) {
+    names.forEach((text,i)=>{
+      const b=document.createElement('button');
+      b.textContent=text;
+      b.onclick=()=>{
+        edit(()=>score[prop]=i);
+        if (!clock.playing) audition(score.planets.find(p=>p.degree===(prop==='key'?0:2))||score.planets[0]);
+      };
+      $(id).append(b);
+    });
+  }
+  on('key',()=>{
+    if (!$('key-panel').hidden) return closeKey();
+    closeEditor();
+    $('key-panel').hidden=false;
+    $('key').setAttribute('aria-expanded','true');
+    $('roots').children[score.key].focus({preventScroll:true});
+  });
+  document.addEventListener('pointerdown',e=>{
+    if (!e.target.closest('#key-panel,#key')) closeKey();
+    if (!e.target.closest('#lights-panel,#lights')) closeLights();
+  });
+  $('voice').append(...S.voices.map((text,i)=>option(i,text)));
+  $('period').append(...S.periods.map(n=>option(n,beats(n))));
+  function adjust(key,value) {
+    const p=selected();
+    if (!p) return;
+    edit(()=>p[key]=value);
+    audition(p);
+  }
+  $('voice').onchange=e=>adjust('voice',Number(e.target.value));
+  $('pitch').onchange=e=>adjust('degree',Number(e.target.value));
+  on('pitch-up',()=>adjust('degree',selected().degree+1));
+  on('pitch-down',()=>adjust('degree',selected().degree-1));
+  $('period').onchange=e=>edit(()=>S.setPeriod(selected(),Number(e.target.value),clock.beat));
+  on('silence',()=>{
+    const p=selected();
+    edit(()=>p.muted=!p.muted);
+    if (!clock.playing&&!p.muted) audition(p);
+  });
+  on('listen',()=>audition(selected(),true));
+  on('remove',()=>{
+    const id=sky.selected;
+    if (score.planets.length<2) return;
+    closeEditor();
+    edit(()=>{
+      score.planets=score.planets.filter(p=>p.id!==id);
+      if (score.loop) {
+        score.loop.notes=score.loop.notes.filter(n=>n.id!==id);
+        if (!score.loop.notes.length) score.loop.solo=false;
+      }
+    });
+    notify('Планета удалена. Можно отменить действие.');
+  });
+  on('close-editor',()=>closeEditor(true));
+
+  // Keyboard activation of a tabbed button remains native. A mouse click must
+  // not steal the transport shortcut, even when :focus-visible changes on Space.
+  let tabbed=false;
+  document.addEventListener('pointerdown',()=>tabbed=false,true);
+  document.addEventListener('keydown',e=>{
+    if (e.code==='Tab') tabbed=true;
+    if (dialog.open) {
+      if ($('mapped') && !keys.handle(e) && e.code==='KeyE' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) startEcho();
+      return;
+    }
+    if (e.altKey || e.isComposing || e.target.matches('input[type=text],textarea')) return;
+    const control=e.target.matches('input,select');
+    if (echo.active) {
+      if (e.metaKey || e.ctrlKey || keys.handle(e)) return;
+      if (e.code==='Space' || e.code==='Enter') {
+        if (tabbed&&e.target.matches('button')) return;
+        e.preventDefault();
+        if (!e.repeat) $(echo.done?'echo-next':'echo-replay').click();
+      } else if (!e.repeat && (e.key==='Escape'||e.code==='KeyE')) echo.stop();
+      else if (!e.repeat && e.code==='KeyT' && echo.done) $('echo-take').click();
+      else if (!e.repeat && e.code==='KeyM') $('mute').click();
+      else if (!e.repeat && e.key==='?') $('echo-hint').click();
+      return;
+    }
+    if (e.metaKey||e.ctrlKey) {
+      if (e.code==='KeyZ') {
+        e.preventDefault();
+        if (e.shiftKey) restore(redo,undo); else restore(undo,redo);
+      }
+      return;
+    }
+    if (e.key==='Escape') {
+      if (document.body.classList.contains('focused')) toggleFocus();
+      else if (!$('lights-panel').hidden) { closeLights();$('lights').focus(); }
+      else if (!$('key-panel').hidden) { closeKey();$('key').focus(); }
+      else if (selected()) closeEditor(true);
+      else if (recording) stopRecording();
+      else if (roll.entering) roll.stepMode(false);
+      else if (roll.zoomed) zoomRoll();
+      else if (roll.open) showRoll(false);
+      return;
+    }
+    if ((e.shiftKey||!tabbed||!e.target.matches('select')) && keys.handle(e)) return;
+    if (e.shiftKey && selected() && ['ArrowLeft','ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+      const p=selected(), direction=e.code==='ArrowRight'?1:-1;
+      edit(()=>p.offset=S.mod(p.offset+direction/8,p.period));
+      return;
+    }
+    if (e.code==='Space' && !(tabbed&&e.target.matches('button,select'))) {
+      e.preventDefault();
+      if (!e.repeat) play();
+      return;
+    }
+    if (e.repeat || (control && tabbed)) return;
+    if (e.code==='KeyT') { toggleRecord();return; }
+    if (e.code==='KeyP') { stepMode();return; }
+    if (e.code==='KeyB') { metronome(!clock.metronome);return; }
+    if (e.code==='KeyE') { startEcho();return; }
+    if (e.code==='KeyZ') {
+      zoomRoll();
+      if (roll.zoomed) $('piano-roll').focus({preventScroll:true});
+      return;
+    }
+    if (roll.zoomed && ['PageUp','PageDown'].includes(e.code)) {
+      e.preventDefault();
+      roll.jump(e.code==='PageUp'?-1:1);
+      return;
+    }
+    if (e.code==='KeyL') {
+      if (document.body.classList.contains('focused')) toggleFocus();
+      showRoll(!roll.open);return;
+    }
+    if (control) return;
+    if (roll.zoomed&&e.code.startsWith('Arrow')) {
+      $('piano-roll').focus({preventScroll:true});
+      roll.keyboard(e);
+      return;
+    }
+    if (e.code==='ArrowRight') stepSystem(1);
+    else if (e.code==='ArrowLeft') stepSystem(-1);
+    else if (e.code==='KeyM') $('mute').click();
+    else if (e.code==='KeyV'||(e.code==='KeyF'&&!keys.layout)) toggleFocus();
+    else if (e.code==='KeyR') $('shuffle').click();
+    else if (e.key==='?') showHelp();
+  });
+  window.addEventListener('pagehide',()=>{if (echo.active) echo.stop(false);clock.pause();});
+  document.addEventListener('visibilitychange',()=>{
+    if (document.hidden) echo.suspend();
+    else invalidate();
+  });
+  updateNames();
+  updateFocusLabel();
+  setLights(read('lights','constellation'));
+  updateVolume(volume);
+  updatePlayer();
+  update(true);
+})();

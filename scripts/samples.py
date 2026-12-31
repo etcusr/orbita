@@ -1,0 +1,26 @@
+"""Pack the three local Sound takes for the file:// sampler. Uses the standard library."""
+from array import array
+import base64
+import json
+from pathlib import Path
+import sys
+import wave
+
+base = Path(__file__).resolve().parents[1]
+# Tuning measured on the sustained part of each note, onset measured on transient.
+takes = [('felt', 260.9, .022, 3.50), ('string', 130.95, .080, 3.85), ('glass', 1042.4, 0, 4.10)]
+bank = []
+for name, hz, start, end in takes:
+    with wave.open(str(next((base/'.originals'/name).glob('*.wav')))) as w:
+        assert w.getnchannels() == 2 and w.getsampwidth() == 2 and w.getframerate() == 48000
+        w.setpos(round(start*48000))
+        raw = array('h', w.readframes(round((end-start)*48000)))
+        if sys.byteorder == 'big':
+            raw.byteswap()
+        mono = [(a+b)/2 for a, b in zip(raw[::2], raw[1::2])]
+        gain = 30000/max(map(abs, mono))
+        out = array('h', (round(x*gain*min(i/110, 1, (len(mono)-1-i)/12000)) for i, x in enumerate(mono)))
+        if sys.byteorder == 'big':
+            out.byteswap()
+        bank.append(dict(name=name, hz=hz, rate=48000, pcm=base64.b64encode(out).decode()))
+(base/'assets'/'samples.js').write_text('window.ORBIT_SAMPLES = '+json.dumps(bank)+';\n')

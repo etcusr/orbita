@@ -1,0 +1,321 @@
+/* A note leaves a short stream of dust along its orbit. Every position and
+   colour is evaluated from the score clock so seeking to a frame, pausing
+   or exporting at a different frame rate doesn't change the animation. */
+(function (root) {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const SEGMENTS = 32;
+  const TRAIL_MS = 2560, LIVE_MS = 3160, LINK_MS = 2960;
+  const clamp = t => Math.max(0, Math.min(1, t));
+  function ease(t) {
+    t = clamp(t);
+    return t * t * (3 - 2 * t);
+  }
+  const lerp = (a, b, t) => a + (b - a) * t;
+
+  // Static, repeatable grain. Each strike uses its own slice of the field.
+  let seed = 420231;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  const grains = Array.from({length:256}, () => ({
+    u:random(), v:random() + random() + random() - 1.5,
+    speed:.14 + .28 * random(), phase:TAU * random(), freq:4 + 8 * random(),
+    size:.70 + 1.22 * random() ** 2, brightness:.41 + .59 * random(),
+  }));
+
+  function glow(ctx, x, y, r, color, alpha) {
+    if (alpha < .008) return;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color);
+    g.addColorStop(.24, color + '88');
+    g.addColorStop(1, color + '00');
+    ctx.fillStyle = g;
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+
+  // Four-point glints remain distinct from the round score markers.
+  function glint(ctx, x, y, r, alpha) {
+    if (alpha < .055) return;
+    glow(ctx, x, y, 2.45 * r, '#ffb759', alpha * .50);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#fff5db';
+    const h = r * .19;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + h, y - h);
+    ctx.lineTo(x + r * 1.3, y);
+    ctx.lineTo(x + h, y + h);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - h, y + h);
+    ctx.lineTo(x - r * 1.3, y);
+    ctx.lineTo(x - h, y - h);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Project the curved wake in the same sheared coordinates as the orbits.
+  // Integrate in equal travel distances, so the stream does not bunch up
+  // near an ellipse's narrow ends. Store normals for the ribbon and grains.
+  function trace(path, body, cx, cy, length, growth, phase, scale) {
+    const {x, y, r, orbit} = body;
+    const fallback = !orbit || !Number.isFinite(body.a);
+    const radius = Math.max(2 * r, Math.hypot(x - cx, y - cy));
+    const rx = fallback ? radius : orbit.rx;
+    const ry = fallback ? radius : orbit.ry;
+    const shear = fallback ? 0 : orbit.slope || 0;
+    const initial = fallback ? Math.atan2(y - cy, x - cx) : body.a * TAU;
+    const cos = Math.cos(initial), sin = Math.sin(initial);
+    const step = Math.min(length, .62 * (rx + ry)) * growth / SEGMENTS;
+    let angle = initial;
+    for (let i = 0; i <= SEGMENTS; i++) {
+      const dt = i ? step : r * .87;
+      const limit = i ? .048 : .65;
+      const speed = Math.hypot(rx * Math.sin(angle), ry * Math.cos(angle) + shear * Math.sin(angle));
+      const mid = angle - .5 * Math.min(limit, dt / Math.max(1, speed));
+      const v = Math.hypot(rx * Math.sin(mid), ry * Math.cos(mid) + shear * Math.sin(mid));
+      angle -= Math.min(limit, dt / Math.max(1, v));
+      const a = Math.cos(angle), b = Math.sin(angle);
+      const tx = rx * b, ty = -ry * a - shear * b;
+      const inv = 1 / Math.max(1, Math.hypot(tx, ty));
+      const point = path[i];
+      point.x = x + rx * (a - cos);
+      point.y = y + ry * (b - sin) - shear * (a - cos);
+      point.nx = -ty * inv;
+      point.ny = tx * inv;
+      const u = i / SEGMENTS;
+      point.width = scale * (.74 + Math.sin(Math.PI * u)) * (1 - u ** 3);
+      point.wave = scale * Math.sin(phase - u * 9) * (1 + u * 7) * growth;
+      point.bow = scale * 18 * u * u * growth;
+    }
+  }
+
+  function ribbon(ctx, path, width, tilt, ink, alpha, bias = 0) {
+    if (alpha < .006) return;
+    ctx.beginPath();
+    for (let side = 1; side >= -1; side -= 2) {
+      for (let j = 0; j <= SEGMENTS; j++) {
+        const p = path[side === 1 ? j : SEGMENTS - j];
+        const d = p.wave * tilt + p.width * side * width + p.bow * bias;
+        ctx.lineTo(p.x + d * p.nx, p.y + d * p.ny);
+      }
+    }
+    ctx.closePath();
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+  }
+
+  function comet(ctx, path, body, note, now, options) {
+    const {cx, cy, scale} = options;
+    const {r, color} = body;
+    const {live, start, born, offset} = note;
+    const t = (now - start) / 1000;
+    const age = (now - born) / 1000;
+    const life = (now - start) / note.duration;
+    const size = .32 + .68 * scale;
+    const length = (live ? 355 : 275) * scale;
+    const growth = .14 + .86 * (1 - (1 - clamp(age / .84)) ** 3);
+    const shimmer = age * 3.2 + offset;
+    const fade = (1 - life) ** 2;
+    const bloom = Math.exp(-t * 5);
+    trace(path, body, cx, cy, length, growth, shimmer, size);
+    const head = path[0], end = path[SEGMENTS];
+    const wash = ctx.createLinearGradient(head.x, head.y, end.x, end.y);
+    wash.addColorStop(0, '#fff0bd');
+    wash.addColorStop(.19, color);
+    wash.addColorStop(.63, color + '72');
+    wash.addColorStop(1, color + '00');
+    const light = ctx.createLinearGradient(head.x, head.y, end.x, end.y);
+    light.addColorStop(0, '#fff9df');
+    light.addColorStop(.34, '#ffdf9a');
+    light.addColorStop(.70, '#ffbe6e91');
+    light.addColorStop(1, '#ffbf6900');
+
+    const strength = fade * (live ? 1.24 : 1);
+    glow(ctx, body.x, body.y, r + (live ? 54 : 36) * size, color, .38 * bloom);
+    glow(ctx, head.x, head.y, (live ? 36 : 27) * size, color, .59 * fade);
+    ribbon(ctx, path, 13.5, .23, wash, .036 * strength, .48);
+    ribbon(ctx, path, 10.1, .32, wash, .043 * strength, .37);
+    ribbon(ctx, path, 7, .19, wash, .064 * strength, .27);
+    ribbon(ctx, path, 4.6, .08, wash, .094 * strength, .16);
+    ribbon(ctx, path, 2.8, .03, wash, .18 * strength);
+    ribbon(ctx, path, 1.2, 0, wash, .22 * strength);
+    ribbon(ctx, path, .49, 0, light, .69 * strength);
+    ribbon(ctx, path, .38, 1.08, light, .49 * strength, .62);
+    ribbon(ctx, path, .35, -.96, wash, .56 * strength, -.22);
+    if (live) ribbon(ctx, path, .34, -.22, light, .37 * strength, 1.63);
+
+    // Independent velocities and lifetimes make the dust drift even if
+    // playback stops at the exact moment the note is struck.
+    const count = Math.ceil((live ? 235 : 149) * Math.min(1, size));
+    const tail = (1 - life) * (1 - life * life) * (.13 + .87 * ease(age / .26));
+    const spread = size * (live ? 1.3 : 1) * (.30 + .70 * ease(age / .48));
+    for (let i = 0; i < count; i++) {
+      const grain = grains[(i + offset) & 255];
+      const u = (grain.u + grain.speed * age) % 1;
+      const n = Math.min(SEGMENTS - 1, (u * SEGMENTS) | 0);
+      const a = path[n], b = path[n + 1], f = u * SEGMENTS - n;
+      const wave = grain.phase + age * grain.freq;
+      const scatter = spread * ((10 + 35 * u) * grain.v + 2.3 * Math.sin(.40 * wave)) + lerp(a.bow, b.bow, f) * .73;
+      const x = lerp(a.x, b.x, f) + lerp(a.nx, b.nx, f) * scatter;
+      const y = lerp(a.y, b.y, f) + lerp(a.ny, b.ny, f) * scatter;
+      const sparkle = .5 + .5 * Math.sin(wave);
+      const alpha = tail * grain.brightness * ease(u * 18) * ease((1 - u) * 2.4) * (.52 + .48 * sparkle);
+      if (alpha < .025) continue;
+      const d = grain.size * size;
+      if (i % 17 === 0) {
+        glint(ctx, x, y, (1.7 + 3.1 * sparkle) * size, alpha);
+      } else {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = i % 5 === 0 ? color : i % 5 === 1 ? '#fff7de' : '#ffba59';
+        ctx.fillRect(x - d * .5, y - d * .5, d, d);
+      }
+    }
+  }
+
+  // Hide the middle of the thread when the star eclipses its path.
+  function segment(ctx, x, y, tx, ty, d, cx, cy, radius) {
+    const mx = cx - x, my = cy - y;
+    const impact = mx * ty - my * tx;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    if (Math.abs(impact) < radius) {
+      const span = Math.sqrt(radius * radius - impact * impact);
+      const along = mx * tx + my * ty;
+      const before = along - span, after = along + span;
+      if (after > 0 && before < d) {
+        if (before > 0) ctx.lineTo(x + tx * before, y + ty * before);
+        if (after >= d) return;
+        ctx.moveTo(x + tx * after, y + ty * after);
+      }
+    }
+    ctx.lineTo(x + d * tx, y + d * ty);
+  }
+
+  function link(ctx, a, b, event, now, options) {
+    const {cx, cy, radius, scale} = options;
+    const size = .5 + .5 * scale;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const total = Math.hypot(dx, dy);
+    const d = total - a.r - b.r - 3;
+    if (d < 8 * size) return;
+    const tx = dx / total, ty = dy / total;
+    const x = a.x + (a.r + 1.5) * tx, y = a.y + (a.r + 1.5) * ty;
+    const age = now - event.start;
+    const travel = 220 + 400 * clamp(d / (770 * scale));
+    const wave = clamp(age / travel);
+    const alpha = (1 - ease((age - 160) / (LINK_MS - 160))) * ease(d / (55 * size));
+    const power = alpha * (event.live ? 1 : .79);
+    const ink = ctx.createLinearGradient(x, y, x + d * tx, y + d * ty);
+    ink.addColorStop(0, a.color);
+    ink.addColorStop(.27, '#ffedba');
+    ink.addColorStop(.73, '#ffe4ad');
+    ink.addColorStop(1, b.color);
+    ctx.strokeStyle = ink;
+    segment(ctx, x, y, tx, ty, d, cx, cy, radius * 1.06);
+    ctx.lineWidth = 3.8 * size;
+    ctx.globalAlpha = power * .045;
+    ctx.stroke();
+    ctx.lineWidth = .92 * size;
+    ctx.globalAlpha = power * (.19 + .43 * ease(wave));
+    ctx.stroke();
+
+    if (wave === 1) return;
+    const distance = d * (1 - (1 - wave) ** 1.45);
+    const px = x + tx * distance, py = y + ty * distance;
+    const starClear = ease((Math.hypot(px - cx, py - cy) - radius) / (20 * size));
+    const nearBody = Math.min(distance, d - distance) / (26 * size);
+    const shine = alpha * starClear * ease(nearBody) * ease(wave * 6) * ease((1 - wave) * 5);
+    const length = Math.min(distance, 94 * size);
+    if (shine < .01 || length < 1) return;
+    const gx = px - tx * length, gy = py - ty * length;
+    const gradient = ctx.createLinearGradient(gx, gy, px, py);
+    gradient.addColorStop(0, '#ffbb5b00');
+    gradient.addColorStop(1, '#fff5d5');
+    segment(ctx, gx, gy, tx, ty, length, cx, cy, radius * 1.06);
+    ctx.lineWidth = 1.27 * size;
+    ctx.strokeStyle = gradient;
+    ctx.globalAlpha = shine;
+    ctx.stroke();
+    glint(ctx, px, py, (event.live ? 6.8 : 5.3) * size, shine);
+  }
+
+  class OrbitaLights {
+    constructor() {
+      this.path = Array.from({length:SEGMENTS + 1}, () => ({}));
+      this.clear();
+    }
+
+    clear() {
+      this.notes = new Map();
+      this.links = [];
+      this.last = null;
+      this.strikes = 0;
+      this.showLinks = true;
+    }
+
+    // Feed attacks in playback order, immediately before their first frame.
+    // A retrigger adds light without resetting particles already in flight.
+    flash(id, nowMs, live = false) {
+      if (!Number.isInteger(id) || id < 0 || id >= 8 || !Number.isFinite(nowMs)) return;
+      const old = this.notes.get(id);
+      if (old?.live && Math.abs(nowMs - old.start) < 40) live = true;
+      const continuous = old && nowMs >= old.start && nowMs - old.start < 1000;
+      const note = {
+        id, start:nowMs, live, duration:live ? LIVE_MS : TRAIL_MS,
+        born:continuous ? old.born : nowMs,
+        offset:continuous ? old.offset : (id * 59 + 31 * this.strikes++) & 255,
+      };
+      this.notes.set(id, note);
+      const prev = this.last;
+      if (prev && prev.id !== id && nowMs >= prev.start && nowMs - prev.start < prev.duration) {
+        // Keep only the most recent pulse between a given pair. Rapid
+        // repeated chords must not build up to a white sheet of light.
+        this.links = this.links.filter(edge => nowMs - edge.start < LINK_MS &&
+          !((edge.from === prev.id && edge.to === id) || (edge.from === id && edge.to === prev.id)));
+        if (this.links.length >= 6) this.links.shift();
+        this.links.push({from:prev.id, to:id, start:nowMs, live});
+      }
+      this.last = note;
+    }
+
+    active(nowMs) {
+      for (const note of this.notes.values()) {
+        const age = nowMs - note.start;
+        if (age >= 0 && age < note.duration) return true;
+      }
+      return this.showLinks && this.links.some(edge => nowMs >= edge.start && nowMs - edge.start < LINK_MS);
+    }
+
+    draw(ctx, positions, nowMs, options) {
+      if (options.reduce || options.mode === 'off') {
+        if (this.last) this.clear();
+        return;
+      }
+      this.showLinks = options.mode === 'constellation';
+      if (!this.active(nowMs)) return;
+      const body = id => positions.find(pos => pos.p.id === id);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (this.showLinks) {
+        for (const edge of this.links) {
+          if (nowMs < edge.start || nowMs - edge.start >= LINK_MS) continue;
+          const a = body(edge.from), b = body(edge.to);
+          if (a && b) link(ctx, a, b, edge, nowMs, options);
+        }
+      }
+      for (const note of this.notes.values()) {
+        if (nowMs < note.start || nowMs - note.start >= note.duration) continue;
+        const obj = body(note.id);
+        if (obj) comet(ctx, this.path, obj, note, nowMs, options);
+      }
+      ctx.restore();
+    }
+  }
+
+  if (typeof module !== 'undefined') module.exports = OrbitaLights;
+  else root.OrbitaLights = OrbitaLights;
+})(globalThis);

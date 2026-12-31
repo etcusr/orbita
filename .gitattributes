@@ -1,0 +1,9 @@
+# Keep the portable builds byte-for-byte intact and source diffs readable.
+/index.html -text -diff linguist-generated=true
+/examples/*.html -text -diff linguist-generated=true
+/releases/*.html -text -diff linguist-generated=true
+/assets/samples.js -text -diff linguist-generated=true
+/assets/fonts/*-OFL.txt -text
+*.ttf binary
+*.png binary
+*.mp4 binary

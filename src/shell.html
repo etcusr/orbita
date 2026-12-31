@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#090c12">
+  <meta name="description" content="Сыграйте на планетах клавишами 1–8, запишите свою мелодию и отправьте музыкальную открытку. Всё работает в браузере.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:title" content="Орбита · Музыка сфер">
+  <meta property="og:description" content="Музыкальный планетарий. Сыграйте аккорд клавишами 1, 3 и 5 и послушайте, как вам ответят планеты.">
+  <meta property="og:url" content="https://etcusr.github.io/orbita/">
+  <meta property="og:image" content="https://etcusr.github.io/orbita/examples/keys.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="Вокруг звезды движутся шесть планет, под ними видны клавиши и запись аккорда.">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Орбита · Музыка сфер</title>
+  <link rel="icon" href="assets/orbita.svg">
+  <link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="brand"><img alt="" src="assets/orbita.svg">Орбита</div>
+      <nav aria-label="Системы и файлы">
+        <button id="keyboard" class="with-icon" title="Клавиши и настройка планет" aria-label="Клавиши"><i data-icon="keys" data-size="21"></i><span>Клавиши</span></button>
+        <button id="library" class="with-icon" title="Коллекция" aria-label="Коллекция"><i data-icon="library"></i><span>Коллекция</span></button>
+        <button id="save" class="with-icon" title="Сохранить систему" aria-label="Сохранить систему"><i data-icon="save" data-size="19"></i><span>Сохранить</span></button>
+        <button id="export" class="with-icon pill" title="Экспорт" aria-label="Экспорт"><i data-icon="download" data-size="18"></i><span>Экспорт</span></button>
+        <span class="divider"></span>
+        <button id="help" class="square" title="Как играть (?)" aria-label="Как играть"><i data-icon="help" data-size="23"></i></button>
+      </nav>
+      <div id="echo-nav" hidden>
+        <button id="ear" class="with-icon" title="Спрятать подсветку во время подсказки" aria-pressed="false"><i data-icon="ear" data-size="19"></i>На слух</button>
+        <button id="echo-volume" class="square" aria-label="Звук"></button>
+        <span class="divider"></span>
+        <button id="echo-leave" class="with-icon" title="Выйти из «Эха» (Esc)" aria-label="Выйти из «Эха»"><span>Выйти</span><i data-icon="close"></i></button>
+      </div>
+    </header>
+    <main>
+      <div id="field">
+        <canvas id="sky" aria-hidden="true"></canvas>
+        <div id="bodies" role="group" aria-label="Планеты. Выберите планету, чтобы изменить звук и ритм"></div>
+      </div>
+      <section id="heading" aria-label="Текущая система">
+        <div class="eyebrow"><span id="counter"></span><span id="dirty" hidden>Изменено</span></div>
+        <div class="title-row">
+          <h1 id="title"></h1>
+          <div class="arrows">
+            <button id="prev" class="round" title="Предыдущая система" aria-label="Предыдущая система"><i data-icon="left" data-size="16"></i></button>
+            <button id="next" class="round" title="Следующая система" aria-label="Следующая система"><i data-icon="right" data-size="16"></i></button>
+          </div>
+        </div>
+      </section>
+      <section id="echo-copy" aria-live="polite" hidden>
+        <div class="eyebrow"><span id="echo-round"></span></div>
+        <h2 id="echo-state"></h2>
+      </section>
+      <div class="toolbar">
+        <div class="tools-left">
+          <button id="add" class="with-icon pill" aria-label="Добавить планету"><i data-icon="plus" data-size="19"></i><span>Планета</span></button>
+          <button id="shuffle" class="square" title="Случайная система (R)" aria-label="Случайная система"><i data-icon="shuffle"></i></button>
+        </div>
+        <div id="pads" class="pads" role="group" aria-label="Сыграть партию на клавиатуре"></div>
+        <div class="tools-right">
+          <button id="undo" class="square" title="Отменить изменение" aria-label="Отменить изменение" disabled><i data-icon="back"></i></button>
+          <button id="redo" class="square" title="Вернуть изменение" aria-label="Вернуть изменение" disabled><i data-icon="forward"></i></button>
+          <span class="divider"></span>
+          <button id="lights" class="square" title="Эффекты" aria-label="Эффекты" aria-expanded="false" aria-controls="lights-panel"><i data-icon="light" data-size="21"></i></button>
+          <button id="names" class="square" title="Скрыть названия" aria-label="Названия планет" aria-pressed="true"><i data-icon="eye" data-size="21"></i></button>
+          <button id="focus" class="square" title="Скрыть интерфейс (F)" aria-label="Скрыть интерфейс"><i data-icon="expand"></i></button>
+        </div>
+      </div>
+      <div id="hint" hidden><span></span></div>
+      <section id="lights-panel" class="panel" hidden aria-label="Эффекты">
+        <button data-effect="constellation">Созвездия<i data-icon="check" data-size="17"></i></button>
+        <button data-effect="trails">Кометные хвосты<i data-icon="check" data-size="17"></i></button>
+        <button data-effect="off">Без эффектов<i data-icon="check" data-size="17"></i></button>
+      </section>
+      <aside id="editor" class="panel" aria-labelledby="planet-name" hidden>
+        <div class="panel-title">
+          <canvas width="140" height="96" id="portrait" aria-hidden="true"></canvas>
+          <h2 id="planet-name"></h2>
+          <button class="square" id="silence" aria-label="Заглушить планету" title="Заглушить планету"></button>
+          <button class="square" id="close-editor" aria-label="Закрыть настройки"><i data-icon="close" data-size="18"></i></button>
+        </div>
+        <div class="row"><label for="voice">Инструмент</label><div class="select"><select id="voice"></select><i data-icon="down" data-size="15"></i></div></div>
+        <div class="row">
+          <label for="pitch">Нота</label>
+          <div class="stepper">
+            <button id="pitch-down" aria-label="Нота ниже"><i data-icon="minus" data-size="15"></i></button>
+            <select id="pitch"></select>
+            <button id="pitch-up" aria-label="Нота выше"><i data-icon="plus" data-size="15"></i></button>
+          </div>
+        </div>
+        <div class="row"><label for="gain">Громкость</label><input id="gain" type="range" min="0" max="100"></div>
+        <div class="row rhythm"><label for="period">Оборот</label><div class="select"><select id="period"></select><i data-icon="down" data-size="15"></i></div></div>
+        <div id="steps" role="group" aria-label="Ритм. Нажмите на долю, чтобы переключить ноту"></div>
+        <div class="row editor-foot">
+          <button id="remove" class="with-icon" title="Удалить планету"><i data-icon="trash" data-size="17"></i>Удалить</button>
+          <button id="listen" class="with-icon pill"><i data-icon="play" data-size="14"></i>Послушать</button>
+        </div>
+      </aside>
+    </main>
+    <section id="echo-desk" hidden aria-label="Эхо">
+      <button id="echo-replay" class="with-icon pill" title="Послушать ещё раз"><i data-icon="loop" data-size="19"></i>Повторить</button>
+      <div id="echo-center">
+        <div id="echo-memory" aria-hidden="true"></div>
+        <p id="echo-tip" role="status"></p>
+      </div>
+      <div class="echo-actions">
+        <button id="echo-hint" class="with-icon pill"><i data-icon="light" data-size="18"></i>Подсказать</button>
+        <button id="echo-take" class="with-icon pill" hidden title="Добавить услышанный ритм в партию (T)">В партию</button>
+        <button id="echo-next" class="primary" hidden></button>
+      </div>
+    </section>
+    <section id="looper" aria-label="Записанная партия" hidden>
+      <div class="loop-bar">
+        <div class="loop-title"><i data-icon="loop" data-size="18"></i><b>Партия</b><span id="loop-count"></span></div>
+        <div class="select"><select id="loop-length" aria-label="Длина партии">
+          <option value="4">4 доли</option><option value="8" selected>8 долей</option><option value="16">16 долей</option><option value="32">32 доли</option>
+        </select><i data-icon="down" data-size="14"></i></div>
+        <div class="select"><select id="grid" aria-label="Точность записи">
+          <option value="0">Свободно</option><option value="0.25" selected>Сетка 1/16</option><option value="0.5">Сетка 1/8</option><option value="1">Сетка 1/4</option>
+        </select><i data-icon="down" data-size="14"></i></div>
+        <button id="quantize" class="with-icon" aria-label="Выровнять по сетке" title="Выровнять все ноты по сетке"><i data-icon="align" data-size="17"></i><span>Выровнять</span></button>
+        <button id="metro" class="with-icon" aria-label="Метроном" aria-pressed="false" aria-keyshortcuts="B" title="Метроном (B)"><i data-icon="tempo" data-size="18"></i><span>Метроном</span></button>
+        <div class="loop-tools">
+          <button id="solo" title="Оставить только партию" aria-label="Только партия" aria-pressed="false">Соло</button>
+          <button id="loop-mute" class="square" aria-label="Заглушить партию"><i data-icon="speaker" data-size="18"></i></button>
+          <button id="loop-clear" class="square" aria-label="Очистить партию" title="Очистить партию"><i data-icon="trash" data-size="17"></i></button>
+          <button id="roll-zoom" class="square" aria-pressed="false" aria-label="Увеличить сетку" title="Увеличить сетку (Z)"><i data-icon="expand" data-size="17"></i></button>
+          <button id="loop-close" class="square" aria-label="Свернуть партию" title="Свернуть партию"><i data-icon="close" data-size="17"></i></button>
+        </div>
+      </div>
+      <div id="fragments" hidden>
+        <button id="part-prev" class="round" title="Предыдущий фрагмент (Page Up)" aria-label="Предыдущий фрагмент"><i data-icon="left" data-size="16"></i></button>
+        <output id="part-range"></output>
+        <button id="part-next" class="round" title="Следующий фрагмент (Page Down)" aria-label="Следующий фрагмент"><i data-icon="right" data-size="16"></i></button>
+        <div id="part-list" role="group" aria-label="Фрагменты партии"></div>
+        <button id="step-mode" class="with-icon" title="Вводить по одной ноте или аккорду (P)" aria-keyshortcuts="P" aria-pressed="false"><i data-icon="keys" data-size="17"></i>По шагам</button>
+        <button id="follow" class="with-icon" title="Листать фрагменты во время игры" aria-pressed="true"><i data-icon="play" data-size="13"></i><span>За музыкой</span></button>
+        <button id="rest" class="with-icon" hidden title="Пропустить шаг (→)" aria-label="Пропустить шаг"><span>Пауза</span><i data-icon="right" data-size="16"></i></button>
+      </div>
+      <div id="roll">
+        <canvas id="piano-roll" tabindex="0" role="application" aria-label="Редактор партии. Стрелки выбирают позицию, Enter добавляет или убирает ноту. Shift и стрелки перемещают её. Page Up и Page Down переключают фрагменты."></canvas>
+        <div id="head"></div>
+        <div id="roll-hint"></div>
+      </div>
+      <div class="sr-only" aria-live="polite" id="cell-info"></div>
+    </section>
+    <footer>
+      <div class="desk">
+        <div class="transport">
+          <button id="play" aria-label="Играть" title="Играть (пробел)"><i data-icon="play" data-size="26"></i></button>
+          <button id="reset" class="square" aria-label="К началу" title="К началу"><i data-icon="reset" data-size="21"></i></button>
+          <output id="clock" aria-live="off">00:00</output>
+        </div>
+        <div class="recorder">
+          <button id="record" aria-label="Записать партию" aria-pressed="false" title="Записать партию (T)"><i></i><span>Запись</span></button>
+          <button id="loop-open" aria-label="Редактор партии" aria-controls="looper" aria-expanded="false" title="Редактор партии (L)"><i data-icon="down" data-size="15"></i></button>
+        </div>
+        <span class="divider sep1"></span>
+        <div class="dial tempo">
+          <div><label for="bpm"><i data-icon="tempo" data-size="17"></i>Темп</label><output id="bpm-value" for="bpm"></output></div>
+          <input type="range" id="bpm" min="40" max="160">
+        </div>
+        <span class="divider sep2"></span>
+        <button id="key" class="dial tonality" aria-expanded="false" aria-controls="key-panel">
+          <span><i data-icon="note" data-size="16"></i>Тональность</span>
+          <strong><span id="key-value"></span><i data-icon="down" data-size="16"></i></strong>
+        </button>
+        <span class="divider sep3"></span>
+        <div class="dial reverb">
+          <div><label for="space"><i data-icon="space" data-size="18"></i>Пространство</label><output id="space-value" for="space"></output></div>
+          <input type="range" id="space" min="0" max="100">
+        </div>
+        <span class="divider sep4"></span>
+        <div class="volume">
+          <button id="mute" class="square" title="Выключить звук (M)" aria-label="Выключить звук"><i data-icon="speaker" data-size="22"></i></button>
+          <input type="range" min="0" max="100" id="volume" aria-label="Общая громкость">
+        </div>
+      </div>
+      <section id="key-panel" hidden class="panel" aria-label="Тональность">
+        <div id="roots" role="group" aria-label="Тоника"></div>
+        <div id="scales" role="group" aria-label="Лад"></div>
+      </section>
+    </footer>
+    <div id="compact" hidden>
+      <button id="compact-play" class="square" aria-label="Играть"></button>
+      <button id="exit-focus" class="square" title="Показать интерфейс (F)" aria-label="Показать интерфейс"><i data-icon="shrink"></i></button>
+    </div>
+    <div id="notice" role="status" hidden></div>
+  </div>
+  <dialog id="dialog" class="panel" aria-labelledby="dialog-title">
+    <div class="panel-title"><h2 id="dialog-title"></h2><button class="square" id="dismiss" aria-label="Закрыть"><i data-icon="close"></i></button></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <input type="file" id="open-file" hidden accept=".json,.html,application/json,text/html">
+  <noscript>Для работы «Орбиты» включите JavaScript в браузере.</noscript>
+  <!-- scripts -->
+</body>
+</html>
