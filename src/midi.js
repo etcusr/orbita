@@ -4,9 +4,9 @@
 
   const PPQ = 960;
   const utf8 = new TextEncoder();
-  // Zero-based General MIDI programs: grand piano, orchestral harp, FX 3 (crystal).
-  const programs = [0, 46, 98];
-  const gates = [1.5, 1, 2];
+  // Zero-based General MIDI programs: grand piano, harp, crystal, cello, marimba.
+  const programs = [0, 46, 98, 42, 12];
+  const gates = [1.5, 1, 2, 1.75, .75];
   const u16 = n => [n >>> 8, n & 255];
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
@@ -62,7 +62,7 @@
 
     const master = track(score.name, end);
     master.at(0, 0xff, 0x51, 3, tempo >>> 16, ...u16(tempo & 65535));
-    master.at(0, 0xff, 0x58, 4, 4, 2, 24, 8);
+    master.at(0, 0xff, 0x58, 4, score.meter===3?3:4, 2, 24, 8);
 
     const planets = score.planets.filter(planet => !planet.muted);
     const parts = new Map(planets.map(p => [p.id, { orbit: [], loop: [] }]));

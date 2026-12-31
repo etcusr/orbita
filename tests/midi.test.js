@@ -220,3 +220,13 @@ test('dense two-minute mix has no percussion channels, dropped attacks or hangin
   }
   assert.equal(destinations.size, 16);
 });
+
+test('cello, marimba, waltz meter and the last note of a long performance survive MIDI',()=>{
+  const piece={...score,meter:3,planets:[planet(0,'А',3),planet(1,'Б',4)]};
+  const {tracks,division}=decode(encode(piece,[note(0,0),note(1,71.5)],72));
+  assert.deepEqual([...find(tracks[0],0x58)],[3,2,24,8]);
+  assert.equal(find(tracks[1],0xc0)[0],42);
+  assert.equal(find(tracks[2],0xc0)[0],12);
+  assert.equal(filter(tracks[2],0x90)[0].tick,71.5*division);
+  assert.equal(filter(tracks[2],0x80)[0].tick,72*division);
+});

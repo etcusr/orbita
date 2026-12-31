@@ -5,6 +5,14 @@
   const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
   const EXPORT_RATE = 44100;
   const MAX_VOICES = 56;
+  // Seconds of attack to retain when pitching down, and early RMS level.
+  const voicing = [
+    { onset: .006, level: .156 }, // felt piano
+    { onset: .012, level: .146, softenAbove: 54 }, // harp
+    { onset: .021, level: .113 }, // glass
+    { onset: .014, level: .085, softenAbove: 59 }, // cello
+    { onset: .008, level: .153, softenAbove: 62 }  // marimba
+  ];
   const takes = [];
   const anchors = new Map();
   const halls = new Map();
@@ -71,14 +79,14 @@
     if (anchors.has(key)) return anchors.get(key);
     const source = take(voice);
     const factor = 2 ** octave;
-    const data = transpose(source, factor, [.006, .012, .021][voice]);
+    const data = transpose(source, factor, voicing[voice].onset);
     const buffer = ctx.createBuffer(1, data.length, source.rate);
     buffer.copyToChannel(data, 0);
     // Measure the first part of the decay to balance each instrument.
     const n = Math.round(.42 * source.rate);
     let sum = 0;
     for (let i = 0; i < n; i++) sum += data[i] * data[i];
-    const trim = [.156, .146, .113][voice] / Math.max(.12, Math.sqrt(sum / n));
+    const trim = voicing[voice].level / Math.max(.12, Math.sqrt(sum / n));
     const result = { buffer, trim, hz: source.hz * factor };
     anchors.set(key, result);
     return result;
@@ -190,8 +198,10 @@
     const sample = anchor(ctx, voice, octave);
     const speed = pitch / sample.hz;
     const tilt = clamp(60 - midi, -24, 22) / 48;
-    const pluck = voice === 1 ? clamp((midi - 54) / 42, 0, .54) : 0;
-    const gain = sample.trim * clamp(velocity) * 2 ** (tilt - pluck);
+    // Keep bright partials from dominating when a low take is pitched up.
+    const { softenAbove } = voicing[voice];
+    const treble = softenAbove === undefined ? 0 : clamp((midi - softenAbove) / 42, 0, .54);
+    const gain = sample.trim * clamp(velocity) * 2 ** (tilt - treble);
     return { buffer: sample.buffer, speed, gain, pan: clamp(pan, -1, 1) };
   }
 

@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const names = ['Ио', 'Рея', 'Лира', 'Мира', 'Атлас', 'Оберон', 'Веста', 'Эхо'];
-  const voices = ['Пианино', 'Арфа', 'Стекло'];
+  const voices = ['Пианино', 'Арфа', 'Стекло', 'Виолончель', 'Маримба'];
   const notes = ['До', 'До♯', 'Ре', 'Ми♭', 'Ми', 'Фа', 'Фа♯', 'Соль', 'Ля♭', 'Ля', 'Си♭', 'Си'];
   const pitches = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const scales = [
@@ -12,7 +12,7 @@
     { name: 'лидийский', intervals: [0, 2, 4, 6, 7, 9, 11] }
   ];
   const periods = [4, 6, 8, 12, 16, 20, 24, 32];
-  const loopLengths = [4, 8, 16, 32];
+  const loopLengths = [4, 8, 16, 24, 32, 48, 64, 72, 96];
   const loopGrids = [0, .25, .5, 1];
   const maxLoopNotes = 256;
   const byTime = (a,b) => a.beat - b.beat || a.id - b.id;
@@ -138,12 +138,14 @@
     const ticks = loop.grid ? 1 / loop.grid : 960;
     return mod(Math.round(absoluteBeat * ticks), loop.length * ticks) / ticks;
   }
-  function putNote(loop, id, absoluteBeat) {
+  function putNote(loop, id, absoluteBeat, strength=100) {
     if (loop.notes.length >= maxLoopNotes || !Number.isFinite(absoluteBeat) ||
+      !Number.isInteger(strength) || strength<1 || strength>100 ||
       !Number.isInteger(id) || id < 0 || id >= names.length) return null;
     const beat=snapBeat(loop,absoluteBeat);
     if (!Number.isFinite(beat) || duplicate(loop, id, beat)) return null;
     const added = { id, beat };
+    if (strength!==100) added.strength=strength;
     loop.notes.push(added);
     loop.notes.sort(byTime);
     return added;
@@ -158,14 +160,14 @@
     loop.notes = [];
     for (const n of original) {
       const beat = n.beat % length;
-      if (!duplicate(loop, n.id, beat)) loop.notes.push({ id: n.id, beat });
+      if (!duplicate(loop, n.id, beat)) loop.notes.push({ ...n, beat });
     }
     loop.notes.sort(byTime);
   }
   function quantizeLoop(loop) {
     const original = loop.notes;
     loop.notes = [];
-    for (const n of original) putNote(loop, n.id, n.beat);
+    for (const n of original) putNote(loop, n.id, n.beat, n.strength);
   }
 
   // Half-open windows let the audio scheduler ask for arbitrary adjacent slices.
@@ -190,7 +192,9 @@
       const keys = recorded.filter(n => n.id === p.id);
       for (const n of keys) {
         repeat(n.beat, loop.length, b => {
-          out.push({ ...note(score, p, b), loop: true, loopBeat: n.beat });
+          const hit=note(score,p,b);
+          if (n.strength) hit.velocity*=n.strength/100;
+          out.push({ ...hit, loop: true, loopBeat: n.beat });
         });
       }
       if (loop?.solo) continue;
@@ -258,12 +262,13 @@
       ids.add(p.id);
       const hits = p.hits.map(h => int(h, 0, p.period-1)).sort((a,b) => a-b);
       require(new Set(hits).size === hits.length);
-      return { id:int(p.id,0,7), name:label(p.name,16), voice:int(p.voice,0,2),
+      return { id:int(p.id,0,7), name:label(p.name,16), voice:int(p.voice,0,voices.length-1),
         degree:int(p.degree,-7,14), period:p.period, offset:p.offset, volume:int(p.volume,0,100),
         muted:p.muted, hits };
     });
     const score = { name:label(s.name,36), bpm:int(s.bpm,40,160), key:int(s.key,0,11),
       scale:int(s.scale,0,scales.length-1), space:int(s.space,0,100), planets };
+    if (s.meter!==undefined) score.meter=int(s.meter,3,4);
     if (s.loop !== undefined) {
       const l = s.loop;
       require(l && loopLengths.includes(l.length) && loopGrids.includes(l.grid) &&
@@ -273,7 +278,9 @@
       for (const n of l.notes) {
         require(n && ids.has(n.id) && Number.isFinite(n.beat) && n.beat >= 0 &&
           n.beat < l.length && !duplicate(loop, n.id, n.beat));
-        loop.notes.push({ id:n.id, beat:n.beat });
+        const key={ id:n.id, beat:n.beat };
+        if (n.strength!==undefined) key.strength=int(n.strength,1,100);
+        loop.notes.push(key);
       }
       loop.notes.sort(byTime);
       score.loop = loop;

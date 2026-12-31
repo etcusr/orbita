@@ -280,6 +280,40 @@ def blocked_storage(browser, folder):
     print('Keys, playback, save warning and JSON recovery with blocked storage passed')
 
 
+def long_take(browser, folder):
+    ctx=browser.new_context(viewport=dict(width=1200,height=800),offline=True)
+    p=open_test(ctx)
+    for key,voice in [('1','3'),('2','4')]:
+        p.keyboard.press('Shift+Digit'+key)
+        p.select_option('#voice',voice)
+        p.keyboard.press('Escape')
+    p.keyboard.press('l')
+    p.select_option('#loop-length','96')
+    roll=p.locator('#piano-roll')
+    roll.press('End')
+    roll.press('Enter')
+    roll.press('BracketLeft')
+    note=dict(id=0,beat=95.75,strength=90)
+    assert state(p)['score']['loop']['notes']==[note]
+    p.click('#solo')
+    card=export(p,'html',folder)
+    other=open_test(ctx,card.as_uri())
+    assert other.evaluate('JSON.parse(document.getElementById("letter").textContent).score.loop.notes')==[note]
+    other.close()
+    p.click('#export')
+    p.click('#whole-part')
+    expect(p.locator('#whole-part')).to_contain_text('80 с')
+    p.click('[data-type="mid"]')
+    expect(p.locator('#whole-part')).to_have_attribute('aria-pressed','true')
+    with p.expect_download(timeout=10000) as download:
+        p.click('#download')
+    path=folder/'whole.mid'
+    download.value.save_as(path)
+    assert path.read_bytes().startswith(b'MThd')
+    ctx.close()
+    print('Cello, marimba, 96 beats, note dynamics and last-beat postcard/MIDI passed')
+
+
 def mobile(browser):
     ctx=browser.new_context(viewport=dict(width=390,height=844),offline=True,has_touch=True,is_mobile=True,reduced_motion='reduce')
     p=open_test(ctx)
@@ -322,6 +356,7 @@ if __name__ == '__main__':
         mobile(browser)
         previous_version(browser)
         blocked_storage(browser,Path(temp)/'blocked')
+        long_take(browser,Path(temp))
         browser.close()
         assert not ERRORS, ERRORS
         assert not NETWORK, NETWORK

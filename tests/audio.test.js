@@ -99,8 +99,13 @@ function power(pcm, hz) {
   return u * u + v * v - w * u * v;
 }
 
+test('voice numbers in saved scores keep their sample assignments', () => {
+  const names = Array.from(window.ORBIT_SAMPLES, take => take.name);
+  assert.deepEqual(names, ['felt', 'string', 'glass', 'cello', 'marimba']);
+});
+
 test('each sampled instrument stays in tune across the playable registers', async () => {
-  for (const voice of [0, 1, 2]) {
+  for (const voice of window.ORBIT_SAMPLES.keys()) {
     for (const midi of [36, 60, 83]) {
       const pcm = await render([{ ...note, voice, midi, time: 0 }], 1);
       const hz = 440 * 2 ** ((midi - 69) / 12);

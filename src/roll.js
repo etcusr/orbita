@@ -265,11 +265,11 @@
       let moved;
       if (b===n.beat) {
         if (!S.duplicate(copy,id,b)) {
-          moved={id,beat:b};
+          moved={...n,id,beat:b};
           copy.notes.push(moved);
           copy.notes.sort((a,b)=>a.beat-b.beat || a.id-b.id);
         }
-      } else moved=S.putNote(copy,id,b);
+      } else moved=S.putNote(copy,id,b,n.strength);
       if (!moved) {
         this.cursor={i:this.score.planets.findIndex(p=>p.id===n.id),b:n.beat};
         this.notify('Это место уже занято. Нота осталась на месте.');
@@ -285,7 +285,7 @@
       const {i,b}=this.cursor;
       const p=this.score.planets[i];
       const has=this.near(i,b);
-      $('cell-info').textContent=p.name+' · '+(b+1).toFixed(3).replace(/\.?0+$/,'')+' · '+(has?'нота':'пусто');
+      $('cell-info').textContent=p.name+' · '+(b+1).toFixed(3).replace(/\.?0+$/,'')+' · '+(has?'сила '+(has.strength??100)+'%':'пусто');
     }
 
     keyboard(e) {
@@ -300,6 +300,21 @@
       const {length}=this.loop;
       const step=this.step;
       const source=this.near(i,b);
+      if (source && ['BracketLeft','BracketRight'].includes(e.code)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        const strength=S.clamp((source.strength??100)+(e.code==='BracketLeft'?-10:10),10,100);
+        this.edit(()=>{
+          if (strength===100) delete source.strength;
+          else source.strength=strength;
+        });
+        const p=this.score.planets[i];
+        this.notify(p.name+' · Сила ноты '+strength+'%');
+        this.hit({...p,volume:p.volume*strength/100});
+        this.describe();
+        return;
+      }
       const column=Math.round(this.cursor.b/step);
       switch(e.key) {
         case 'ArrowLeft': this.cursor.b=S.mod((column-1)*step,length);break;
@@ -402,7 +417,7 @@
       for (let k=0;k<this.span;k+=this.step) {
         const x=label+beat*k;
         if (k%1 && cell<6) continue;
-        c.fillStyle=k%4===0?'#c3c6d15e':k%1===0?'#c3c6d12f':'#c3c6d111';
+        c.fillStyle=k%(this.score.meter||4)===0?'#c3c6d15e':k%1===0?'#c3c6d12f':'#c3c6d111';
         c.fillRect(Math.floor(x),0,1,h);
       }
       if (this.entering) {
@@ -429,7 +444,7 @@
       for (const n of l.notes) {
         if (!this.visible(n.beat)) continue;
         const i=tracks.findIndex(p=>p.id===n.id);
-        this.bars.push({i,n,x:paintNote(i,n.beat,moving===n ? .26 : 1)});
+        this.bars.push({i,n,x:paintNote(i,n.beat,moving===n ? .26 : .4+.6*(n.strength??100)/100)});
       }
       if (moving) paintNote(this.cursor.i,this.cursor.b,.93);
       for (const id of this.chord) paintNote(tracks.findIndex(p=>p.id===id),this.cursor.b,.96);

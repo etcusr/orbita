@@ -1,4 +1,4 @@
-"""Pack the three local Sound takes for the file:// sampler. Uses the standard library."""
+"""Pack local Sound takes for the file:// sampler. Uses the standard library."""
 from array import array
 import base64
 import json
@@ -8,7 +8,13 @@ import wave
 
 base = Path(__file__).resolve().parents[1]
 # Tuning measured on the sustained part of each note, onset measured on transient.
-takes = [('felt', 260.9, .022, 3.50), ('string', 130.95, .080, 3.85), ('glass', 1042.4, 0, 4.10)]
+takes = [
+    ('felt', 260.9, .022, 3.50),
+    ('string', 130.95, .080, 3.85),
+    ('glass', 1042.4, 0, 4.10),
+    ('cello', 147.30, .234, 1.96),
+    ('marimba', 262.30, .139, 2.04),
+]
 bank = []
 for name, hz, start, end in takes:
     with wave.open(str(next((base/'.originals'/name).glob('*.wav')))) as w:

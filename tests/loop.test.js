@@ -150,3 +150,25 @@ test('four beats can hold 256 distinct free strikes of a single key with no timi
   assert.equal(notes.length, 20480);
   assert.ok(notes.every((n, i) => n.beat === i / 64));
 });
+
+test('long performances retain individual dynamics through edits, validation and playback',()=>{
+  const s=system();
+  const l=s.loop;
+  l.grid=0;
+  S.setLoopLength(l,96);
+  S.putNote(l,0,73.125,58);
+  S.putNote(l,1,95.75);
+  l.grid=.25;
+  S.quantizeLoop(l);
+  assert.deepEqual(l.notes,[{id:0,beat:73.25,strength:58},{id:1,beat:95.75}]);
+  assert.deepEqual(S.validate(s),s);
+  const event=S.events(s,73,74).find(e=>e.loop);
+  assert.ok(Math.abs(S.note(s,s.planets[0],73.25).velocity*.58-event.velocity)<1e-10);
+  S.setLoopLength(l,24);
+  assert.equal(l.notes[0].strength,58);
+  for (const bad of [0,101,-1,1.1,null,'55']) {
+    assert.equal(S.putNote(l,0,2,bad),null);
+    l.notes[0].strength=bad;
+    assert.throws(()=>S.validate(s));
+  }
+});

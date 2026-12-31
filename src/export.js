@@ -32,6 +32,7 @@
         <h3>Длительность</h3>
         <div class="choices" id="lengths">
           <button data-seconds="15">0:15</button><button data-seconds="30">0:30</button><button data-seconds="60">1:00</button><button data-seconds="120">2:00</button>
+          <button id="whole-part" style="grid-column:1/-1" hidden></button>
         </div>
       </div>
       <p class="error" id="render-error" hidden></p>
@@ -41,7 +42,7 @@
       </div>
       <button class="primary" id="download"></button>`);
     const btn=$('download'), error=$('render-error');
-    let type='wav', length=30, busy=false, vertical=false, preview, profile, job, revision=0;
+    let type='wav', length=30, whole=false, busy=false, vertical=false, preview, profile, job, revision=0;
     const canvas=$('film-preview');
     const active=()=>dialog.open && btn.isConnected;
     dialog.addEventListener('close',()=>{revision++;job?.abort();},{once:true});
@@ -53,8 +54,10 @@
       json:'Все орбиты, ноты и настройки в файле JSON. Откройте его через «Коллекцию» на другом устройстве.',
       html:'Ваша музыка, звёздное небо и короткое послание в одном HTML-файле. Чтобы послушать, откройте открытку в браузере.'
     };
+    const beats=()=>whole?piece.loop.length:length*piece.bpm/60;
+    const seconds=()=>whole?piece.loop.length*60/piece.bpm:length;
     function timeline() {
-      return S.events(piece,0,length*piece.bpm/60).map(e=>({...e,time:e.beat*60/piece.bpm}));
+      return S.events(piece,0,beats()).map(e=>({...e,time:e.beat*60/piece.bpm}));
     }
     async function prepare() {
       const version=++revision;
@@ -95,6 +98,7 @@
     function options() {
       revision++;
       const film=type==='video';
+      if (film) whole=false;
       if (film) length=Math.min(30,length);
       btn.disabled=false;
       $('output-type').textContent=descriptions[type];
@@ -105,14 +109,25 @@
       $('render-error').hidden=true;
       for (const b of $('formats').children) b.setAttribute('aria-pressed',b.dataset.type===type);
       for (const b of $('lengths').children) {
+        if (b.id==='whole-part') {
+          b.hidden=film||!piece.loop?.notes.length;
+          if (!b.hidden) b.textContent='Вся партия · '+(piece.loop.length*60/piece.bpm).toLocaleString('ru-RU',{maximumFractionDigits:1})+' с';
+          b.setAttribute('aria-pressed',whole);
+          continue;
+        }
         b.hidden=film&&Number(b.dataset.seconds)>30;
-        b.setAttribute('aria-pressed',Number(b.dataset.seconds)===length);
+        b.setAttribute('aria-pressed',!whole&&Number(b.dataset.seconds)===length);
       }
       if (film) return prepare();
       btn.innerHTML=icon('download',17)+({wav:'Скачать WAV',mid:'Скачать MIDI',json:'Скачать систему',html:'Скачать открытку'})[type];
     }
     for (const b of $('formats').children) b.onclick=()=>{ if (!busy) { type=b.dataset.type; options(); } };
-    for (const b of $('lengths').children) b.onclick=()=>{ if (!busy) { length=Number(b.dataset.seconds); options(); } };
+    for (const b of $('lengths').children) b.onclick=()=>{
+      if (busy) return;
+      whole=b.id==='whole-part';
+      if (!whole) length=Number(b.dataset.seconds);
+      options();
+    };
     for (const b of $('aspect').children) b.onclick=()=>{
       if (busy) return;
       vertical=b.dataset.format==='tall';
@@ -123,9 +138,9 @@
     options();
     btn.onclick=async()=>{
       if (busy || (type==='video'&&(!profile||!preview))) return;
-      const beatsCount=length*piece.bpm/60;
+      const beatsCount=beats();
       const events=timeline();
-      if (type==='html' ? !S.events(piece,0,33).length : !events.length && type!=='json') {
+      if (type==='html' ? !S.events(piece,0,Math.max(32,piece.loop?.length||0)).length : !events.length && type!=='json') {
         error.textContent='В этом отрывке нет звучащих нот. Добавьте ноты или проверьте, какие партии включены.';
         error.hidden=false;
         return;
@@ -143,7 +158,7 @@
         if (type==='html') blob=OrbitaCard(piece,$('message').value.trim(),mode);
         if (type==='json') blob=new Blob([JSON.stringify({orbita:1,score:piece},null,2)],{type:'application/json'});
         if (type==='mid') blob=new Blob([OrbitaMidi.encode(piece,events,beatsCount)],{type:'audio/midi'});
-        if (type==='wav') blob=await audio.render(events,length,piece.space/100);
+        if (type==='wav') blob=await audio.render(events,seconds(),piece.space/100);
         if (type==='video') {
           const wav=await audio.render(events,length,piece.space/100);
           if (signal.aborted||!active()) return;

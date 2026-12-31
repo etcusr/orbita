@@ -2,6 +2,8 @@
    same anchors. Editing re-anchors the next window without rewinding a beat. */
 (function(root) {
   'use strict';
+  const timeAt=(track,beat)=>track.startTime+(beat-track.baseBeat)/track.rate;
+
   class Transport {
     constructor(engine, onState, onError) {
       this.engine=engine;
@@ -17,6 +19,7 @@
       this.played=[];
       this.metronome=false;
       this.ticks=[];
+      this.plan=null;
       this.epoch=0;
       this.visibility=()=>this.pump();
     }
@@ -38,6 +41,7 @@
         this.startTime=this.engine.now()+.048;
         this.cursor=this.baseBeat;
         this.pump();
+        if (!this.playing) return;
         this.timer=setInterval(()=>this.pump(),28);
         root.document?.addEventListener('visibilitychange',this.visibility);
         this.onState();
@@ -48,49 +52,142 @@
       }
     }
     pump() {
+      if (!this.playing || this.advancing) return;
+      this.advance(this.engine.now());
       if (!this.playing) return;
       const now=this.engine.now();
+      const plan=this.plan;
+      this.fill(this,now,plan?.beats??Infinity);
+      if (plan && this.cursor>=plan.beats) {
+        // The next downbeat belongs to the new score, even if a background
+        // timer only wakes up a second later. Keep its own tempo and cursor.
+        plan.startTime=timeAt(this,plan.beats);
+        this.fill(plan,now,plan.next.beats??Infinity);
+      }
+      while (this.queue[0]?.when<now-.3) this.queue.shift();
+    }
+    fill(track,now,limit) {
       // After a background-tab stall, skip missed notes instead of playing a burst.
-      const current=this.baseBeat+(now-this.startTime)*this.rate;
-      const begin=Math.max(this.cursor,current-.025*this.rate);
+      const {rate}=track;
+      const current=track.baseBeat+(now-track.startTime)*rate;
+      const begin=Math.max(track.cursor,current-.025*rate);
       // Some background tabs wake their timers only once a second. Fill the
       // longer window on visibilitychange, before the first throttled tick.
       // Even at 160 BPM, leave room for the first repeat of a live note
       // rounded back half a beat in the shortest (four-beat) phrase.
-      const end=current+(root.document?.hidden?Math.min(1.4*this.rate,3.45):.155*this.rate);
+      const end=Math.min(limit,current+(root.document?.hidden?Math.min(1.4*rate,3.45):.155*rate));
       if (begin>=end) return;
-      if (this.metronome) this.clicks(begin,end);
+      if (this.metronome) this.clicks(track,begin,end);
       // The scheduled cursor can be ahead of the sound by more than a beat.
       // Resuming playback may revisit that window. Retire only audible strikes.
-      this.played=this.played.filter(hit=>hit.until>=current-.025*this.rate);
-      for (const e of root.OrbitaScore.events(this.score,begin,end)) {
+      if (track===this) this.played=this.played.filter(hit=>hit.until>=current-.025*rate);
+      for (const e of root.OrbitaScore.events(track.score,begin,end)) {
         // The player has already heard this live strike. A forward quantization
         // must not sound it again until the *next* lap.
-        if (e.loop && this.played.some(n=>n.id===e.id && Math.abs(e.beat-n.target)<1e-8)) continue;
-        const when=this.startTime+(e.beat-this.baseBeat)/this.rate;
+        if (track===this && e.loop && this.played.some(n=>n.id===e.id && Math.abs(e.beat-n.target)<1e-8)) continue;
+        const when=timeAt(track,e.beat);
         const cancel=this.engine.play(e,when);
-        this.queue.push({id:e.id,beat:e.beat,when,loop:!!e.loop,cancel});
+        track.queue.push({id:e.id,beat:e.beat,when,loop:!!e.loop,cancel});
       }
-      this.cursor=end;
-      while (this.queue[0]?.when<now-.3) this.queue.shift();
+      track.cursor=end;
     }
-    clicks(begin,end) {
+    // Keep already sounding voices on the same reverb bus. A changed plan
+    // invalidates only the scheduled suffix, including its metronome clicks.
+    trim(track,beat) {
+      if (track.cursor<=beat) return;
+      const now=this.engine.now(), from=timeAt(track,beat);
+      let first=Infinity;
+      const keep=event=>{
+        if (event.when<from) return true;
+        if (event.when>now) {
+          if (typeof event.cancel==='function') event.cancel();
+          else first=Math.min(first,event.when);
+        }
+        return false;
+      };
+      track.queue=track.queue.filter(keep);
+      track.ticks=track.ticks.filter(keep);
+      if (first<Infinity) this.engine.cancel(first,false);
+      track.cursor=beat;
+    }
+    sequence(beats,next,onAdvance) {
+      if (beats!==null && (!Number.isFinite(beats) || beats<=0 || !next?.score)) {
+        throw new RangeError('Недопустимый переход между пьесами.');
+      }
+      // Disarming a playlist for editing must never swap out the edited score,
+      // even between a scheduled downbeat and a late UI frame.
       const now=this.engine.now();
-      this.ticks=this.ticks.filter(c=>c.when>=now);
+      if (beats!==null) this.advance(now);
+      const old=this.plan;
+      if (beats===null) {
+        if (!old) return;
+        if (old.queue[0]?.when<=now || old.ticks[0]?.when<=now) {
+          // A downbeat has already sounded. Resume strictly after it.
+          this.cursor=Math.max(this.cursor,this.beat+1e-8);
+        }
+      }
+      if (old && old.beats===beats && old.score===next.score && old.rate===next.score.bpm/60 &&
+          old.next.beats===next.beats) {
+        old.next=next;
+        old.onAdvance=onAdvance;
+        return;
+      }
+      if (old) this.trim(old,0);
+      this.plan=null;
+      if (beats!==null) {
+        if (this.playing) this.trim(this,beats);
+        this.plan={beats,next,onAdvance,score:next.score,rate:next.score.bpm/60,
+          baseBeat:0,cursor:0,queue:[],ticks:[]};
+      }
+      this.pump();
+    }
+    advance(now) {
+      if (this.advancing) return;
+      // Re-arm synchronously in onAdvance. A long suspension can span several
+      // pieces: carry the original audio time through them without recursion.
+      while (this.playing && this.plan) {
+        const plan=this.plan;
+        const boundary=timeAt(this,plan.beats);
+        if (now<boundary) break;
+        this.plan=null;
+        this.startTime=boundary;
+        this.baseBeat=this.baseSeconds=0;
+        this.score=plan.score;
+        this.rate=plan.rate;
+        this.cursor=plan.cursor;
+        this.queue=plan.queue;
+        this.ticks=plan.ticks;
+        this.played=[];
+        this.engine.space(this.score.space/100);
+        this.advancing=true;
+        try { plan.onAdvance?.(plan.next); }
+        finally { this.advancing=false; }
+      }
+    }
+    clicks(track,begin,end) {
+      const now=this.engine.now();
+      track.ticks=track.ticks.filter(c=>c.when>=now);
       for (let b=Math.ceil(begin);b<end;b++) {
-        const when=this.startTime+(b-this.baseBeat)/this.rate;
-        this.ticks.push({when,cancel:this.engine.click(b%4===0,when)});
+        const when=timeAt(track,b);
+        track.ticks.push({when,cancel:this.engine.click(b%(track.score.meter||4)===0,when)});
       }
     }
     clearClicks() {
       const now=this.engine.now();
-      for (const tick of this.ticks) if (tick.when>=now) tick.cancel();
-      this.ticks=[];
+      for (const track of [this,this.plan]) {
+        if (!track) continue;
+        for (const tick of track.ticks) if (tick.when>=now) tick.cancel();
+        track.ticks=[];
+      }
     }
     setMetronome(on) {
       if (this.metronome===on) return;
       this.metronome=on;
-      if (on && this.playing) this.clicks(this.beat,this.cursor);
+      if (on && this.playing) {
+        this.advance(this.engine.now());
+        this.clicks(this,this.beat,this.cursor);
+        if (this.plan) this.clicks(this.plan,0,this.plan.cursor);
+      }
       if (!on) this.clearClicks();
     }
     performed(note,atBeat) {
@@ -106,6 +203,7 @@
     }
     pulses(onNote) {
       const now=this.engine.now();
+      if (this.playing && this.plan && now>=timeAt(this,this.plan.beats)) this.pump();
       while (this.queue[0]?.when<=now) {
         const event=this.queue.shift();
         if (now-event.when<.25) onNote(event.id,event.loop,(now-event.when)*1000);
@@ -122,14 +220,35 @@
       this.epoch++;
       this.pending=false;
       const now=this.engine.now();
+      this.advance(now);
       this.anchor(now);
       this.engine.cancel(now,true);
-      this.clearClicks();
+      this.clearWindows();
       this.playing=false;
-      this.queue=[];
       clearInterval(this.timer);
       root.document?.removeEventListener('visibilitychange',this.visibility);
       this.onState();
+    }
+    clearWindows() {
+      this.clearClicks();
+      this.queue=[];
+      if (this.plan) {
+        this.plan.queue=[];
+        this.plan.cursor=0;
+      }
+    }
+    seek(beat) {
+      if (!Number.isFinite(beat)) return;
+      this.advance(this.engine.now());
+      if (this.playing) {
+        this.trim(this,0);
+        if (this.plan) this.trim(this.plan,0);
+      }
+      this.played=[];
+      this.cursor=this.baseBeat=Math.max(0,Math.min(beat,this.plan?.beats??Infinity));
+      this.baseSeconds=this.baseBeat/this.rate;
+      this.startTime=this.engine.now()+.048;
+      this.pump();
     }
     sync(score, restart=false) {
       const now=this.engine.now();
@@ -138,11 +257,11 @@
       this.rate=score.bpm/60;
       this.engine.space(score.space/100);
       if (this.playing || restart) {
-        this.clearClicks();
+        this.clearWindows();
         this.engine.cancel(now,restart);
-        this.queue=[];
       }
       if (restart) {
+        this.plan=null;
         this.played=[];
         this.baseBeat=this.baseSeconds=0;
         this.startTime=now+.048;
