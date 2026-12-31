@@ -3,7 +3,8 @@
 (function(root) {
   'use strict';
   const {clamp}=OrbitaScore;
-  const types={galaxy:OrbitaGalaxy,planet:OrbitaPortrait,aurora:OrbitaAurora};
+  const types={galaxy:OrbitaGalaxy,planet:OrbitaPortrait,aurora:OrbitaAurora,
+    horizon:OrbitaHorizon,rise:OrbitaRise};
   const names=['orbits',...Object.keys(types)];
   const base=()=>({x:0,y:0,spin:0,zoom:1});
   const valid=(n,lo,hi,fallback=0)=>Number.isFinite(n)?clamp(n,lo,hi):fallback;
@@ -66,6 +67,15 @@
       if(!this.renderers.has(name)) this.renderers.set(name,Scene.renderer(name));
       return this.renderers.get(name);
     }
+    density(name,w,h) {
+      const cap=name==='rise'?1480000:['aurora','horizon'].includes(name)?1850000:2820000;
+      return this.actions.renderSize?1:Math.min(2,window.devicePixelRatio||1,Math.sqrt(cap/(w*h)));
+    }
+    prepare(name) {
+      if(!this.scenery||!types[name]?.factory||!this.alternate||!this.w||!this.h)return false;
+      const size=[this.w,this.h,this.density(name,this.w,this.h)];
+      return this.scenery.prepare(this.renderer(name),size);
+    }
     layout() {
       this.cold=true;
       if(!this.alternate) return super.layout();
@@ -73,8 +83,7 @@
       const {clientWidth:w,clientHeight:h}=this.actions.renderSize||this.container;
       if(!w||!h) return;
       this.w=w;this.h=h;
-      const cap=this.scene==='aurora'?1850000:2820000;
-      this.dpr=this.actions.renderSize?1:Math.min(2,window.devicePixelRatio||1,Math.sqrt(cap/(w*h)));
+      this.dpr=this.density(this.scene,w,h);
       const width=Math.round(w*this.dpr),height=Math.round(h*this.dpr);
       if(this.canvas.width!==width) this.canvas.width=width;
       if(this.canvas.height!==height) this.canvas.height=height;
@@ -115,6 +124,8 @@
         this.actions.reserve?.();
         this.capture(name===this.scene?'near':name==='orbits'?'back':'in');
       } else this.fade=null;
+      const pending=this.scenery?.job;
+      if(pending&&(!this.fade||pending.view!==this.renderers.get(name)))this.scenery.cancel();
       this.scene=name;
       this.ride=null;
       this.planet=planet;
@@ -231,6 +242,10 @@
       if(!this.alternate) super.draw(beat,time,now);
       else {
         this.advance(now,time);
+        if(this.fade&&!this.motion.matches&&this.prepare(this.scene)) {
+          this.blend(now,true);
+          return;
+        }
         const {w,h,dpr,ctx:c,score,mode,hits,energy}=this;
         const reduce=this.motion.matches;
         const key=reduce&&!this.fade?fields.map(k=>this.camera[k]).join(':'):null;
@@ -239,24 +254,26 @@
         c.save();
         const focus=this.scene==='planet'?this.planet:this.pointed;
         this.renderer().draw(c,{w,h,dpr,score,mode,beat,now,time:this.elapsed,reduce,
-          hits,energy,focus,fixed:!!this.actions.renderSize,...this.viewpoint()});
+          hits,energy,focus,fixed:!!this.actions.renderSize,entering:!!this.fade,...this.viewpoint()});
         if(this.taps.length) this.trails(c,now);
         c.restore();
       }
       if(this.fade) this.blend(now);
       this.painted=true;
     }
-    blend(now) {
+    blend(now,waiting=false) {
       const {w,h,ctx:c,fade}=this;
       const near=fade.kind==='near',back=fade.kind==='back';
-      fade.start??=now;
-      const q=this.motion.matches?1:clamp((now-fade.start)/(fade.duration||(near?540:1010)),0,1);
+      if(waiting)fade.wait??=now;
+      else fade.start??=now;
+      const q=waiting?0:this.motion.matches?1:clamp((now-fade.start)/(fade.duration||(near?540:1010)),0,1);
       if(q===1){ this.fade=null;return; }
       const k=smooth(q);
       const fit=Math.max(w/fade.frame.width,h/fade.frame.height);
       const width=fit*fade.frame.width,height=fit*fade.frame.height;
       c.save();
-      const scale=1+(near?.057:back?.13:.31)*k;
+      const drift=fade.wait==null?0:.09*(1-Math.exp((fade.wait-now)/850));
+      const scale=1+drift+(near?.057:back?.13:.31)*k;
       c.globalAlpha=1-k;
       c.translate(w*.5+(near?-w*.07*k:0),h*.5);
       c.scale(scale,scale);
@@ -394,6 +411,7 @@
       });
     }
     dispose() {
+      this.scenery?.cancel();
       clearTimeout(this.saveTimer);
       this.resize?.disconnect();
       for(const renderer of this.renderers.values()) renderer.dispose?.();

@@ -1,14 +1,15 @@
-"""Render the offline gallery and the Night Line film with Orbita's own code."""
+"""Render the offline gallery and the Cassiopeia film with Orbita's own code."""
 from pathlib import Path
 import argparse
+import sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 CREATE = r"""async () => {
     await document.fonts.ready;
-    const piece=OrbitaScore.clone(OrbitaNight[0].score);
-    // The coda starts two bars before the final statement of the theme.
-    const start=22*piece.meter;
+    const piece=OrbitaScore.clone(OrbitaStandard[0].score);
+    // The violin leads into the high piano reprise.
+    const start=20*piece.meter;
     const events=OrbitaScore.events(piece,start,piece.loop.length)
       .map(e=>({...e,time:(e.beat-start)*60/piece.bpm}));
     piece.loop.notes=piece.loop.notes.filter(n=>n.beat>=start).map(n=>({...n,beat:n.beat-start}));
@@ -19,17 +20,17 @@ CREATE = r"""async () => {
       Object.assign(document.createElement('a'),{href:url,download:name}).click();
       setTimeout(()=>URL.revokeObjectURL(url),20000);
     };
-    const seconds=27;
+    const seconds=38;
     const options={piece,events,seconds,titled:false};
     window.stills=async()=>{
-      const wall=canvas(1610,910),target=wall.getContext('2d');
+      const wall=canvas(1940,730),target=wall.getContext('2d');
       target.fillStyle='#070a10';target.fillRect(0,0,wall.width,wall.height);
       const scenes=OrbitaScene.names;
       for(const [i,scene] of scenes.entries()){
         const view=await OrbitaMovie.create({...options,camera:{scene,planet:4},canvas:canvas(1280,720)});
-        view.draw([3.74,14.4,4.8,10.5][i]);
-        const x=i%2*810, y=Math.floor(i/2)*460;
-        target.drawImage(view.canvas,x,y,800,450);
+        view.draw([3.74,14.4,4.8,10.5,1.77,9.3][i]);
+        const x=i%3*650, y=Math.floor(i/3)*370;
+        target.drawImage(view.canvas,x,y,640,360);
         const thumb=canvas(510,300);
         const c=thumb.getContext('2d',{alpha:false});
         c.imageSmoothingQuality='high';
@@ -54,7 +55,7 @@ CREATE = r"""async () => {
         if(t>=last+.1){last=t;console.log(Math.round(t*100)+'%');}
       }});
       movie.dispose();
-      save(blob,'voyage.'+blob.type.split('/')[1]);
+      save(blob,'horizon.'+blob.type.split('/')[1]);
     };
     return [events.length,await OrbitaFilm.support(1280,720)];
 }"""
@@ -94,7 +95,10 @@ def screens(browser, folder):
 
 def generate(folder, video, screen=False):
     folder.mkdir(exist_ok=True,parents=True)
-    with sync_playwright() as pw, pw.chromium.launch(args=['--mute-audio']) as browser:
+    flags=['--mute-audio']
+    if sys.platform=='darwin':
+        flags.extend(['--use-angle=metal','--enable-gpu'])
+    with sync_playwright() as pw, pw.chromium.launch(args=flags) as browser:
         if screen:
             return screens(browser, folder)
         p = browser.new_page(offline=True)
@@ -104,7 +108,7 @@ def generate(folder, video, screen=False):
         p.on('pageerror', lambda e: errors.append(str(e)))
         p.goto((ROOT/'index.html').as_uri()+'#studio')
         print(p.evaluate(CREATE), flush=True)
-        names = ['voyage'] if video else ['orbits','galaxy','planet','aurora','scenes']
+        names = ['horizon'] if video else p.evaluate('[...OrbitaScene.names,"scenes"]')
         if not video:
             p.evaluate('stills()')
         for name in names:

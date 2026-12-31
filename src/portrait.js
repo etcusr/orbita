@@ -6,52 +6,181 @@
   const {sin,cos,min,max,hypot}=Math;
   const periods=[73,58,61,82,49,123,45,-70];
   const colours=[11,4,0,2,7,9,10,1];
+  const conjunction=[4.81,6.17,5.75,5.3,5.3,4.92,6.48,5.66];
+  const halos=new Map();
   function glow(c,x,y,r,tint,alpha) {
     if (alpha<=0) return;
-    const g=c.createRadialGradient(x,y,0,x,y,r);
-    g.addColorStop(0,tint);
-    g.addColorStop(.24,tint+'77');
-    g.addColorStop(.52,tint+'22');
-    g.addColorStop(1,tint+'00');
-    c.fillStyle=g;
+    let plate=halos.get(tint);
+    if (!plate) {
+      plate=document.createElement('canvas');
+      const d=plate.width=plate.height=148;
+      const ctx=plate.getContext('2d');
+      const g=ctx.createRadialGradient(d/2,d/2,0,d/2,d/2,d/2);
+      g.addColorStop(0,tint);
+      g.addColorStop(.24,tint+'77');
+      g.addColorStop(.52,tint+'22');
+      g.addColorStop(1,tint+'00');
+      ctx.fillStyle=g;
+      ctx.fillRect(0,0,d,d);
+      halos.set(tint,plate);
+    }
     c.globalAlpha=alpha;
-    c.fillRect(x-r,y-r,2*r,2*r);
+    c.drawImage(plate,x-r,y-r,2*r,2*r);
     c.globalAlpha=1;
   }
-  function sun(c,x,y,unit,light,t) {
-    const radius=unit*(.011+.0013*light);
+  const smooth=(a,b,x)=>{
+    x=min(1,max(0,(x-a)/(b-a)));
+    return x*x*(3-2*x);
+  };
+
+  function streak(c,x,y,width,height,tint,alpha) {
+    if (alpha<=0) return;
     c.save();
-    c.globalCompositeOperation='lighter';
-    glow(c,x,y,unit*.68,'#ffa158',.29+light*.1);
-    glow(c,x,y,unit*.25,'#ffc586',.48);
-    glow(c,x,y,radius*6,'#ffe9bd',.94);
     c.translate(x,y);
-    for(let i=0;i<9;i++){
-      const len=radius*(9-i*.55)*(i===0?2.45:1)*(.99+.11*sin(t*.4+i*173));
-      const d=radius*(i===0?.34:.17);
-      const gradient=c.createLinearGradient(-len,0,len,0);
-      gradient.addColorStop(0,'#ffb67300');
-      gradient.addColorStop(.5,i===0?'#ffeccfac':'#ffce9389');
-      gradient.addColorStop(1,'#ffb67300');
-      c.fillStyle=gradient;
-      c.beginPath();
-      c.moveTo(-len,0);c.lineTo(0,-d);c.lineTo(len,0);c.lineTo(0,d);c.fill();
-      c.rotate(i===0?Math.PI/2:.87);
-    }
-    c.fillStyle='#fffcde';
-    c.beginPath();c.arc(0,0,radius,0,Tau);c.fill();
+    c.scale(width,height);
+    glow(c,0,0,1,tint,alpha);
     c.restore();
   }
 
-  function moon(c,m,lx,ly,t) {
-    const {x,y,z,kind,size}=m;
-    // The primary eclipses a moon only on the far side of the light.
-    if (!m.shadow) PlanetArt.draw(c,kind,x,y,size,lx,ly,t*.4+6*kind);
-    else {
-      c.fillStyle='#040615';
+  // Corona streamers. One small cached plate per scene, no readback.
+  function corona() {
+    const plate=document.createElement('canvas');
+    const size=plate.width=plate.height=448;
+    const c=plate.getContext('2d'), random=OrbitaSun.rng(781);
+    c.translate(size/2,size/2);
+    c.globalCompositeOperation='lighter';
+    const radius=size/10;
+    for(let i=0;i<390;i++) {
+      const run=radius*(1.43+random()**3*3.42);
+      const bend=(random()-.5)*run*.34;
+      const base=radius*(.032+random()**3*.224);
+      const g=c.createLinearGradient(radius*.74,0,run,0);
+      g.addColorStop(0,'#ffdea352');
+      g.addColorStop(.51,'#ffa46619');
+      g.addColorStop(1,'#ffbd8100');
+      c.rotate(2.39996);
+      c.fillStyle=g;
+      c.beginPath();
+      c.moveTo(radius*.76,-base);
+      c.quadraticCurveTo(run*.64,bend*.24,run,bend);
+      c.quadraticCurveTo(run*.64,bend*.38,radius*.76,base);
+      c.fill();
+    }
+    return plate;
+  }
+
+  function sun(c,x,y,r,level,t,blind,plate) {
+    const intensity=1-.78*blind;
+    c.save();
+    c.globalCompositeOperation='lighter';
+    glow(c,x,y,r*13,'#ff7b32',(.35+.1*level)*intensity);
+    glow(c,x,y,r*5,'#ffad54',.55*intensity);
+    glow(c,x,y,r*2.7,'#ffc471',.6*intensity);
+    c.translate(x,y);
+    streak(c,0,0,r*(13+2*level),r*.27,'#f78346',.55*intensity);
+    streak(c,0,0,r*11,max(.95,r*.069),'#fff3db',.6*intensity);
+    c.save();
+    c.globalAlpha=.42+.53*blind;
+    c.rotate(t*.029);
+    c.drawImage(plate,-5*r,-5*r,10*r,10*r);
+    c.restore();
+    c.globalCompositeOperation='source-over';
+    const g=c.createRadialGradient(0,0,0,0,0,r*1.65);
+    g.addColorStop(0,'#fffffe');
+    g.addColorStop(.41,'#fffef1');
+    g.addColorStop(.53,'#fff3b7');
+    g.addColorStop(.588,'#ffd978');
+    g.addColorStop(.61,'#fff6bcce');
+    g.addColorStop(.65,'#ffdf755b');
+    g.addColorStop(1,'#ff903b00');
+    c.fillStyle=g;
+    c.fillRect(-2*r,-2*r,4*r,4*r);
+    c.restore();
+  }
+
+  // A tilted orbit seen from the observer. Its projected radius equals
+  // the solar separation at conjunction, in both wide and tall frames.
+  function satellite(id,gap,lx,ly,phase,side) {
+    const edge=.265;
+    const orbit=max(id===4?2.39:1.426,gap*1.119);
+    const start=Math.acos(Math.sqrt(((gap/orbit)**2-edge*edge)/(1-edge*edge)));
+    const bearing=Math.atan2(edge*sin(start),cos(start));
+    const a=start+phase-.23*sin(phase)-.29*(1-cos(phase));
+    const u=orbit*cos(a),v=orbit*edge*sin(a);
+    const z=orbit*Math.sqrt(1-edge*edge)*sin(a);
+    const along=u*cos(bearing)+v*sin(bearing);
+    const across=(u*sin(bearing)-v*cos(bearing))*side;
+    return {
+      x:lx*along-ly*across,y:ly*along+lx*across,z,
+      size:(id===4?.182:id===3?.164:.151)*(1+.12*z),
+      kind:[5,5,7,5,5,0,0,5][id]
+    };
+  }
+
+  function companion(id,t) {
+    const ratio=id===4?2.71:1.65;
+    const tilt=id===4?-.36:.39;
+    const a=Tau*t/(id===4?43:32)+(id===4?3.47:.28);
+    const u=ratio*cos(a),v=ratio*.32*sin(a);
+    return {x:u*cos(tilt)-v*sin(tilt),y:u*sin(tilt)+v*cos(tilt),
+      z:ratio*.9474*sin(a),size:.084*(1+.21*sin(a)),kind:id===4?7:0};
+  }
+
+  function moon(c,m,cx,cy,r,lx,ly,lz,t,dark=0) {
+    const x=cx+m.x*r,y=cy+m.y*r,size=r*m.size;
+    const d=(lx*m.x+ly*m.y)*Math.sqrt(1-lz*lz)+lz*m.z;
+    if (d<0) dark=max(dark,.86*(1-smooth(.83,1.52,m.x*m.x+m.y*m.y+m.z*m.z-d*d)));
+    if (dark>0) {
+      c.fillStyle='#070816';
       c.beginPath();c.arc(x,y,size,0,Tau);c.fill();
     }
+    if (dark<1) {
+      c.globalAlpha=1-dark;
+      PlanetArt.draw(c,m.kind,x,y,size,lx,ly,t*.72+6*m.kind);
+      c.globalAlpha=1;
+    }
   }
+
+  // The brightest contact point follows the exposed crescent. Near totality
+  // the disk is covered, leaving a still more delicate orange rim.
+  function contact(c,moon,cx,cy,r,sx,sy,d,star,light,blind) {
+    const x=cx+moon.x*r,y=cy+moon.y*r,m=moon.size*r;
+    const a=Math.atan2(sy-y,sx-x);
+    const flare=smooth(m-star-.27*star,m-star+.34*star,d)*(1-smooth(m,m+star*1.42,d));
+    c.save();
+    c.globalCompositeOperation='lighter';
+    glow(c,x,y,m*2.45,'#ff7132',.036*blind);
+    c.save();
+    c.translate(x,y);
+    c.rotate(a);
+    const edge=c.createLinearGradient(-m,0,m,0);
+    edge.addColorStop(0,'#ff76381c');
+    edge.addColorStop(.48,'#ff98393d');
+    edge.addColorStop(.84,'#ffcf92ac');
+    edge.addColorStop(1,'#fffff8');
+    c.strokeStyle=edge;
+    c.globalAlpha=blind*smooth(0,.35*star,d);
+    c.lineWidth=max(.9,m*.045);
+    c.beginPath();c.arc(0,0,m,0,Tau);c.stroke();
+    c.restore();
+    const bx=x+cos(a)*m,by=y+sin(a)*m;
+    glow(c,bx,by,m*1.37,'#ffab57',flare*.71);
+    glow(c,bx,by,m*.48,'#fffada',flare);
+    streak(c,bx,by,m*(5+light),m*.094,'#fffbe0',flare);
+    streak(c,bx,by,m*.12,m*1.42,'#ffde8e',flare*.75);
+    c.restore();
+  }
+
+  function gleam(c,cx,cy,r,lx,ly,light,tint) {
+    const x=cx+r*lx,y=cy+r*ly;
+    c.save();
+    c.globalCompositeOperation='lighter';
+    glow(c,x,y,r*.54,tint,.28+light*.21);
+    glow(c,x,y,r*.21,'#ffedd4',.36+light*.18);
+    streak(c,x,y,r*.68,max(.8,r*.012),'#fff8dd',.37+light*.19);
+    c.restore();
+  }
+
 
   class Portrait {
     prepare(f,id) {
@@ -66,9 +195,15 @@
       c.setTransform(scale,0,0,scale,0,0);
       c.fillStyle='#030511';c.fillRect(0,0,w,h);
       const random=OrbitaSun.rng(26795+id*13);
-      const fog=colours[id];
-      OrbitaNebula.draw(c,w,h,fog);
-      c.fillStyle='#04081745';c.fillRect(0,0,w,h);
+      c.save();
+      const wide=w>=h, width=max(w,h), height=min(w,h);
+      if (!wide) { c.translate(w,0); c.rotate(Tau/4); }
+      OrbitaNebula.draw(c,width,height,colours[id]);
+      c.translate(width*.025,height*.055);
+      c.scale(.97,.911);
+      c.globalAlpha=.72;
+      OrbitaNebula.draw(c,width,height,colours[id]);
+      c.restore();
       for(let j=0;j<w*h/115;j++){
         const s=.2+random()**6*1.35;
         c.fillStyle=['#ffe9d0','#bddcff','#fff','#fef1e3'][j%4];
@@ -104,44 +239,47 @@
         const d=.47+1.23*s.z;
         c.fillRect(px,py,d,d);
         if(s.z>.91){
-          c.fillRect(px-3*d,py,7*d,.45);
-          c.fillRect(px,py-2*d,.48,5*d);
           glow(c,px,py,10*d,'#ebf3ff',a*.54);
+          streak(c,px,py,5*d,.69,'#fffae8',a);
+          streak(c,px,py,.7,4*d,'#ecf5ff',a);
         }
       }
       c.globalAlpha=1;
-      const r=min(h*(ring?.304:.354),w*(ring?.196:.341))*zoom;
-      const cx=w*(w>h?.55:.515)+unit*(.025*sin(t*.088)-x*.063);
-      const cy=h*.494+unit*(.022*sin(t*.16+.8)+y*.055);
-      const angle=(w<h?-.8:-.26)+y*1.19+.13*sin(t*.062);
-      const lx=-cos(angle),ly=sin(angle);
-      const gap=max(r*1.23,min(w*.354,h*.81));
+      // Keep the solar limb and its satellite clear of the mobile controls.
+      const narrow=smooth(.82,1.58,h/w);
+      const r=min(h*(ring?.338:.376),w*(ring?.207:.348))*zoom;
+      const side=ring||id===0||id===5||id===7?1:-1;
+      const cx=w*(ring?.455:.5-side*(.054-.041*narrow))+unit*(.017*sin(t*.088)-x*.063);
+      const cy=h*.50+unit*(.017*sin(t*.16+.8)+y*.055);
+      const phase=Tau*(t-conjunction[id])/27.5;
+      const angle=(ring?.012+.43*narrow:-.34-.431*narrow)+y*1.14+.105*sin(t*.084)+.081*sin(t*.234);
+      const lx=side*cos(angle),ly=sin(angle);
+      const lz=.025+.31*cos(phase+.51)+.12*ly;
+      const gap=max(r*(ring?1.72:1.291),min(w*(ring?.354:.39),h*.85));
       const sx=cx+lx*gap,sy=cy+ly*gap;
       const tint=PlanetArt.color(id);
-      glow(c,cx,cy,r*1.86,tint,.27+energy*.22);
-      glow(c,cx+lx*r*.92,cy+ly*r*.92,r*.92,tint,.34+light*.25);
+      const near=satellite(id,gap/r,lx,ly,phase,side);
+      const far=ring||id===2?companion(id,t):null;
+      const d=hypot(cx+near.x*r-sx,cy+near.y*r-sy);
+      const star=r*(ring?.138:.115);
+      const blind=1-smooth(near.size*r-star,near.size*r+star,d);
+      const dark=1-smooth(near.size*r+star,near.size*r+star*2.7,d);
+      glow(c,cx,cy,r*1.84,tint,.31+energy*.19);
+      glow(c,cx+lx*r*.92,cy+ly*r*.92,r*.92,tint,.45+light*.23);
       c.globalCompositeOperation='source-over';
-      sun(c,sx,sy,unit,light,t);
-      const moons=[];
-      for(let j=0;j<(ring||id===2?2:1);j++){
-        const ratio=(ring?2.49:1.55)+j*.66;
-        const inclination=ring?-.39:sin(id*73.57+3.8)*.49;
-        const phase=(j?2.6:.31+id*.058)+Tau*t/((ring?39:28)+id*2.15+j*19);
-        const horizontal=cos(phase)*ratio;
-        const rise=.25+j*.09;
-        const vertical=sin(phase)*rise*ratio;
-        const depth=sin(phase)*Math.sqrt(1-rise*rise)*ratio;
-        const dx=horizontal*cos(inclination)-vertical*sin(inclination);
-        const dy=horizontal*sin(inclination)+vertical*cos(inclination);
-        const lz=.36+.2*ly;
-        const along=(lx*dx+ly*dy)*Math.sqrt(1-lz*lz)+lz*depth;
-        const shadow=along<0&&ratio*ratio-along*along<.93;
-        const size=r*(j?.064:id===3?.128:ring?.088:.104)*(1+.12*depth);
-        moons.push({x:cx+dx*r,y:cy+dy*r,z:depth,size,shadow,kind:[0,5,7][(j+id)%3]});
-      }
-      moons.sort((a,b)=>a.z-b.z);
-      for(const m of moons) if (m.z<=0) moon(c,m,lx,ly,t);
-      PlanetArt.portrait(c,id,cx,cy,r,lx,ly,spin+Tau*(t/periods[id]+.197*id),f.fixed);
+      sun(c,sx,sy,star,light,t,blind,this.corona??=corona());
+      const pass=m=>{
+        moon(c,m,cx,cy,r,lx,ly,lz,t,m===near?dark:0);
+        if (m===near&&d<star*2+m.size*r) contact(c,m,cx,cy,r,sx,sy,d,star,light,blind);
+      };
+      const front=far&&far.z>near.z?far:near;
+      const back=front===near?far:near;
+      if (back&&back.z<=0) pass(back);
+      if (front.z<=0) pass(front);
+      const weather={moon:near,depth:lz,time:t,pulse:.65*energy+.35*light,entering:f.entering};
+      PlanetArt.portrait(c,id,cx,cy,r,lx,ly,spin+Tau*(t/periods[id]+.197*id),f.fixed||f.reduce,weather);
+      gleam(c,cx,cy,r,lx,ly,light,tint);
+
       if (active) {
         c.save();
         c.globalCompositeOperation='lighter';
@@ -161,22 +299,30 @@
           c.strokeStyle=light;
           c.globalAlpha=Math.min(.71,weight);
           c.beginPath();c.arc(cx,cy,radius,phi-width,phi+width);c.stroke();
+          if (weight>.14) {
+            const a=phi+(h.midi%2?width:-width);
+            const sx=cx+cos(a)*radius,sy=cy+sin(a)*radius;
+            glow(c,sx,sy,.064*r,light,min(.8,weight));
+            streak(c,sx,sy,.21*r,1.28,'#fff6df',min(.89,weight));
+          }
         }
         c.restore();
       }
-      for(const m of moons) if (m.z>0) moon(c,m,lx,ly,t);
+      if (back&&back.z>0) pass(back);
+      if (front.z>0) pass(front);
       // A restrained internal lens reflection lies on the optical axis.
       if (sx>0&&sx<w&&sy>0&&sy<h) {
         const dx=w*.5-sx,dy=h*.5-sy;
         c.globalCompositeOperation='lighter';
         for(const [a,d,b] of [[.33,.047,.07],[.48,.018,.12],[1.68,.083,.045],[1.81,.026,.13],[2.12,.14,.08]]) {
-          glow(c,sx+dx*a,sy+dy*a,unit*d,a<1?'#ffbf90':'#6aaaff',b);
+          glow(c,sx+dx*a,sy+dy*a,unit*d,a<1?'#ffbf90':'#6aaaff',b*(1-.83*blind));
         }
       }
       c.restore();
     }
     dispose() {
       if (this.bg) this.bg.width=this.bg.height=1;
+      this.corona=null;
       this.key=null;
     }
   }

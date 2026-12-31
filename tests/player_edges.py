@@ -41,6 +41,29 @@ def manual_chapters(ctx):
     print('Native controls kept adjacent chapters playing after JS was refused')
 
 
+def tap_guard(ctx):
+    p=page(ctx,LOCAL+'#night')
+    assert p.evaluate("""()=>{
+        let hits=0;
+        const target=document.getElementById('play');
+        const control={getBoundingClientRect:()=>({left:10,top:10,right:60,bottom:40})};
+        const protect=()=>OrbitaPlayer.prototype.finishTap(control);
+        const click=(x=20,detail=1)=>target.dispatchEvent(new MouseEvent('click',{
+            bubbles:true,cancelable:true,clientX:x,clientY:20,detail
+        }));
+        target.addEventListener('click',e=>{hits++;e.stopImmediatePropagation()},true);
+        protect();
+        if(click()||hits)return false;
+        protect();
+        click(100); // Outside the old panel.
+        click(22,0); // Keyboard or accessibility activation.
+        target.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+        click();
+        return hits===3;
+    }""")
+    print('Dismissed native play controls cannot click through to Pause')
+
+
 def mute(ctx,initial):
     files(ctx)
     if initial:
@@ -205,7 +228,7 @@ def radio_editor(ctx):
 if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=user-gesture-required']
     with sync_playwright() as pw,pw.chromium.launch(args=args) as browser:
-        for run in (manual_chapters,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
+        for run in (manual_chapters,tap_guard,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
                     lambda c:network(c,True),lambda c:network(c,False),radio_editor):
             with browser.new_context(offline=run is radio_editor,user_agent=IPHONE,
                     has_touch=True,is_mobile=True,viewport=dict(width=390,height=844)) as ctx:

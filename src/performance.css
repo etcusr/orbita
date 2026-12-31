@@ -312,7 +312,8 @@
 /* Film and file export */
 #dialog:has(#formats) { width:min(488px,calc(100vw - 28px)) }
 #formats { grid-template-columns:repeat(3,1fr) 1.2fr 1.3fr }
-#lengths.short,#aspect { grid-template-columns:repeat(2,1fr) }
+#lengths.short { grid-template-columns:repeat(3,1fr) }
+#aspect { grid-template-columns:repeat(2,1fr) }
 #film-poster { display:flex; justify-content:center; border-radius:11px; border:1px solid #edefff21; background:#090c12; overflow:hidden }
 #film-preview { display:block; max-width:100%; height:min(29vh,235px); object-fit:contain; object-position:50% }
 .frame-controls,#film-progress,.frame-controls label { display:flex; align-items:center; gap:9px }

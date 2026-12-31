@@ -28,7 +28,7 @@ def open_video(page):
     page.click('#export')
     page.click('[data-type="video"]')
     expect(page.locator('[data-type="video"]')).to_have_attribute('aria-pressed', 'true')
-    expect(page.locator('[data-seconds="60"]')).to_be_hidden()
+    expect(page.locator('[data-seconds="60"]')).to_be_visible()
     expect(page.locator('[data-seconds="120"]')).to_be_hidden()
     status = page.locator('#output-type')
     expect(status).to_have_text(re.compile(r'^(MP4|WebM|Браузер не умеет)'))
@@ -157,6 +157,10 @@ def check_clip(ctx, folder):
     wide = page.locator('#film-preview')
     expect(wide).to_be_visible()
     assert wide.evaluate('c => [c.width,c.height]') == [1280, 720]
+    page.click('[data-seconds="60"]')
+    expect(page.locator('[data-seconds="60"]')).to_have_attribute('aria-pressed', 'true')
+    assert page.evaluate('new Set([...document.querySelectorAll("#lengths button:not([hidden])")].map(b=>b.offsetTop)).size===1')
+    expect(page.locator('#download')).to_be_enabled()
     cancel(page, escape=False)
     cancel(page, escape=True)
     assert not downloads

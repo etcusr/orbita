@@ -1,12 +1,12 @@
 {
   "name": "orbita",
-  "version": "4.5.1",
+  "version": "4.6.0",
   "private": true,
   "description": "Музыкальная модель планетной системы для браузера",
   "scripts": {
     "test": "node --test tests/*.test.js",
     "build": "node scripts/pack.mjs",
-    "test:browser": "python3 -B tests/listening.py && python3 -B tests/language.py && python3 -B tests/touch_audio.py && python3 -B tests/air.py && python3 -B tests/radio_transition.py && python3 -B tests/sky.py && python3 -B tests/sounds.py && python3 -B tests/browser.py && python3 -B tests/performance.py && python3 -B tests/studio.py && python3 -B tests/expression.py && python3 -B tests/video.py && python3 -B tests/worlds.py && python3 -B tests/media.py && python3 -B tests/player_edges.py && python3 -B tests/autoscene.py",
+    "test:browser": "python3 -B tests/listening.py && python3 -B tests/language.py && python3 -B tests/touch_audio.py && python3 -B tests/air.py && python3 -B tests/radio_transition.py && python3 -B tests/sky.py && python3 -B tests/sounds.py && python3 -B tests/browser.py && python3 -B tests/performance.py && python3 -B tests/studio.py && python3 -B tests/expression.py && python3 -B tests/video.py && python3 -B tests/worlds.py && python3 -B tests/snapshots.py && python3 -B tests/scene_take.py && python3 -B tests/scenery.py && python3 -B tests/media.py && python3 -B tests/player_edges.py && python3 -B tests/autoscene.py",
     "test:webkit": "swift -swift-version 6 tests/SmokeWebKit.swift",
     "check": "npm run build && npm test && npm run test:browser"
   }

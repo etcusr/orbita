@@ -156,6 +156,7 @@
       el.preload='metadata';
       el.onplaying=()=>{
         if(!this.manual||this.options.current()!==track||this.media||this.pending||this.playing)return;
+        this.finishTap(el);
         this.dismiss(true);
         this.engine.reset();
         this.prefer=true;
@@ -169,6 +170,28 @@
       if(el.getAttribute('src')!==picked.url||el.error)el.src=picked.url;
       else if(el.readyState)el.onloadedmetadata();
       return picked.url;
+    }
+    // On touch WebKit the native control can enter 'playing' before
+    // dispatching its click. The panel is gone at that point and the click
+    // would pause playback or hit a key underneath. A new tap always wins.
+    finishTap(el) {
+      const {left,right,top,bottom}=el.getBoundingClientRect();
+      const done=()=>{
+        clearTimeout(timer);
+        window.removeEventListener('click',click,true);
+        window.removeEventListener('pointerdown',done,true);
+        window.removeEventListener('touchstart',done,true);
+      };
+      const click=e=>{
+        if(!e.detail||e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)return;
+        done();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      const timer=setTimeout(done,420);
+      window.addEventListener('click',click,true);
+      window.addEventListener('pointerdown',done,true);
+      window.addEventListener('touchstart',done,{capture:true,passive:true});
     }
     dismiss(keepPlaying=false) {
       if(!this.manual)return;

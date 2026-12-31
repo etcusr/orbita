@@ -101,9 +101,10 @@
   // after the attack. At most two scenes need drawing for a given frame.
   function itinerary(seconds,piece) {
     const bar=60*(piece.meter||4)/piece.bpm;
-    const steps=seconds/bar>=8?bar:bar/2;
-    return [0,.2,.49,.7].map((x,i)=>({
-      scene:OrbitaScene.names[i],at:Math.round(seconds*x/steps)*steps
+    const n=OrbitaScene.names.length;
+    const steps=seconds/bar>=2*n?bar:seconds/bar>=n?bar/2:bar/4;
+    return OrbitaScene.names.map((scene,i)=>({
+      scene,at:Math.round(seconds*i/(n*steps))*steps
     }));
   }
 
@@ -160,6 +161,14 @@
         } else if (scene==='aurora') {
           sky.aimAt.x=.67*Math.sin(.28*dt-1);
           sky.aimAt.zoom=1+.09*Math.sin(.29*dt-.68);
+        } else if (scene==='horizon') {
+          sky.aimAt.x=.57*Math.cos(.42*dt);
+          sky.aimAt.y=.2+.23*Math.sin(.41*dt-.87);
+          sky.aimAt.zoom=.94+.2*(.5-.5*Math.cos(.51*dt));
+        } else if (scene==='rise') {
+          sky.aimAt.x=.69*Math.sin(.31*dt-.86);
+          sky.aimAt.y=.25*Math.sin(.23*dt+.45);
+          sky.aimAt.zoom=.96+.14*(.5-.5*Math.cos(.46*dt));
         }
       }
       sky.draw(time*piece.bpm/60,travel,time*1000);
@@ -215,5 +224,50 @@
     }
     return {canvas,draw,dispose:()=>shots.forEach(close)};
   }
-  window.OrbitaMovie={create};
+
+  // Capture the camera, note envelopes and time once. Changing aspect
+  // ratio reprojects the same instant even when the song has moved on.
+  function exposure(s,clock) {
+    const now=performance.now();
+    const beat=clock.beat,seconds=clock.seconds;
+    const {scene,mode,planet,elapsed}=s,reduce=s.motion.matches;
+    const score=OrbitaScore.clone(s.score);
+    const pose={...s.viewpoint()},view={...s.view,scene,planet,calm:reduce};
+    const pulses=new Map(s.pulses),strength=s.strength.slice();
+    const lights=new Map(s.lights.notes),links=s.lights.links.slice();
+    const hits=s.hits.map(hit=>({...hit})),energy=s.energy.slice();
+    const focus=scene==='planet'?planet:s.pointed;
+    return async (w,h) => {
+      const canvas=surface(w,h),c=canvas.getContext('2d',{alpha:false});
+      if(scene==='orbits') {
+        c.drawImage(backdrop(w,h,await artwork()),0,0);
+        const holder=document.createElement('div'),target=surface(w,h);
+        holder.append(target);
+        const sky=new OrbitaScene(holder,{invalidate(){},readOnly:true,
+          renderSize:{clientWidth:w,clientHeight:h,vertical:h>w,photo:true}});
+        try {
+          sky.mode=mode;
+          sky.setView(view,true);
+          sky.load(score);
+          sky.pulses=new Map(pulses);sky.strength.set(strength);
+          sky.lights.notes=new Map(lights);sky.lights.links=links.slice();
+          sky.draw(beat,seconds,now);
+          c.drawImage(target,0,0);
+        } finally {
+          sky.dispose();
+          for(const image of [target,sky.bg,sky.space])image.width=image.height=1;
+        }
+      } else {
+        const renderer=OrbitaScene.renderer(scene);
+        try {
+          renderer.draw(c,{w,h,dpr:1,score,mode,beat,now,time:elapsed,reduce,
+            hits,energy,focus,fixed:true,...pose});
+        } finally {renderer.dispose?.();}
+      }
+      try {
+        return await new Promise((ok,no)=>canvas.toBlob(blob=>blob?ok(blob):no(Error('PNG')),'image/png'));
+      } finally {canvas.width=canvas.height=1;}
+    };
+  }
+  window.OrbitaMovie={create,exposure};
 })();

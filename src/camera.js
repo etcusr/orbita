@@ -3,12 +3,15 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const names=OrbitaScene.names;
-  const titles={orbits:'Орбиты',galaxy:'Полёт сквозь галактику',planet:'Крупный план',aurora:'Полярное сияние'};
+  const titles={orbits:'Орбиты',galaxy:'Полёт сквозь галактику',planet:'Крупный план',aurora:'Полярное сияние',
+    horizon:'Горизонт событий',rise:'Обсерватория'};
   const captions={
     orbits:'Меняйте ритм на орбитах и двигайте планеты.',
     galaxy:'Направляйте полёт мышью или пальцем. Нажмите на звёзды, чтобы сыграть ноту.',
     planet:'Поверните планету пальцем. Клавиши 1–8 выбирают другие планеты.',
-    aurora:'Ведите пальцем по небу. Каждая партия подсвечивает свою часть сияния.'
+    aurora:'Ведите пальцем по небу. Каждая партия подсвечивает свою часть сияния.',
+    horizon:'Наклоняйте диск чёрной дыры движением вверх и вниз. Каждая клавиша зажигает своё кольцо.',
+    rise:'Проведите пальцем над ледником. Играйте на клавишах, чтобы направлять лучи обсерватории к звёздам.'
   };
   // Inlined at build time so opening the gallery never compiles a shader.
   const previews=/* scene previews */{};
@@ -21,6 +24,7 @@
   class Camera {
     constructor(actions) {
       Object.assign(this,actions);
+      this.sky.scenery=new OrbitaScenery(this.sky.actions.invalidate);
       this.cuts=[];
       this.visits=0;
       this.nextWorld=0;
@@ -41,20 +45,20 @@
       });
       this.sky.container.addEventListener('pointerdown',()=>this.anchor(this.clock.beat,7),true);
     }
-    get shown(){return $('dialog').open&&!!$('gallery');}
+    get shown(){return $('dialog').open&&!!($('gallery')||$('photo'));}
     init() {
       const saved=this.read('camera'), prior=this.read('cycle');
       this.sky.configure(saved);
       // Earlier builds saved automatic=false with every camera gesture.
-      // A checked per-track preference retains its old timing.
+      // Old versions with only an on/off switch inherit musical timing.
       const known=director.periods.includes(prior);
-      this.period=known?prior:saved?.automatic?'track':'music';
+      this.period=known?prior:'music';
       this.sky.automatic=known?saved?.automatic!==false:true;
       this.home=this.sky.settings();
       if (!this.link(true)) this.update();
     }
     link(instant) {
-      const match=/^#(orbits|galaxy|planet|aurora)(?:=([1-8]))?$/.exec(location.hash);
+      const match=/^#(orbits|galaxy|planet|aurora|horizon|rise)(?:=([1-8]))?$/.exec(location.hash);
       const url=new URL(location.href);
       const key=url.searchParams.get('scene');
       const mode=url.searchParams.get('auto');
@@ -116,6 +120,8 @@
         this.travel();
       }
       const end=this.cuts[this.at]??this.last.beats;
+      if(end>beat&&end-beat<this.last.score.bpm/15&&!this.sky.fade)
+        this.sky.prepare(names[(names.indexOf(this.sky.scene)+1)%names.length]);
       this.meter((beat-this.start)/Math.max(1,end-this.start));
     }
     travel() {
@@ -169,7 +175,7 @@
       const title=s.alternate?'Вспышки нот':'Созвездия', second=s.alternate?'Послесвечение':'Кометные хвосты';
       if(b.firstChild.nodeValue!==title)b.firstChild.nodeValue=title;
       if(t.firstChild.nodeValue!==second)t.firstChild.nodeValue=second;
-      if(this.shown) {
+      if(this.shown&&$('gallery')) {
         for(const name of names) $('scene-'+name).setAttribute('aria-pressed',String(name===s.scene));
         $('scene-caption').textContent=captions[s.scene];
         $('scene-auto').checked=s.automatic&&!s.motion.matches;
@@ -212,7 +218,89 @@
       this.sky.zoom(k);
       this.save();
     }
+
+    photo() {
+      const s=this.sky;
+      const frame=OrbitaMovie.exposure(s,this.clock);
+      const title=titles[s.scene];
+      this.before();
+      this.show('Снимок',`<div id="photo">
+        <div id="photo-stage"><img id="photo-preview" alt="" hidden></div>
+        <div id="photo-info"><b></b><output id="photo-size" aria-live="polite"></output></div>
+        <div class="choices" id="photo-formats" role="group" aria-label="Формат кадра">
+          <button data-photo="wide">16:9</button>
+          <button data-photo="tall">9:16</button>
+          <button data-photo="square">1:1</button>
+        </div>
+        <div id="photo-buttons">
+          <button class="action" id="photo-back">${icon('left',16)}Сцены</button>
+          <button class="primary" id="photo-download" disabled>${icon('download',17)}Скачать PNG</button>
+        </div>
+      </div>`,true);
+      $('photo-info').firstChild.textContent=title;
+      const body=$('photo'),img=$('photo-preview'),button=$('photo-download');
+      const formats={wide:[1920,1080],tall:[1080,1920],square:[1440,1440]};
+      const choices=[...$('photo-formats').children];
+      img.alt=title;
+      let url,revision=0,file;
+      const release=()=>{
+        if(url)URL.revokeObjectURL(url);
+        url=null;
+      };
+      const dialog=$('dialog');
+      const done=()=>{
+        revision++;
+        release();
+        this.closePhoto=null;
+        dialog.removeEventListener('close',done);
+      };
+      this.closePhoto=done;
+      dialog.addEventListener('close',done);
+      $('photo-back').onclick=()=>this.open();
+      const develop=async kind=>{
+        const current=++revision;
+        const valid=()=>dialog.open&&body.isConnected&&revision===current;
+        const [w,h]=formats[kind];
+        for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.photo===kind));
+        file=title+' · '+w+'×'+h+'.png';
+        button.disabled=true;
+        $('photo-size').textContent='Готовлю кадр…';
+        body.setAttribute('aria-busy','true');
+        await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
+        if(!valid())return;
+        try {
+          s.actions.reserve?.();
+          const blob=await frame(w,h);
+          if(!valid())return;
+          release();
+          img.src=url=URL.createObjectURL(blob);
+          await img.decode();
+          if(!valid())return;
+          img.hidden=false;
+          $('photo-size').textContent=w+' × '+h;
+          button.disabled=false;
+        } catch {
+          if(!valid())return;
+          img.hidden=true;
+          $('photo-size').textContent='Не удалось подготовить кадр. Попробуйте другой формат.';
+        } finally {
+          if(valid())body.removeAttribute('aria-busy');
+        }
+      };
+      for(const b of choices)b.onclick=()=>develop(b.dataset.photo);
+      button.onclick=()=>{
+        if(!url)return;
+        const link=document.createElement('a');
+        link.download=file;
+        link.href=url;
+        link.click();
+      };
+      const initial=innerHeight>innerWidth?'tall':'wide';
+      develop(initial);
+      choices[initial==='tall'?1:0].focus({preventScroll:true});
+    }
     open(){
+      this.closePhoto?.();
       this.before();
       const s=this.sky;
       this.show('Сцены',`<div id="gallery">
@@ -224,9 +312,10 @@
           <label for="scene-speed">Скорость камеры</label>
           <div class="select"><select id="scene-speed"></select>${icon('down',15)}</div>
           <label class="calm"><input id="scene-calm" type="checkbox">Уменьшить движение</label>
+          <button id="scene-photo" class="with-icon action" title="Снимок (U)" aria-keyshortcuts="U">${icon('camera',18)}Снимок</button>
         </div>
       </div>`,true);
-      const box=$('gallery');
+      $('scene-photo').onclick=()=>this.photo();
       for(const [key,text] of Object.entries(periods)) $('scene-period').add(new Option(text,key));
       $('scene-period').onchange=e=>{this.period=e.target.value;this.save();};
       for(const speed of speeds) $('scene-speed').add(new Option(format(speed),String(speed)));
@@ -260,6 +349,12 @@
       if (e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.isComposing) return false;
       const s=this.sky;
       const stop=()=>{e.preventDefault();return true;};
+      if(this.shown&&$('photo')) {
+        if(e.code==='KeyC'){this.open();return stop();}
+        if(e.code==='KeyU'){$('dialog').close();return stop();}
+        return false;
+      }
+      if(e.code==='KeyU'){this.photo();return stop();}
       if (e.code==='KeyC') {
         if(this.shown)$('dialog').close();else this.open();
         return stop();
@@ -273,7 +368,8 @@
         }
         if (e.target.closest('#scene-list')) {
           const index=names.findIndex(n=>e.target.id==='scene-'+n);
-          const dir={ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2}[e.code];
+          const columns=getComputedStyle($('scene-list')).gridTemplateColumns.split(' ').length;
+          const dir={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.code];
           if (dir) {
             $('scene-'+names[(index+dir+names.length)%names.length]).focus();return stop();
           }

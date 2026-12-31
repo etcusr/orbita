@@ -23,7 +23,7 @@
           </div>
           <div class="film-labels">
             <label><input id="titled" type="checkbox" checked>С названием</label>
-            <label><input id="tour" type="checkbox">Все четыре сцены</label>
+            <label><input id="tour" type="checkbox">Все сцены</label>
           </div>
         </div>
       </div>
@@ -105,7 +105,7 @@
       revision++;
       const film=type==='video';
       if (film) whole=false;
-      if (film) length=Math.min(30,length);
+      if (film) length=Math.min(60,length);
       btn.disabled=false;
       $('output-type').textContent=descriptions[type];
       $('movie').hidden=!film;
@@ -121,7 +121,7 @@
           b.setAttribute('aria-pressed',whole);
           continue;
         }
-        b.hidden=film&&Number(b.dataset.seconds)>30;
+        b.hidden=film&&Number(b.dataset.seconds)>60;
         b.setAttribute('aria-pressed',!whole&&Number(b.dataset.seconds)===length);
       }
       if (film) return prepare();

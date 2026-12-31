@@ -14,6 +14,28 @@ def cycle(page):
     return page.evaluate("JSON.parse(localStorage.getItem('orbita.v1.cycle'))")
 
 
+def defaults(browser):
+    with browser.new_context(offline=True,reduced_motion='no-preference') as ctx:
+        p=open_test(ctx,LOCAL+'#night')
+        for saved in [None,True,False]:
+            if saved is not None:
+                p.evaluate("""automatic=>{
+                    localStorage.removeItem('orbita.v1.cycle');
+                    localStorage.setItem('orbita.v1.camera',JSON.stringify({scene:'orbits',automatic}));
+                }""",saved)
+                p.reload()
+            p.keyboard.press('c')
+            expect(p.locator('#scene-auto')).to_be_checked()
+            expect(p.locator('#scene-period')).to_have_value('music')
+            p.keyboard.press('c')
+        p.keyboard.press('c')
+        p.select_option('#scene-period','track')
+        p.reload()
+        p.keyboard.press('c')
+        expect(p.locator('#scene-period')).to_have_value('track')
+        print('Fresh and legacy cameras use musical timing. Explicit changes persist.')
+
+
 def at(page,seconds):
     wait_until(page,"t=>Number(document.getElementById('seek').value)>t",seconds)
 
@@ -115,6 +137,7 @@ def radio(b):
 if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=no-user-gesture-required']
     with sync_playwright() as pw,pw.chromium.launch(args=args) as b:
+        defaults(b)
         radio(b)
         by_hand(b)
     assert not NETWORK and not ERRORS,(ERRORS,NETWORK)

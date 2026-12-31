@@ -7,7 +7,7 @@ from playthrough import PUBLIC, ROOT
 
 # Include the chord on the minute mark and allow the last notes to sound.
 SECONDS = 60.2
-VIEWS = {'orbits', 'galaxy', 'planet', 'aurora'}
+VIEWS = {'orbits', 'galaxy', 'planet', 'aurora', 'horizon', 'rise'}
 
 # Observe sounds and scene changes on the same clock. Never seek, advance a
 # virtual timer or call the transport. Start both paths with a real user gesture.
@@ -90,7 +90,7 @@ PROBE = """() => {
 
 
 def verify_scenes(scenes):
-    assert len(scenes)>=4 and {name for _,name in scenes}==VIEWS, scenes
+    assert len(scenes)>=6 and {name for _,name in scenes}==VIEWS, scenes
     for (start,_),(end,_) in zip(scenes,scenes[1:]):
         assert 6<=end-start<=28, (end-start,scenes)
     assert SECONDS-scenes[-1][0]<=28, scenes
@@ -112,7 +112,8 @@ def verify_notes(notes,starts):
 def flight(browser,audio,english=False,public=False):
     edition='en/' if english else ''
     file=ROOT/edition/'index.html'
-    uri=(PUBLIC+edition if public else file.as_uri())+'?auto=music'
+    # In quick mode all six shots fit inside the first uninterrupted minute.
+    uri=(PUBLIC+edition if public else file.as_uri())+'?auto=quick'
     if audio=='player':
         uri+='&audio=player'
     uri+='#night'

@@ -396,7 +396,8 @@
       const count = this.score.planets.length;
       const edgeKind = this.score.planets[count-1].id;
       const padding = radii[edgeKind] * this.scale * (edgeKind===4?1.26:1.09) + 4;
-      const flatH=clamp(h-this.cy-padding,h*.36,h*(narrow?.41:.416));
+      const vertical=this.actions.renderSize?.photo&&h>w;
+      const flatH=Math.min(vertical?w*.401:h,clamp(h-this.cy-padding,h*.36,h*(narrow?.41:.416)));
       const flatW=Math.min(w*(narrow?.424:.437),h*1.41);
       const overheadRadius=Math.min(w*.418,h*.42);
       const height=flatH+(overheadRadius-flatH)*elevation;

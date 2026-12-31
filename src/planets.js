@@ -439,20 +439,20 @@
     drawBody(ctx, body, x, y, radius, lightX, lightY, timeSeconds / body.period);
   }
 
-  function drawBody(ctx, body, x, y, radius, lightX, lightY, turns) {
+  function drawBody(ctx, body, x, y, radius, lightX, lightY, turns, lz = .36 + .20 * lightY) {
     const { ring, tilt } = body;
-    const lz = .36 + .20 * lightY;
     const k = Math.sqrt(1 - lz * lz);
     const lx = k * (Math.cos(tilt) * lightX + Math.sin(tilt) * lightY);
     const ly = k * (Math.cos(tilt) * lightY - Math.sin(tilt) * lightX);
     // Keep even the coarsest level's half-texel offset positive across a
     // full retrograde turn, so integer truncation always rounds down.
     const spin = 2 + turns % 1;
-    if (body.spin !== spin || body.lx !== lx || body.ly !== ly) {
+    if (body.spin !== spin || body.lx !== lx || body.ly !== ly || body.lz !== lz) {
       shade(body, lx, ly, lz, spin);
       body.spin = spin;
       body.lx = lx;
       body.ly = ly;
+      body.lz = lz;
     }
     ctx.save();
     ctx.translate(x, y);
@@ -562,7 +562,7 @@
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return null;
     }
-    gl.getExtension('KHR_parallel_shader_compile');
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const resolution = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384 ? 2560 : 1536;
     function compile(type, source) {
       const shader = gl.createShader(type);
@@ -751,6 +751,8 @@
       uniform vec3 light, phase, size, air;
       uniform vec2 axis;
       uniform float haze;
+      uniform vec4 satellite;
+      uniform vec2 weather;
       const float tau = 6.283185307;
       float sat(float v) { return clamp(v, 0., 1.); }
       vec3 toAxis(vec3 v) {
@@ -763,6 +765,69 @@
         return textureLod(ice, vec2((r - 1.) * .8, .5), log2(max(1., 819.2 * width)));
       }
 
+      // Follow the same moon in the sky and in the rays from the sun.
+      // The penumbra widens with distance from the receiving surface.
+      float eclipse(vec3 p) {
+        vec3 ray = satellite.xyz - p;
+        float along = dot(ray, light);
+        if (along <= 0.) return 1.;
+        float edge = .012 + .06 * along;
+        float d = length(ray - light * along);
+        return .073 + .927 * smoothstep(satellite.w - edge, satellite.w + edge, d);
+      }
+
+      // Each narrow tube of the aurora rises above the same magnetic
+      // latitude. Intersect the viewing ray with the resulting cone to
+      // recover the height of the light above the surface.
+      vec3 aurora(vec2 at) {
+        vec3 point = vec3(at, sqrt(max(0., 1.125 - dot(at, at))));
+        vec3 p = normalize(point);
+        vec3 n = toAxis(p);
+        float night = 1. - smoothstep(-.49, .19, dot(p, light));
+        if (abs(n.y) < .57 || night <= 0.) return vec3(0.);
+        vec2 cord = n.xz / max(.03, length(n.xz));
+        vec2 pole = mat2(phase.z, -phase.y, phase.y, phase.z) * cord;
+        float time = weather.x * .058;
+        vec4 a = textureLod(volume, vec3(.128 * pole, time), 0.) - .5;
+        vec4 b = textureLod(volume, vec3(.437 * pole, time + .18 * a.w), 0.) - .5;
+        vec4 c = textureLod(volume, vec3(2.12 * pole, time * 1.35), 0.) - .5;
+        float base = .811 + .053 * pole.x + .079 * a.y + .031 * b.x + .008 * c.z;
+        float k = base * base - axis.x * axis.x;
+        float y = axis.y * at.y;
+        float delta = y * y - k * dot(at, at);
+        float z = (base * sqrt(max(0., delta)) - y * axis.x) / k;
+        float height = length(vec3(at, z)) - 1.016;
+        float fade = smoothstep(.57, .724, abs(n.y)) * smoothstep(-.012, .033, delta) * (1. - smoothstep(1.015, 1.061, length(at)));
+        float ribbon = exp2(-abs(height) * 84.);
+        float veil = exp2(-abs(height) * (height < 0. ? 31. : 13.));
+        float threads = .83 + .84 * b.z + 1.19 * c.x;
+        float intensity = (sat(.54 + .64 * a.z + .42 * b.w) + .18) * (.98 + .65 * weather.y);
+        vec3 oxygen = kind == 2 ? vec3(.053, .62, .98) : vec3(.082, .96, .64);
+        vec3 nitrogen = kind == 6 ? vec3(.31, .49, .94) : vec3(.55, .19, .94);
+        vec3 hue = mix(oxygen, nitrogen, smoothstep(.025, .09, height));
+        return fade * night * intensity * (kind == 3 ? 1.08 : .78)
+          * (hue * veil * (.32 + .51 * threads) + oxygen * ribbon * .52);
+      }
+
+      // A hierarchy of coastal settlements and small point sources. All
+      // texture coordinates turn with the globe, including the night side.
+      vec3 cities(vec3 xyz, vec4 tex, vec4 grain, float cloud, float mu) {
+        float land = max(tex.b, .84 * smoothstep(.51, .77, tex.r));
+        if (mu > .043 || land < .01) return vec3(0.);
+        vec4 zone = textureLod(volume, xyz * .322, 0.) - .5;
+        vec4 town = textureLod(volume, xyz * 1.98, 0.) - .5;
+        float density = smoothstep(-.14, .33, zone.w + .52 * town.y + .29 * town.z);
+        float city = .34 + .6 * town.x + grain.x + .7 * grain.z;
+        float lamp = smoothstep(.37, .711, city);
+        float road = exp2(-abs(town.w + .27 * grain.z) * 42.);
+        float strength = land * density * (1. - cloud * .69) * (1. - smoothstep(-.27, .034, mu));
+        float wave = .5 + .5 * sin(xyz.x * 17. + xyz.z * 12. + xyz.y * 8. + weather.x * 1.82);
+        strength *= 1.04 + 1.15 * wave * wave + .93 * weather.y;
+        vec3 glow = vec3(1., .42, .084) * (.115 + .64 * road);
+        return strength * (glow + vec3(1.65, .923, .329) * lamp);
+      }
+
+
       // Both shadows follow the same finite light source. Intersect the ray
       // through the atmosphere with the equatorial plane to sample its opacity.
       float shadeRing(vec3 n, float mu, float north) {
@@ -771,7 +836,7 @@
         float t = -n.y / north;
         if (t > 3.) return 1.;
         float r = sqrt(max(0., 1. + t * (2. * mu + t)));
-        float penumbra = min(.94, (.004 + .033 * t) / (.03 + angle));
+        float penumbra = min(.94, (.004 + (satellite.w > 0. ? .018 : .033) * t) / (.03 + angle));
         // The border mip texels contain ice. Taper their footprint explicitly
         // so edge clamping never extends the shadow beyond the outer ring.
         float falloff = smoothstep(1.16 - .5 * penumbra, 1.16, r)
@@ -789,9 +854,21 @@
         float d = dot(p, light);
         float edge = .013 + .024 * max(0., -d);
         float day = d > 0. ? 1. : smoothstep(1. - edge, 1. + edge, length(p - d * light));
+        if (satellite.w > 0.) day = .093 + .907 * day * eclipse(p);
         vec3 flux = vec3(.083, .084, .103) + day * (.625 + .376 * sqrt(abs(north)));
         float grains = textureLod(volume, p * 13.6, 0.).x;
         vec3 tint = dust.rgb * flux * (.891 + .224 * grains);
+        if (satellite.w > 0.) {
+          vec3 q = p;
+          q.xz = mat2(phase.z, -phase.y, phase.y, phase.z) * q.xz;
+          vec3 chips = textureLod(volume, q * 1.81, 0.).xyz;
+          float ridge = .5 + .5 * sin(r * 171. + 2. * chips.x);
+          float angle = dot(normalize(p), light);
+          float backlight = smoothstep(.47, .90, angle) * day;
+          tint *= vec3(1.09, 1., .89) * (.824 + .213 * ridge + .16 * chips.z);
+          tint += vec3(.4, .216, .12) * backlight * (.5 + chips.y);
+          tint += vec3(.54, .62, .77) * day * smoothstep(.74, .968, grains) * (.21 + weather.y);
+        }
         return vec4(tint * dust.a, dust.a);
       }
 
@@ -808,6 +885,7 @@
         float mu = dot(p, light), diffuse = mu;
         float day = smoothstep(-.135, .129, mu);
         float direct = kind == 4 ? shadeRing(n, mu, north) : 1.;
+        if (satellite.w > 0.) direct *= eclipse(p);
         float tint = tex.r;
         bool sea = kind == 2 || kind == 3;
         bool gas = kind == 4 || kind == 6;
@@ -877,6 +955,18 @@
         float rim = 1. - p.z, edge = rim * rim * rim;
         float scatter = .096 * rim * day + edge * (.17 + .517 * day) + .13 * edge * edge;
         vec3 atmosphere = mix(vec3(.37, .646, 1.), air, .445);
+        if (satellite.w > 0.) {
+          if (kind == 3) fire += cities(xyz, tex, grain, cloud, mu);
+          if (kind == 1) {
+            float pulse = .5 + .5 * sin(7.7 * xyz.z - weather.x * 1.84 + 6. * xyz.x);
+            fire *= .8 + .63 * pulse * pulse + .57 * weather.y;
+          }
+          if (kind == 4) surface *= vec3(1.015, .945, .86);
+          float forward = smoothstep(.14, .94, mu);
+          float brightness = (.29 + haze) * (.115 + .43 * forward);
+          surface += (vec3(.19, .45, .87) + .43 * air) * rim * rim * brightness;
+          surface += vec3(1., .87, .64) * edge * edge * forward * .69;
+        }
         return surface + fire + atmosphere * ((.118 + .877 * haze) * scatter * (.48 + .52 * direct));
       }
 
@@ -889,6 +979,10 @@
           float altitude = max(0., r - 1.);
           float halo = .73 * exp(-altitude / (.001 + .009 * haze)) + .24 * exp(-altitude / .033);
           float alpha = halo * (.083 + .74 * sun) * (.228 + .76 * haze) * (1. - smoothstep(.068, .119, altitude));
+          if (satellite.w > 0.) {
+            alpha += (.076 + .33 * sun) * exp2(-altitude * 36.) * (1. - smoothstep(.052, .114, altitude));
+            alpha = min(1., alpha);
+          }
           color = vec4(mix(air, vec3(.51, .722, 1.), .36) * alpha, alpha);
           if (r < 1. + size.z * .5) {
             vec3 p = vec3(at, sqrt(max(.00001, 1. - r * r)));
@@ -896,11 +990,16 @@
             color = mix(color, vec4(shade(p, north), 1.), coverage);
           }
         }
-        if (kind == 4 && abs(at.y) < .54) {
+        if (satellite.w > 0. && abs(at.y) > .27 && r < 1.11 && (kind == 2 || kind == 3 || kind == 6)) {
+          vec3 glow = aurora(at);
+          color.rgb += glow;
+          color.a = max(color.a, max(glow.r, max(glow.g, glow.b)));
+        }
+        if (kind == 4 && abs(at.y) < .758) {
           vec4 ring = rings(at, north);
           color = at.y > 0. ? ring + color * (1. - ring.a) : color + ring * (1. - color.a);
         }
-      }`, 'kind volume world palette ice light axis phase size haze air');
+      }`, 'kind volume world palette ice light axis phase size haze air satellite weather');
     gl.deleteShader(vertex);
     gl.flush();
 
@@ -934,16 +1033,20 @@
     const colors = new Uint8Array(1024 * 3 * bodies.length);
     for (let i = 0; i < bodies.length; i++) colors.set(ramp(bodies[i].palette), i * 3072);
     gl.texImage2D(image2D, 0, gl.RGB8, 1024, 8, 0, gl.RGB, gl.UNSIGNED_BYTE, colors);
-    resolve(bake);
-    resolve(view);
-    gl.useProgram(bake.p);
-    gl.uniform1i(bake.volume, 0);
-    gl.uniform1i(bake.pits, 1);
-    gl.useProgram(view.p);
-    gl.uniform1i(view.volume, 0);
-    gl.uniform1i(view.ice, 2);
-    gl.uniform1i(view.palette, 3);
-    gl.uniform1i(view.world, 4);
+    let ready = false, preview, previewTime, lastMove, lastKind, deadline = 0, reveal = 0;
+    function finish() {
+      resolve(bake);
+      resolve(view);
+      gl.useProgram(bake.p);
+      gl.uniform1i(bake.volume, 0);
+      gl.uniform1i(bake.pits, 1);
+      gl.useProgram(view.p);
+      gl.uniform1i(view.volume, 0);
+      gl.uniform1i(view.ice, 2);
+      gl.uniform1i(view.palette, 3);
+      gl.uniform1i(view.world, 4);
+      ready = true;
+    }
     const framebuffer = gl.createFramebuffer(), maps = new Map();
     let terrain = false;
     function activate(kind) {
@@ -979,13 +1082,48 @@
       maps.set(kind, map);
     }
 
-    let current, previousX, previousY, previousTurn, previousD;
+    let current, previousX, previousY, previousTurn, previousD, previousWeather, previousBlend;
     let limit = 1280, slow = 0;
-    return function render(ctx, kind, x, y, radius, lightX, lightY, turns, fixed) {
+    return function render(ctx, kind, x, y, radius, lightX, lightY, turns, fixed, weather) {
       if (gl.isContextLost()) return false;
+      // Only a live camera transition guarantees another draw. Keep the
+      // current planet, orientation and light while Metal links the programs.
+      // Direct entries and fixed exports always resolve the full frame.
+      const entering = !fixed && weather?.entering;
+      const movingClock = !fixed && weather && preview && weather.time !== previewTime;
+      if (!ready) {
+        if (parallel && !fixed && weather && (entering || deadline) &&
+            (!gl.getProgramParameter(bake.p, parallel.COMPLETION_STATUS_KHR) ||
+             !gl.getProgramParameter(view.p, parallel.COMPLETION_STATUS_KHR))) {
+          // Continue a little longer on a slow GPU only while the scene
+          // clock advances. A paused or stalled transition gets full CPU
+          // detail even if no further frame arrives.
+          const now = performance.now();
+          if (!deadline) deadline = now + 2200;
+          if (previewTime !== weather.time || kind !== lastKind) lastMove = now;
+          lastKind = kind;
+          if ((!entering && !movingClock) || now > deadline || now - lastMove > 275) {
+            preview = null;
+            return false;
+          }
+          previewTime = weather.time;
+          if (preview?.kind !== kind) {
+            preview = cache.get(kind) || create(kind, { ...bodies[kind], w: 128, d: kind === 4 ? 160 : 112 });
+          }
+          drawBody(ctx, preview, x, y, radius, lightX, lightY, turns, weather.depth);
+          return true;
+        }
+        finish();
+        if (movingClock && preview.kind === kind) reveal = performance.now() + 150;
+      }
+      const blend = movingClock && preview.kind === kind ? smooth(0, 150, reveal - performance.now()) : 0;
+      if (!blend) preview = null;
+      else previewTime = weather.time;
       const body = bodies[kind], { tilt, haze, s } = body;
       const m = ctx.getTransform(), px = radius * Math.hypot(m.a, m.b);
-      const moving = current === kind && (turns !== previousTurn || lightX !== previousX || lightY !== previousY);
+      const changed = blend !== previousBlend || weather?.time !== previousWeather?.time || weather?.pulse !== previousWeather?.pulse ||
+        weather?.moon.x !== previousWeather?.moon.x || weather?.moon.y !== previousWeather?.moon.y;
+      const moving = current === kind && (changed || turns !== previousTurn || lightX !== previousX || lightY !== previousY);
       const d = Math.max(384, Math.min(moving && !fixed ? limit : 1280, Math.ceil(px / 96) * 192));
       const sample = moving && !fixed && d === previousD && d > 384;
       const start = sample ? performance.now() : 0;
@@ -996,15 +1134,22 @@
         if (canvas.height !== h) canvas.height = h;
         gl.viewport(0, 0, w, h);
         gl.useProgram(view.p);
-        const lz = .36 + .20 * lightY, k = Math.sqrt(1 - lz * lz);
+        const lz = weather?.depth ?? (.36 + .20 * lightY), k = Math.sqrt(1 - lz * lz);
         const lx = k * (Math.cos(tilt) * lightX + Math.sin(tilt) * lightY);
         const ly = k * (Math.cos(tilt) * lightY - Math.sin(tilt) * lightX);
         const rgb = parseInt(body.accent.slice(1), 16);
         gl.uniform1i(view.kind, kind);
         gl.uniform1f(view.haze, haze);
         gl.uniform3f(view.air, (rgb >> 16) / 255, ((rgb >> 8) & 255) / 255, (rgb & 255) / 255);
-        gl.uniform2f(view.axis, s, Math.sqrt(1 - s * s));
+        const opening = kind === 4 && weather ? mix(.239 + .059 * Math.sin(weather.time * .18 - .44), s, blend) : s;
+        gl.uniform2f(view.axis, opening, Math.sqrt(1 - opening * opening));
         gl.uniform3f(view.light, lx, ly, lz);
+        if (weather) {
+          const m = weather.moon;
+          gl.uniform4f(view.satellite, m.x * Math.cos(tilt) + m.y * Math.sin(tilt),
+            m.y * Math.cos(tilt) - m.x * Math.sin(tilt), m.z, m.size);
+          gl.uniform2f(view.weather, weather.time, weather.pulse);
+        } else gl.uniform4f(view.satellite, 0, 0, 0, 0);
         gl.uniform3f(view.phase, turns, Math.sin(TAU * turns), Math.cos(TAU * turns));
         gl.uniform3f(view.size, w, h, 2 / d);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1013,6 +1158,8 @@
         previousTurn = turns;
         previousX = lightX;
         previousY = lightY;
+        previousWeather = weather;
+        previousBlend = blend;
       }
       const scale = 2 * radius / d;
       ctx.save();
@@ -1020,6 +1167,12 @@
       ctx.rotate(tilt);
       ctx.drawImage(canvas, -w * scale / 2, -h * scale / 2, w * scale, h * scale);
       ctx.restore();
+      if (blend) {
+        ctx.save();
+        ctx.globalAlpha *= blend;
+        drawBody(ctx, preview, x, y, radius, lightX, lightY, turns, weather.depth);
+        ctx.restore();
+      }
       // Software WebGL can block on drawImage. Only reduce the moving
       // projection after repeated slow blits. Paused frames stay full-size.
       if (sample) {
@@ -1034,11 +1187,110 @@
     };
   }
 
+  // Project the shadow cone onto the local tangent plane. This is cheaper
+  // than another per-pixel pass on devices that have no accelerated WebGL.
+  function shadow(ctx, m, x, y, z) {
+    const k = Math.sqrt(1 - z * z), a = x * k, b = y * k;
+    const d = a * m.x + b * m.y + z * m.z;
+    if (d <= 0) return;
+    const dx = m.x - a * d, dy = m.y - b * d, dz = m.z - z * d;
+    const offset = dx * dx + dy * dy + dz * dz;
+    if (offset >= 1.18) return;
+    const t = Math.sqrt(Math.max(.004, 1 - offset));
+    const u = dx + a * t, v = dy + b * t, w = dz + z * t;
+    if (w <= -.15) return;
+    const h = Math.max(.39, t), da = (v * x - u * y) / h, db = (z * (u * x + v * y) - k * w) / h;
+    const edge = .012 + .06 * (d - t), size = m.size + edge;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, TAU);
+    ctx.clip();
+    ctx.transform(-y - a * da, x - b * da, x * z - a * db, y * z - b * db, u, v);
+    const cone = ctx.createRadialGradient(0, 0, 0, 0, 0, size);
+    cone.addColorStop(0, '#060a18eb');
+    cone.addColorStop(clamp(1 - 2 * edge / size), '#060a18cb');
+    cone.addColorStop(1, '#060a1800');
+    ctx.fillStyle = cone;
+    ctx.globalAlpha = smooth(-.15, .16, w) * (1 - smooth(.82, 1.18, offset));
+    ctx.fillRect(-size, -size, size * 2, size * 2);
+    ctx.restore();
+  }
+
+  function column(kind) {
+    const layer = document.createElement('canvas');
+    layer.width = 96;
+    layer.height = 32;
+    const c = layer.getContext('2d');
+    c.translate(25, 16);
+    c.scale(1, .32);
+    const fog = c.createRadialGradient(17, 0, 0, 17, 0, 48);
+    fog.addColorStop(0, '#837becc0');
+    fog.addColorStop(1, '#7653f100');
+    c.fillStyle = fog;
+    c.fillRect(-25, -50, 96, 100);
+    c.globalCompositeOperation = 'lighter';
+    const emission = c.createRadialGradient(0, 0, 0, 0, 0, 28);
+    emission.addColorStop(0, kind === 2 ? '#40caff' : '#50ffbb');
+    emission.addColorStop(1, '#14ec7e00');
+    c.fillStyle = emission;
+    c.fillRect(-25, -50, 96, 100);
+    return layer;
+  }
+
+
+  function afterDark(ctx, body, lightX, lightY, turns, weather) {
+    const { kind, tilt, s, c } = body;
+    const { depth, pulse, time } = weather;
+    shadow(ctx, weather.moon, lightX, lightY, depth);
+    if (kind !== 2 && kind !== 3 && kind !== 6) return;
+    ctx.rotate(tilt);
+    ctx.globalCompositeOperation = 'lighter';
+    const k = Math.sqrt(1 - depth * depth);
+    const lx = k * (lightX * Math.cos(tilt) + lightY * Math.sin(tilt));
+    const ly = k * (lightY * Math.cos(tilt) - lightX * Math.sin(tilt));
+    function spot(longitude, latitude) {
+      const axis = Math.sqrt(1 - latitude * latitude), a = longitude - turns * TAU;
+      const x = Math.sin(a) * axis, h = Math.cos(a) * axis;
+      const y = c * latitude + s * h, z = c * h - s * latitude;
+      const night = 1 - smooth(-.48, .04, lx * x + ly * y + depth * z);
+      return { x, y, night: night * smooth(-.04, .16, z) };
+    }
+    if (kind === 3) {
+      const rng = random(7527);
+      ctx.fillStyle = '#ffb84e';
+      for (let i = 0; i < 144; i++) {
+        const a = rng() * TAU, v = rng() * 1.38 - .69;
+        const wave = .77 + .26 * Math.sin(a * 7 - time * 1.82 + v * 8) + .47 * pulse;
+        for (let j = 0; j < 17; j++) {
+          const {x,y,night} = spot(a + (rng() - .5) * .119, v + (rng() - .5) * .075);
+          if (!night) continue;
+          ctx.globalAlpha = clamp(wave * night * .82);
+          const size = j ? .0065 : .012;
+          ctx.fillRect(x, y, size, size);
+        }
+      }
+    }
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 318; i++) {
+        const a = TAU * i / 318, field = 1.3 * Math.sin(4 * a + .63 * time);
+        const fold = .051 * Math.sin(3 * a + .39 * time) + .022 * Math.sin(11 * a - time * .58 + field);
+        const {x,y,night} = spot(a, sign * (.82 + fold + .009 * Math.sin(33 * a + field)));
+        if (!night) continue;
+        const flux = (.58 + .28 * Math.sin(8 * a + time) + .14 * Math.sin(46 * a + field)) * night * (.81 + .58 * pulse);
+        ctx.save();
+        ctx.globalAlpha = clamp(.31 * flux);
+        ctx.transform(x, y, -y, x, x, y);
+        ctx.drawImage(body.beam ??= column(kind), -.037, -.021, .142, .042);
+        ctx.restore();
+      }
+    }
+  }
+
   let gpu, cpuBody;
   // Radius is the globe, in caller units. The atmosphere fades by 1.12 R.
   // Atlas has an inclined equatorial ring out to 2.19 R. Positive phase
   // (radians) carries a surface feature leftward along the local equator.
-  function portrait(ctx, kind, x, y, radius, lightX, lightY, rotation = 0, fixed = false) {
+  function portrait(ctx, kind, x, y, radius, lightX, lightY, rotation = 0, fixed = false, weather) {
     if (!(radius > 0) || !bodies[kind]) return;
     const length = Math.hypot(lightX, lightY);
     lightX = length ? lightX / length : -1;
@@ -1046,13 +1298,20 @@
     const turns = rotation / TAU % 1;
     try {
       if (gpu === undefined) gpu = closeup();
-      if (gpu && gpu(ctx, kind, x, y, radius, lightX, lightY, turns, fixed)) return;
+      if (gpu && gpu(ctx, kind, x, y, radius, lightX, lightY, turns, fixed, weather)) return;
     } catch (error) {
       console.warn('Using the software planet renderer', error);
       gpu = null;
     }
     if (cpuBody?.kind !== kind) cpuBody = create(kind, { ...bodies[kind], d: 416, w: 512 });
-    drawBody(ctx, cpuBody, x, y, radius, lightX, lightY, turns);
+    drawBody(ctx, cpuBody, x, y, radius, lightX, lightY, turns, weather?.depth);
+    if (weather) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(radius, radius);
+      afterDark(ctx, cpuBody, lightX, lightY, turns, weather);
+      ctx.restore();
+    }
   }
 
 

@@ -147,4 +147,6 @@ test('capability detection needs both codecs and a cancelled render never draws'
   const input = { canvas: shape, seconds: 15, wav: new Blob([]), draw: () => assert.fail('Unexpected frame') };
   await assert.rejects(film.render({ ...input, signal: AbortSignal.abort() }), { name: 'AbortError' });
   await assert.rejects(film.render(input), /формат звука/);
+  await assert.rejects(film.render({ ...input, seconds: 60 }), /формат звука/);
+  await assert.rejects(film.render({ ...input, seconds: 61 }), /длительность видео/);
 });

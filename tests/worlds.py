@@ -33,9 +33,13 @@ def listen(p):
     before=queue(p)
     p.keyboard.press('c')
     expect(p.locator('#scene-orbits')).to_be_focused()
-    expect(p.locator('#gallery img.loaded')).to_have_count(4)
+    expect(p.locator('#gallery img.loaded')).to_have_count(6)
     assert p.evaluate("[...document.querySelectorAll('#gallery img')].every(i=>i.naturalWidth===510&&i.src.startsWith('data:image/'))")
     p.keyboard.press('ArrowRight')
+    expect(p.locator('#scene-galaxy')).to_be_focused()
+    p.keyboard.press('ArrowDown')
+    expect(p.locator('#scene-horizon')).to_be_focused()
+    p.keyboard.press('ArrowUp')
     expect(p.locator('#scene-galaxy')).to_be_focused()
     p.select_option('#scene-speed','1.5')
     expect(p.locator('#scene-auto')).to_be_checked()
@@ -75,6 +79,12 @@ def listen(p):
     p.keyboard.press('ArrowRight')
     scene(p,'aurora')
     playback(p,False)
+    for name in ['horizon','rise','orbits']:
+        p.keyboard.press('x')
+        scene(p,name)
+    for name in ['rise','horizon','aurora']:
+        p.keyboard.press('Shift+x')
+        scene(p,name)
     p.click('#scenes')
     p.check('#scene-calm')
     expect(p.locator('#scene-auto')).to_be_disabled()
@@ -104,9 +114,9 @@ def movie(p):
       const piece=OrbitaNight[0].score,seconds=15;
       const events=OrbitaScore.events(piece,0,seconds*piece.bpm/60).map(e=>({...e,time:e.beat*60/piece.bpm}));
       const output=[];
-      for(const scene of ['galaxy','planet','aurora','tour']){
+      for(const scene of ['galaxy','planet','aurora','horizon','rise','tour']){
         const canvas=make();
-        if(scene==='aurora'){canvas.width=720;canvas.height=1280;}
+        if(['aurora','horizon'].includes(scene)){canvas.width=720;canvas.height=1280;}
         const view=await OrbitaMovie.create({piece,canvas,events,seconds,titled:false,tour:scene==='tour',
           camera:{scene,planet:4}});
         const c=canvas.getContext('2d');
@@ -121,7 +131,7 @@ def movie(p):
     }""")
     for item in result:
         assert min(item[1:-1])>250 and item[-1]<10,item
-    print('Reversible wide, vertical and four-scene movie rendering passed',result,flush=True)
+    print('Reversible wide, vertical and six-scene movie rendering passed',result,flush=True)
     p.click('#export')
     p.click('[data-type=video]')
     if p.locator('#film-poster').is_visible():
@@ -189,9 +199,14 @@ def touch(b):
         scene(p,'aurora')
         frame(p)
         # With reduced motion on, even a running radio has a still landscape.
-        pixels=p.evaluate("document.getElementById('sky').toDataURL()")
-        p.wait_for_timeout(240)
-        assert p.evaluate("document.getElementById('sky').toDataURL()")==pixels
+        for name in ['aurora','rise','horizon']:
+            if name!='aurora':
+                p.goto(EN+'#'+name)
+                scene(p,name)
+                frame(p)
+            pixels=p.evaluate("document.getElementById('sky').toDataURL()")
+            p.wait_for_timeout(240)
+            assert p.evaluate("document.getElementById('sky').toDataURL()")==pixels
         p.emulate_media(reduced_motion='no-preference')
         frame(p)
         p.wait_for_timeout(200)

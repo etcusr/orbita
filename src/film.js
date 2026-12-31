@@ -196,7 +196,7 @@
     check(signal);
     const { width, height } = canvas;
     const count = seconds * fps;
-    if (!Number.isInteger(count) || count < 1 || seconds > 30 || fps !== 30 || !width || !height) {
+    if (!Number.isInteger(count) || count < 1 || seconds > 60 || fps !== 30 || !width || !height) {
       throw new RangeError('Недопустимый размер или длительность видео');
     }
     progress(0);

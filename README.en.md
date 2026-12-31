@@ -1,10 +1,10 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.5.1
+# Orbita 4.6
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
-**[Fly through the galaxy](https://etcusr.github.io/orbita/en/#galaxy)** · [Northern lights](https://etcusr.github.io/orbita/en/#aurora) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all four scenes with sound · 27 s](https://etcusr.github.io/orbita/examples/voyage.mp4)
+**[Start at the black hole](https://etcusr.github.io/orbita/en/?scene=horizon&auto=music#classic)** · [Sunrise at the observatory](https://etcusr.github.io/orbita/en/#rise) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all six scenes with sound · 38 s](https://etcusr.github.io/orbita/examples/horizon.mp4)
 
 **[Start Radio](https://etcusr.github.io/orbita/en/#radio)** · [Ratings and recommendations](#radio)
 
@@ -26,20 +26,24 @@ Use **RU** or **EN** at the top to change languages. The two editions of the web
 
 ## Scenes
 
-[![The orbits, a flight through the galaxy, the rings of Atlas and northern lights above a lake](examples/scenes.png)](https://etcusr.github.io/orbita/examples/voyage.mp4)
+[![Orbits, a flight through the galaxy, the rings of Atlas, northern lights, a black hole and the observatory](examples/scenes.png)](https://etcusr.github.io/orbita/examples/horizon.mp4)
 
 During playback the camera follows the musical phrases. [Fly through the galaxy with Radio](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music#radio). A gold line on the **Scenes** button tracks progress to the next view. **X** changes the view immediately and **V** hides the controls.
 
-Press **C** or open **Scenes** above the keys. **To music** typically changes the view every 10–24 seconds. Choose **More often**, **Less often**, **Per track**, or turn off **Auto scenes** to keep your favourite view. Seeking, pausing and editing in the studio won’t trigger a series of transitions. Orbita saves camera preferences separately from your scores in this browser.
+Press **C** or open **Scenes** above the keys. The default setting, **To music**, typically changes the view every 10–24 seconds. Choose **More often**, **Less often**, **Per track**, or turn off **Auto scenes** to keep your favourite view. Seeking, pausing and editing in the studio won’t trigger a series of transitions. Orbita saves camera preferences separately from your scores in this browser.
 
 - On the [orbits](https://etcusr.github.io/orbita/en/#orbits), glints mark where the next notes will sound. Each strike sends a flare towards the planet that played it. Play softly to see shorter arcs on the Sun. Drag a planet around its ring to shift the rhythm.
 - In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and fly between clouds of glowing gas. The nearest filaments sweep past the camera while the spiral arms stay in the distance. Tap the sky to play. From left to right, the sky follows the keys below it.
-- The [planet close-up](https://etcusr.github.io/orbita/en/#planet=5) opens on the rings of Atlas. Drag sideways to spin the globe or vertically to move the light. Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
+- In the [planet close-up](https://etcusr.github.io/orbita/en/#planet=5), a moon of Atlas briefly eclipses the star. Drag sideways to spin the globe or vertically to move the light. Look for cities on the night side of [Mira](https://etcusr.github.io/orbita/en/#planet=4). Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
 - Under the [northern lights](https://etcusr.github.io/orbita/en/#aurora), a village lights up on the far shore of a mountain lake. Each part illuminates a different stretch of sky. Drag along the shore to shift the view.
+- At the [event horizon](https://etcusr.github.io/orbita/en/#horizon), light from the far side of the disc bends around the black hole. Drag vertically to tilt the disc. Play a chord and watch several rings light up together.
+- At the [observatory](https://etcusr.github.io/orbita/en/#rise) the sun rises over a glacier. Each key aims a beam at a different star. Drag along the mountains to change the view.
 
-In the three new scenes, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo. Reduced motion in the gallery or your device settings suspends automatic transitions.
+In every scene except Orbits, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo. Reduced motion in the gallery or your device settings suspends automatic transitions.
 
-Postcards and videos keep the selected view. Choose **Export → Video → All four scenes** for a short film with transitions on the beat. The [example with sound](https://etcusr.github.io/orbita/examples/voyage.mp4) uses the final ten bars of Night Line.
+Press **U** or choose **Scenes → Snapshot** to capture the view without controls or labels. The music keeps playing as you reframe the same instant for a [1920 × 1080 desktop](https://etcusr.github.io/orbita/examples/horizon.png), a [1080 × 1920 phone](https://etcusr.github.io/orbita/examples/observatory.png) or a 1440 × 1440 square. Download the PNG or touch and hold the picture on your phone.
+
+Postcards and videos keep the selected view. Choose **Export → Video → All scenes** for a short film with transitions on the beat. The [new film](https://etcusr.github.io/orbita/examples/horizon.mp4) uses the final twelve bars of Cassiopeia. In the [earlier film](https://etcusr.github.io/orbita/examples/voyage.mp4), four scenes follow the closing bars of Night Line.
 
 ## Radio
 
@@ -177,6 +181,7 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | N / Shift + N | Like / Skip and play less like this |
 | C in the queue | Enlarge the artwork or return to the list |
 | C outside the queue | Open or close Scenes |
+| U | Take a snapshot or close the preview |
 | X / Shift + X | Go to the next or previous scene |
 | [ / ] | Switch planets silently in close-up |
 | − / + / 0 | Zoom out, zoom in or centre the camera |
@@ -273,7 +278,7 @@ Your browser stores your draft, systems, queue, keyboard layout, effects, label 
 |---|---|
 | WAV | A stereo recording from the start, lasting 15, 30, 60 or 120 seconds or one full loop. 16-bit PCM at 44.1 kHz with a gentle fade at the end. Listening volume has no effect on the mix |
 | MIDI | A Type 1 file with tempo, meter and pan. The orbits and your recorded part have separate tracks. The sounds depend on the receiving instrument |
-| Video | A 15- or 30-second clip at 30 fps in 1280 × 720 or 720 × 1280, with stereo audio, your chosen effects and an optional title. You can preview or cancel the render |
+| Video | A 15-, 30- or 60-second clip at 30 fps in 1280 × 720 or 720 × 1280, with stereo audio, your chosen effects and an optional title. You can preview or cancel the render |
 | System | A JSON file containing the planets, settings, orbits and recorded notes of one piece |
 | Postcard | A self-contained HTML file with your music and a message of up to 160 characters. The recipient can listen or play along by touch, with the number keys or with ASDFGHJK |
 
@@ -322,7 +327,7 @@ python3 -B scripts/scenes.py --video
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
-- `scripts/scenes.py` renders four WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 27-second film or `--screen` for both player screenshots. The default destination is `.scratch/scenes`.
+- `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 38-second film or `--screen` for both player screenshots. The default destination is `.scratch/scenes`.
 
 ### Render the albums
 
@@ -346,7 +351,8 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/director.js` picks phrase boundaries from tempo, metre, accents and instruments entering and leaving the arrangement. `tests/autoflight.py` checks one continuous minute in each player. Add `--public` to test the published website.
 - `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates eight instruments including the eight-piece drum kit. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and eight ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
-- `src/sun.js`, `src/nebula.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, nebula, planet surfaces, rings, shadows and lines of light in Canvas 2D.
+- `src/worlds.js` handles camera motion and transitions. `src/scene.js`, `src/galaxy.js`, `src/portrait.js`, `src/aurora.js` and `src/rise.js` draw the orbits, galaxy, planets, northern lights and observatory. WebGL views have a Canvas 2D fallback.
+- `src/horizon.js` calculates light paths near a non-spinning black hole. Colour and brightness respond to the music. `tests/horizon.test.js` checks the paths and the response of the rings to each note. `tests/snapshots.py` compares downloaded PNGs after changing formats during playback.
 - `src/export.js` coordinates exports. `src/card.js` builds postcards. `src/midi.js` writes tracks without a MIDI device. `src/movie.js`, `src/film.js` and `src/mux.js` assemble video frame by frame.
 
 ### Assets

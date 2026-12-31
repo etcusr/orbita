@@ -1,7 +1,7 @@
 /* A night on the fjord. Distances are in picture heights, angles in radians.
    The sky, ridges and trees are painted only when the viewport changes.
    Curtains and the lake are evaluated at a specific time, including on seeks. */
-(function(root) {
+(function fjord(root) {
   'use strict';
   const {min,max,sin,cos,exp,abs,floor,sqrt,PI}=Math;
   const sat=x=>min(1,max(0,x));
@@ -30,7 +30,7 @@
   // bottom strip, and pack the two wooded banks side by side in one atlas.
   const ridgeHeight=.355, bankWidth=pad+.26;
   function layer(width,height,read) {
-    const c=document.createElement('canvas');
+    const c=root.document?document.createElement('canvas'):new OffscreenCanvas(1,1);
     c.width=Math.ceil(width);c.height=Math.ceil(height);
     return c.getContext('2d',read?{willReadFrequently:true}:undefined);
   }
@@ -489,13 +489,33 @@
     }
     scene.pool.putImageData(lake,0,0);
   }
+  function noiseTable() {
+    if (table) return;
+    const rng=seed(86731);
+    table=Float32Array.from({length:65536},()=>rng()*2-1);
+  }
   class Aurora {
+    static factory=fjord;
+    tiles(transfer) {
+      const {stars,fields,base,clear,fire,size}=this;
+      const result={stars,fields,base,clear,fire,size};
+      transfer.push(fields.buffer,base.data.buffer,clear.buffer,fire.buffer);
+      for(const key of ['sky','land','fore']) {
+        const canvas=this[key].canvas.transferToImageBitmap();
+        transfer.push(canvas);
+        result[key]={canvas};
+      }
+      return result;
+    }
+    install(tiles) {
+      this.dispose();
+      noiseTable();
+      Object.assign(this,tiles);
+      this.buffers(...this.size);
+    }
     build(w,h,dpr) {
       this.dispose();
-      if (!table) {
-        const rng=seed(86731);
-        table=Float32Array.from({length:65536},()=>rng()*2-1);
-      }
+      noiseTable();
       const scale=min(dpr,1.4,Math.sqrt(1540000/(w*h)),4096/(w*span),4096/(h*height));
       const a=max(2,Math.round(w*scale)),b=max(2,Math.round(h*scale));
       const skyLayer=this.sky=layer(a*span,b*height,true);
@@ -505,15 +525,7 @@
       const lights=coast(land,a,b);
       this.fore=layer(2*Math.ceil(a*bankWidth),b*.86);
       this.fore.translate(0,b*.33);trees(this.fore,a,b);
-      const S=min(1.13,925/w,530/h);
-      const lamp=this.lamp=layer(max(160,w*S),max(64,h*S*.48));
-      this.light=lamp.createImageData(lamp.canvas.width,lamp.canvas.height);
-      const W=this.light.width;
-      this.band=new Float32Array(W);
-      this.source=new Float32Array(W*this.light.height);
-      this.rays=new Float32Array(W*4);this.tails=new Float32Array(W*4);
-      const pool=this.pool=layer(min(928,max(150,w*1.26)),min(204,max(38,h*.335)));
-      this.lake=pool.createImageData(pool.canvas.width,pool.canvas.height);
+      this.buffers(w,h);
       this.fields=ripples(this.lake.width,this.lake.height);
       const flat=layer(this.lake.width*span,this.lake.height*height/.335,true);
       const bw=flat.canvas.width,bh=flat.canvas.height;
@@ -533,6 +545,17 @@
       }
 
       this.size=[w,h,dpr];
+    }
+    buffers(w,h) {
+      const S=min(1.13,925/w,530/h);
+      const lamp=this.lamp=layer(max(160,w*S),max(64,h*S*.48));
+      this.light=lamp.createImageData(lamp.canvas.width,lamp.canvas.height);
+      const W=this.light.width;
+      this.band=new Float32Array(W);
+      this.source=new Float32Array(W*this.light.height);
+      this.rays=new Float32Array(W*4);this.tails=new Float32Array(W*4);
+      const pool=this.pool=layer(min(928,max(150,w*1.26)),min(204,max(38,h*.335)));
+      this.lake=pool.createImageData(pool.canvas.width,pool.canvas.height);
     }
     draw(c,f) {
       const {w,h,dpr=1}=f;
@@ -577,10 +600,13 @@
     }
     dispose() {
       for(const key of ['sky','land','fore','lamp','pool']) {
-        if(this[key]) this[key].canvas.width=this[key].canvas.height=1;
+        const canvas=this[key]?.canvas;
+        if(canvas?.close)canvas.close();
+        else if(canvas)canvas.width=canvas.height=1;
       }
       for(const k of Object.keys(this)) this[k]=null;
     }
   }
   root.OrbitaAurora=Aurora;
+  return Aurora;
 })(window);
