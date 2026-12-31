@@ -90,6 +90,7 @@
       this.prefer=options.prefer??apple;
       this.localOnly=false;
       this.gain=.75;
+      this.failures=[];
     }
     get seconds(){
       if(!this.media) return super.seconds;
@@ -111,7 +112,6 @@
         el.id='orbita-media';
         el.preload='auto';
         el.playsInline=true;
-        el.hidden=true;
         document.body.append(el);
         el.onpause=()=>{
           // Pause notifications from an earlier src can arrive after play().
@@ -130,6 +130,45 @@
         el.onloadedmetadata=()=>this.position();
       }
       return this.element;
+    }
+    // Let Safari's own controls issue a trusted play action when both
+    // scripted paths were refused. On success the same element drives the
+    // queue and animation, with no second call to play().
+    offer(container) {
+      if(!this.available||this.media||this.pending||this.playing)return null;
+      const track=this.options.current(),el=this.device();
+      const picked=this.cached?.track===track?{url:this.cached.url,offset:0}:
+        /^https?:$/.test(location.protocol)?this.options.file?.(track):null;
+      if(!picked)return null;
+      this.dismiss();
+      this.manual={track,el};
+      container.append(el);
+      el.controls=true;
+      el.preload='metadata';
+      el.onplaying=()=>{
+        if(!this.manual||this.options.current()!==track||this.media||this.pending||this.playing)return;
+        this.dismiss(true);
+        this.engine.reset();
+        this.prefer=true;
+        this.localOnly=picked.url.startsWith('blob:');
+        this.options.direct?.();
+        this.start(picked);
+      };
+      el.onloadedmetadata=()=>{
+        if(this.manual&&el.readyState)el.currentTime=picked.offset+this.baseSeconds;
+      };
+      if(el.getAttribute('src')!==picked.url||el.error)el.src=picked.url;
+      else if(el.readyState)el.onloadedmetadata();
+      return picked.url;
+    }
+    dismiss(keepPlaying=false) {
+      if(!this.manual)return;
+      const el=this.manual.el;
+      this.manual=null;
+      el.onplaying=null;
+      el.onloadedmetadata=()=>this.position();
+      el.controls=false;
+      if(!keepPlaying&&!el.paused&&!this.media)el.pause();
     }
     setVolume(value) {
       this.gain=value;
@@ -164,10 +203,11 @@
     }
     play() {
       if(this.playing||this.pending)return;
+      this.dismiss();
       if(!this.native)return super.play();
       return this.start();
     }
-    async start(){
+    async start(direct=null){
       const el=this.device();
       const track=this.options.current(),score=this.score;
       const seconds=track.beats/this.rate;
@@ -177,20 +217,23 @@
       const fail=err=>{
         if(this.media!==m)return;
         const local=m.url?.startsWith('blob:');
+        const code=el.error?.code;
+        this.failures.push((local?'WAV':'M4A')+' '+(code?'E'+code:err?.name||'Error'));
+        if(this.failures.length>2)this.failures.shift();
         this.halt();
-        if(!local&&err.name!=='NotAllowedError'&&m.url&&!document.hidden) {
+        if(!direct&&!local&&err?.name!=='NotAllowedError'&&m.url&&!document.hidden) {
           this.localOnly=true;
           return this.start();
         }
         this.options.paused?.();
         this.onState();
-        this.onError(Object.assign(new Error(err.message),{name:err.name,player:true}));
+        this.onError(Object.assign(new Error(err?.message),{name:err?.name||'Error',player:true}));
       };
       try {
         try {
           if(navigator.audioSession) navigator.audioSession.type='playback';
         } catch {}
-        const source=this.file(track,events,seconds);
+        const source=direct||this.file(track,events,seconds);
         m.url=source.url;
         m.offset=source.offset;
         if(!this.cached?.url||m.url!==this.cached.url)this.drop();
@@ -199,7 +242,7 @@
         this.setVolume(this.gain);
         this.position();
         // Keep this call in the same click or key event, even on a cold load.
-        const first=el.play();
+        const first=direct?Promise.resolve():el.play();
         this.onState();
         m.timer=setTimeout(()=>fail(new DOMException('No media response','TimeoutError')),8500);
         await first;
@@ -208,6 +251,7 @@
         this.position();
         this.pending=false;
         this.playing=true;
+        this.failures=[];
         this.engine.onReady?.();
         this.onState();
       } catch(err) {fail(err);}
@@ -255,6 +299,7 @@
       return true;
     }
     sync(score,restart=false) {
+      this.dismiss();
       if(this.media)this.halt();
       super.sync(score,restart);
     }

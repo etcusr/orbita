@@ -116,6 +116,7 @@
         this.capture(name===this.scene?'near':name==='orbits'?'back':'in');
       } else this.fade=null;
       this.scene=name;
+      this.ride=null;
       this.planet=planet;
       this.aimAt=base();
       this.camera=base();
@@ -135,6 +136,31 @@
       }
       this.layout();
       this.actions.invalidate();
+    }
+    // A slow arc through a musical phrase. It never writes the user's
+    // zoom or pan, and settles back into the hand-operated camera on touch.
+    traverse(seconds,visit,flyby) {
+      if(this.fade) this.fade.duration=clamp(120000/this.score.bpm,1100,1840);
+      if(!this.alternate||this.motion.matches)return;
+      if(this.scene==='galaxy')this.elapsed=41*flyby+clamp(20-seconds*.52,6,16);
+      this.ride={start:this.elapsed,duration:Math.min(seconds,32),dir:visit%3===1?-1:1,amount:1};
+    }
+    settle() {
+      if(this.ride)this.ride.releasing=true;
+    }
+    viewpoint() {
+      const r=this.ride;
+      if(!r||this.motion.matches)return this.camera;
+      const {x,y,spin,zoom}=this.camera;
+      const q=clamp((this.elapsed-r.start)/r.duration,0,1);
+      const arc=Math.sin(q*Math.PI),a=r.amount,rise=.5-.5*Math.cos(q*Math.PI);
+      const range=this.scene==='planet'?.11:this.scene==='aurora'?.23:.17;
+      return {
+        x:x+a*r.dir*(rise-.43)*.45,
+        y:y+a*(arc-.36)*.21,
+        spin:spin+a*r.dir*(rise-.5)*(this.scene==='planet'?.49:.091),
+        zoom:zoom*(1+a*range*(rise-.22))
+      };
     }
     lookAt(id) {
       if (this.scene!=='planet'||this.planet===id||!this.score.planets.some(p=>p.id===id)) return;
@@ -170,6 +196,10 @@
       const dt=this.last==null?0:clamp((now-this.last)/1000,0,.1);
       this.last=now;
       const reduce=this.motion.matches;
+      if(this.ride?.releasing) {
+        this.ride.amount*=Math.exp(-dt*8);
+        if(this.ride.amount<.002||reduce)this.ride=null;
+      }
       if (render) this.elapsed=time*this.speed;
       else if(this.actions.running?.()&&!reduce) this.elapsed+=dt*this.speed;
       const rate=reduce||render?1:1-Math.exp(-Math.max(.003,dt)*(this.traces.size?22:11));
@@ -209,7 +239,7 @@
         c.save();
         const focus=this.scene==='planet'?this.planet:this.pointed;
         this.renderer().draw(c,{w,h,dpr,score,mode,beat,now,time:this.elapsed,reduce,
-          hits,energy,focus,fixed:!!this.actions.renderSize,...this.camera});
+          hits,energy,focus,fixed:!!this.actions.renderSize,...this.viewpoint()});
         if(this.taps.length) this.trails(c,now);
         c.restore();
       }
@@ -220,7 +250,7 @@
       const {w,h,ctx:c,fade}=this;
       const near=fade.kind==='near',back=fade.kind==='back';
       fade.start??=now;
-      const q=this.motion.matches?1:clamp((now-fade.start)/(near?540:1010),0,1);
+      const q=this.motion.matches?1:clamp((now-fade.start)/(fade.duration||(near?540:1010)),0,1);
       if(q===1){ this.fade=null;return; }
       const k=smooth(q);
       const fit=Math.max(w/fade.frame.width,h/fade.frame.height);
@@ -307,6 +337,7 @@
       };
       bind('pointerdown',(e,x,y)=>{
         if(e.button!==0||this.traces.size>=2)return;
+        this.settle();
         this.traces.set(e.pointerId,{x,y,x0:x,y0:y,moved:false});
         host.setPointerCapture(e.pointerId);
         host.style.cursor='grabbing';

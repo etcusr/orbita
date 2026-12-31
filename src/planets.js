@@ -35,10 +35,15 @@
     x *= sx;
     y *= sy;
     const i = Math.floor(x), j = Math.floor(y);
-    const u = ease(x - i), v = ease(y - j);
-    const a = (((i & (sx - 1)) + salt + j * 547) & 65535);
-    const b = ((((i + 1) & (sx - 1)) + salt + j * 547) & 65535);
-    return mix(mix(lattice[a], lattice[b], u), mix(lattice[(a + 547) & 65535], lattice[(b + 547) & 65535], u), v) - .5;
+    const tx = x - i, ty = y - j;
+    const u = tx * tx * (3 - 2 * tx), v = ty * ty * (3 - 2 * ty);
+    const row = salt + j * 547;
+    const a = ((i & (sx - 1)) + row) & 65535;
+    const b = (((i + 1) & (sx - 1)) + row) & 65535;
+    const top = lattice[a], bottom = lattice[(a + 547) & 65535];
+    const above = top + u * (lattice[b] - top);
+    const below = bottom + u * (lattice[(b + 547) & 65535] - bottom);
+    return above + v * (below - above) - .5;
   }
   function field(x, y, sx, sy, salt) {
     return noise(x, y, sx, sy, salt) + .55 * noise(x, y, 2 * sx, 2 * sy, salt + 19)
@@ -59,7 +64,7 @@
     return values;
   }
 
-  function craters(kind, w, heights, albedo) {
+  function* craters(kind, w, heights, albedo) {
     const rng = random(201 + kind * 544);
     const moon = kind === 5;
     const num = moon ? 500 : 170;
@@ -72,7 +77,8 @@
       const depth = r * (moon ? .14 : .085);
       for (let y = Math.max(0, Math.floor(cy - 1.4 * r)); y < Math.min(h, cy + 1.4 * r); y++) {
         for (let x = Math.floor(cx - 1.4 * r / stretch); x < cx + 1.4 * r / stretch; x++) {
-          const d = Math.hypot((x - cx) * stretch, y - cy) / r;
+          const dx = (x - cx) * stretch, dy = y - cy;
+          const d = Math.sqrt(dx * dx + dy * dy) / r;
           if (d >= 1.4) continue;
           const p = y * w + (x & (w - 1));
           const rim = (1 - smooth(0, .35, Math.abs(d - 1))) * (.32 + .3 * rng());
@@ -81,12 +87,13 @@
           albedo[p] += rim * .26 - floor * .055;
         }
       }
+      if (i < 9 || !(i & 15)) yield;
     }
   }
 
   // Filter scalar terrain before applying the colour ramp. Only rocks need
   // relief. Ocean maps carry a cloud mask which also softens the reflection.
-  function texture(kind, w) {
+  function* buildMap(kind, w) {
     const h = w / 2, n = w * h;
     const tint = new Float32Array(n);
     const gas = kind === 4 || kind === 6;
@@ -152,8 +159,9 @@
           tex[p * stride + 3] = fissure * smooth(-.24, .12, fold);
         }
       }
+      if (j % 2 === 1) yield;
     }
-    if (rock && kind !== 1) craters(kind, w, height, tint);
+    if (rock && kind !== 1) yield* craters(kind, w, height, tint);
     for (let p = 0; p < n; p++) {
       const offset = p * stride;
       tex[offset] = clamp(tint[p]) * 1023;
@@ -162,6 +170,7 @@
         tex[offset + 1] = .7 * (height[row + ((x - 1) & (w - 1))] - height[row + ((x + 1) & (w - 1))]);
         tex[offset + 2] = .7 * (height[p < w ? p : p - w] - height[p + w < n ? p + w : p]);
       }
+      if ((p & 2047) === 2047) yield;
     }
     // At high latitudes the meridians converge. Average adjacent longitudes
     // with a progressively wider footprint, wrapping at the antimeridian.
@@ -179,6 +188,7 @@
         }
       }
       tex.set(scan, row);
+      yield;
     }
     // Two smaller levels limit texture shimmer at grazing view angles.
     let src = 0, dest = n * stride;
@@ -191,10 +201,44 @@
             tex[dest++] = (tex[a + c] + tex[b + c] + tex[a + c + stride] + tex[b + c + stride]) * .25;
           }
         }
+        if (!(y & 15)) yield;
       }
       src = start;
     }
     return { tex, stride, colors: ramp(bodies[kind].palette) };
+  }
+
+  // Atlas has two moons. When starting on another scene, work on those
+  // miniature maps in short slices. A draw at any point completes the exact
+  // same map synchronously. The larger CPU close-ups use independent maps.
+  const moons = new Map();
+  function warmMoons() {
+    if (document.hidden) return;
+    const until = performance.now() + 3;
+    for (const id of [5, 7]) {
+      if (cache.has(id)) continue;
+      if (!moons.has(id)) moons.set(id, { steps: buildMap(id, bodies[id].w) });
+      const job = moons.get(id);
+      while (!job.texture) {
+        const part = job.steps.next();
+        if (part.done) job.texture = part.value;
+        if (performance.now() >= until) {
+          window.setTimeout(warmMoons, 7);
+          return;
+        }
+      }
+    }
+  }
+  if (window.document && window.setTimeout) window.setTimeout(warmMoons, 980);
+
+  function texture(kind, w) {
+    const job = w === bodies[kind].w && moons.get(kind);
+    if (job) moons.delete(kind);
+    if (job?.texture) return job.texture;
+    const steps = job?.steps || buildMap(kind, w);
+    let part;
+    do part = steps.next(); while (!part.done);
+    return part.value;
   }
 
   function image(w, h) {
@@ -460,20 +504,28 @@
       for (let j = 0; j < debris.length; j++) debris[j] = rng();
       const x0 = Math.floor(cx - limit / stretch), x1 = cx + limit / stretch;
       const y1 = Math.min(height, cy + limit);
+      const bound = limit / r, scale = smooth(5, 25, r);
       for (let y = Math.max(0, Math.floor(cy - limit)); y < y1; y++) {
         const v = (y - cy) / r;
         for (let x = x0; x < x1; x++) {
           const u = (x - cx) * stretch / r;
           const d = Math.sqrt(u * u + v * v);
-          if (d >= limit / r) continue;
+          if (d >= bound) continue;
           const p = 2 * (y * width + (x + width) % width);
-          const wall = (1 - smooth(1, 1.41, d)) * smooth(.75, .99, d);
-          const bowl = 1 - smooth(.54 + .12 * age, .96, d);
-          const peak = (1 - smooth(.038, .263, d)) * smooth(5, 25, r);
-          const ejecta = (1 - smooth(1, 3, d)) * smooth(.93, 1.06, d);
-          const ray = d < .93 ? 0 : debris[(Math.atan2(u, v) / TAU * 64 + 64) & 63];
-          pixels[p] += depth * (.47 * wall - bowl + .55 * peak);
-          pixels[p + 1] += 38 * wall - 17 * bowl + 22 * peak + 68 * ejecta * ray * ray * age;
+          let light = 0;
+          if (d < 1.41) {
+            const wall = (1 - smooth(1, 1.41, d)) * smooth(.75, .99, d);
+            const bowl = d < .96 ? 1 - smooth(.54 + .12 * age, .96, d) : 0;
+            const peak = d < .263 ? (1 - smooth(.038, .263, d)) * scale : 0;
+            pixels[p] += depth * (.47 * wall - bowl + .55 * peak);
+            light = 38 * wall - 17 * bowl + 22 * peak;
+          }
+          if (d > .93) {
+            const ejecta = (1 - smooth(1, 3, d)) * smooth(.93, 1.06, d);
+            const ray = debris[(Math.atan2(u, v) / TAU * 64 + 64) & 63];
+            light += 68 * ejecta * ray * ray * age;
+          }
+          pixels[p + 1] += light;
         }
       }
     }
@@ -510,11 +562,12 @@
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return null;
     }
+    gl.getExtension('KHR_parallel_shader_compile');
+    const resolution = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384 ? 2560 : 1536;
     function compile(type, source) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
       return shader;
     }
     const vertex = compile(gl.VERTEX_SHADER, `#version 300 es
@@ -530,10 +583,16 @@
       gl.attachShader(p, fragment);
       gl.linkProgram(p);
       gl.deleteShader(fragment);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
-      const result = { p };
-      for (const name of uniforms.split(' ')) result[name] = gl.getUniformLocation(p, name);
-      return result;
+      return { p, uniforms };
+    }
+    // Query only after both shader pairs and the texture uploads are queued.
+    function resolve(program) {
+      const { p, uniforms } = program;
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        const logs = gl.getAttachedShaders(p).map(s=>gl.getShaderInfoLog(s));
+        throw Error(logs.join(' ') + ' ' + gl.getProgramInfoLog(p));
+      }
+      for (const name of uniforms.split(' ')) program[name] = gl.getUniformLocation(p, name);
     }
     const bake = program(`#version 300 es
       precision highp float;
@@ -843,6 +902,7 @@
         }
       }`, 'kind volume world palette ice light axis phase size haze air');
     gl.deleteShader(vertex);
+    gl.flush();
 
     const image2D = gl.TEXTURE_2D, image3D = gl.TEXTURE_3D;
     function bind(unit, target, tex) {
@@ -874,6 +934,8 @@
     const colors = new Uint8Array(1024 * 3 * bodies.length);
     for (let i = 0; i < bodies.length; i++) colors.set(ramp(bodies[i].palette), i * 3072);
     gl.texImage2D(image2D, 0, gl.RGB8, 1024, 8, 0, gl.RGB, gl.UNSIGNED_BYTE, colors);
+    resolve(bake);
+    resolve(view);
     gl.useProgram(bake.p);
     gl.uniform1i(bake.volume, 0);
     gl.uniform1i(bake.pits, 1);
@@ -883,7 +945,6 @@
     gl.uniform1i(view.palette, 3);
     gl.uniform1i(view.world, 4);
     const framebuffer = gl.createFramebuffer(), maps = new Map();
-    const resolution = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384 ? 2560 : 1536;
     let terrain = false;
     function activate(kind) {
       if (!terrain && (kind === 0 || kind === 5 || kind === 7)) {

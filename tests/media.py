@@ -158,11 +158,49 @@ def interrupted(ctx):
     }""")
     p.tap('#listen-start')
     expect(p.locator('#sound-recovery')).to_be_visible(timeout=2500)
-    expect(p.locator('#sound-problem')).to_contain_text('Safari')
+    expect(p.locator('#sound-details')).to_contain_text('Safari')
     p.tap('#sound-switch')
     started(p)
     assert set(seen)=={'night.m4a'}
     print('Safari startup interruption and manual switch to browser player passed',flush=True)
+
+
+def refused(ctx,both=False,radio=False):
+    seen=files(ctx)
+    ctx.add_init_script("""(()=>{
+      window.playCalls=0;
+      HTMLMediaElement.prototype.play=function(){
+        window.playCalls++;
+        return Promise.reject(new DOMException('Refused','NotAllowedError'));
+      };
+    })()""")
+    p=page(ctx,RU+('#radio' if radio else '#track=citrus'),both)
+    p.tap('#listen-start')
+    if both:
+        controls=p.locator('#sound-controls audio[controls]')
+        expect(controls).to_be_visible(timeout=5000)
+        expect(p.locator('#sound-switch')).to_be_hidden()
+        expect(p.locator('#sound-details')).to_contain_text('NotAllowedError')
+        assert p.evaluate('playCalls')==1
+        until(p,f'{MEDIA}.readyState>=1')
+        # A browser's own transport operates without JS calling play().
+        controls.click(position={'x':24,'y':24})
+        started(p)
+        assert p.evaluate('playCalls')==1
+        assert p.evaluate(f'{MEDIA}.currentTime') >= (0 if radio else 83.47)
+        assert not queue(p)['paused']
+        p.tap('#play')
+        assert p.evaluate(f'{MEDIA}.paused')
+    else:
+        playback(p,True)
+        expect(p.locator('#play')).to_have_attribute('data-output','live')
+        expect(p.locator('#sound-recovery')).to_be_hidden()
+        until(p,"Number(document.querySelector('#seek').value)>.1")
+        p.tap('#less')
+        playback(p,True)
+        assert p.evaluate('playCalls')==1
+    print('Rejected media, '+('native browser controls' if both else 'automatic live audio')+
+          (' in radio' if radio else ' in the album')+' passed',flush=True)
 
 
 def fallback(ctx):
@@ -194,10 +232,11 @@ def fallback(ctx):
 if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=user-gesture-required']
     with sync_playwright() as pw,pw.chromium.launch(args=args) as b:
-        for i in ['','en','radio','fallback','interrupted']:
+        for i in ['refused','both','wav','interrupted','','en','radio','fallback']:
             with b.new_context(offline=i=='radio',has_touch=True,is_mobile=True,viewport=dict(width=390,height=844),user_agent=IPHONE) as ctx:
                 if i=='radio':radio(ctx)
                 elif i=='fallback':fallback(ctx)
                 elif i=='interrupted':interrupted(ctx)
+                elif i in ['refused','both','wav']:refused(ctx,i!='refused',i=='wav')
                 else:album(ctx,i)
     assert not ERRORS,ERRORS

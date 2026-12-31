@@ -748,5 +748,16 @@
   "Пропустить и реже играть похожие": "Skip and play less like this",
   "Пропустить и реже играть похожие (Shift + N)": "Skip and play less like this (Shift + N)",
   "Радио сравнивает темп, лад, тембр, ритм и ход мелодии. Сердце добавляет пьесу в избранное. Минус сразу включает следующую пьесу и делает похожие мелодии менее вероятными. Снять оценку можно в разделе «Меньше похожих».": "Radio compares tempo, mode, tone, rhythm and melodic shape. Tap the heart to save a favourite. The minus skips to the next piece and makes similar music less likely. You can undo it under Less like this.",
-  "Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Минус или Shift + N сразу включает следующую и просит реже играть похожую музыку. Стрелка вправо пропускает пьесу без оценки.": "Press Y and choose a style. Radio writes music on your device. Tap the heart or press N to save a favourite. Tap minus or press Shift + N to play the next piece and hear less like this one. The right arrow skips without rating."
+  "Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Минус или Shift + N сразу включает следующую и просит реже играть похожую музыку. Стрелка вправо пропускает пьесу без оценки.": "Press Y and choose a style. Radio writes music on your device. Tap the heart or press N to save a favourite. Tap minus or press Shift + N to play the next piece and hear less like this one. The right arrow skips without rating.",
+  "По музыке": "With the music",
+  "Чаще": "More often",
+  "Реже": "Less often",
+  "С каждой пьесой": "Every track",
+  "Автосмена сцен": "Auto scenes",
+  "Частота смены сцен": "Scene timing",
+  "Во время прослушивания сцены сменяют друг друга в такт музыке. Нажмите C, чтобы изменить частоту или отключить автосмену. Клавиша X меняет вид сразу. Перемещайте камеру мышью или пальцем, меняйте масштаб колесом или щипком. Коснитесь неба, чтобы сыграть ноту. В крупном плане клавиши 1–8 играют, а [ и ] меняют планету без звука.": "Scenes change with the music during playback. Press C to change the timing or turn off auto scenes. Press X to switch now. Steer with a mouse or finger and pinch or scroll to zoom. Tap the sky to play. In close-up, 1–8 play and [ and ] switch planets silently.",
+  "В такт": "To music",
+  "По трекам": "Per track",
+  "Нажмите ▶ на панели браузера или откройте запись отдельно.": "Tap ▶ in the browser player or open the recording separately.",
+  "Плеер не запустился. Попробуйте открыть запись отдельно.": "Playback failed. Try opening the recording separately."
 }

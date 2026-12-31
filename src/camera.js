@@ -13,12 +13,19 @@
   // Inlined at build time so opening the gallery never compiles a shader.
   const previews=/* scene previews */{};
   const speeds=[.5,1,1.5,2];
+  const director=OrbitaDirector;
+  const periods={music:'В такт',quick:'Чаще',slow:'Реже',track:'По трекам'};
   const format=n=>Number(n.toFixed(2)).toLocaleString(document.documentElement.lang)+'×';
   const label=(el,text)=>{el.title=text; el.setAttribute('aria-label',text);};
 
   class Camera {
     constructor(actions) {
       Object.assign(this,actions);
+      this.cuts=[];
+      this.visits=0;
+      this.nextWorld=0;
+      this.featured=null;
+      this.progress=-1;
       $('scenes').onclick=()=>this.open();
       $('compact-scenes').onclick=()=>this.next(1);
       $('world-back').onclick=()=>this.step(-1);
@@ -29,38 +36,113 @@
       $('world-out').onclick=()=>this.zoom(1/1.16);
       this.sky.systemMotion.addEventListener?.('change',()=>{
         this.sky.clear();
+        this.plan();
         this.update();
       });
+      this.sky.container.addEventListener('pointerdown',()=>this.anchor(this.clock.beat,7),true);
     }
     get shown(){return $('dialog').open&&!!$('gallery');}
     init() {
-      this.sky.configure(this.read('camera'));
+      const saved=this.read('camera'), prior=this.read('cycle');
+      this.sky.configure(saved);
+      // Earlier builds saved automatic=false with every camera gesture.
+      // A checked per-track preference retains its old timing.
+      const known=director.periods.includes(prior);
+      this.period=known?prior:saved?.automatic?'track':'music';
+      this.sky.automatic=known?saved?.automatic!==false:true;
+      this.home=this.sky.settings();
       if (!this.link(true)) this.update();
     }
     link(instant) {
       const match=/^#(orbits|galaxy|planet|aurora)(?:=([1-8]))?$/.exec(location.hash);
       const url=new URL(location.href);
       const key=url.searchParams.get('scene');
+      const mode=url.searchParams.get('auto');
+      const choose=director.periods.includes(mode)||mode==='off';
       const name=match?match[1]:key;
-      if (!OrbitaScene.valid(name)) return false;
+      if (!OrbitaScene.valid(name)&&!choose) return false;
       if (match) url.hash='';
       if(key)url.searchParams.delete('scene');
+      if(choose) {
+        url.searchParams.delete('auto');
+        this.sky.automatic=mode!=='off';
+        if(this.sky.automatic)this.period=mode;
+      }
       try{history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}
       if(!instant) {
         if ($('dialog').open) $('dialog').close();
         this.before();
       }
-      this.sky.go(name,instant,match?.[2]?+match[2]-1:this.sky.planet);
+      if (OrbitaScene.valid(name)) this.sky.go(name,instant,match?.[2]?+match[2]-1:this.sky.planet);
       this.save();
       return true;
     }
-    track(track) {
+    get enabled() {
+      return this.last&&this.sky.automatic&&!this.sky.motion.matches;
+    }
+    get ready() {
+      return this.enabled&&this.free()&&!this.sky.drag&&!this.sky.traces.size;
+    }
+    plan() {
+      this.cuts=this.enabled?director.arrange(this.last,this.period):[];
+      this.anchor(this.clock.beat||0,3);
+    }
+    anchor(beat,hold=0) {
+      if(!Number.isFinite(beat))return;
+      this.waiting=false;
+      this.start=this.previous=beat;
+      this.at=0;
+      const end=beat+hold*(this.last?.score.bpm||60)/60;
+      while(this.at<this.cuts.length&&this.cuts[this.at]<=end)this.at++;
+      this.meter(0);
+    }
+    meter(value) {
+      const step=Math.round(200*Math.max(0,Math.min(1,value)));
+      if(step===this.progress)return;
+      this.progress=step;
+      $('scenes').style.setProperty('--shot',String(step/200));
+    }
+    tick(beat) {
+      if(!this.enabled||!this.clock.playing||this.period==='track')return;
+      if(!this.ready) {this.waiting=true;return;}
+      // A scrub, a background tab or an open editor never leads to a burst
+      // of catch-up transitions. Pick up at the next unhurried downbeat.
+      if(this.waiting||beat<this.previous-.1||beat-this.previous>this.last.score.bpm/30) {
+        this.anchor(beat,3);
+      }
+      this.previous=beat;
+      if(this.at<this.cuts.length&&beat>=this.cuts[this.at]) {
+        this.start=this.cuts[this.at++];
+        this.travel();
+      }
+      const end=this.cuts[this.at]??this.last.beats;
+      this.meter((beat-this.start)/Math.max(1,end-this.start));
+    }
+    travel() {
+      const s=this.sky, name=names[(names.indexOf(s.scene)+1)%names.length];
+      let planet=s.planet;
+      const end=this.cuts[this.at]??this.last.beats;
+      if(name==='planet') {
+        if(this.featured!==null)planet=director.subject(this.last,this.start,end,this.featured);
+        this.featured=planet;
+      }
+      const seconds=(end-this.start)*60/this.last.score.bpm;
+      const flyby=name==='galaxy'?this.nextWorld++%3:0;
+      s.go(name,false,planet);
+      s.traverse(seconds,this.visits++,flyby);
+      this.touring=true;
+      this.update();
+    }
+    track(track,advanced=false) {
       const before=this.last;
       this.last=track;
-      if (track&&before&&track!==before&&this.sky.automatic&&!this.sky.motion.matches) {
-        const name=names[(names.indexOf(this.sky.scene)+1)%names.length];
-        this.sky.go(name);
-        this.save();
+      if(track!==before||advanced)this.plan();
+      if(!track&&this.touring) {
+        this.sky.configure(this.home);
+        this.touring=false;
+      }
+      if(before&&this.ready&&(advanced||this.period==='track'&&track!==before)) {
+        this.travel();
       } else this.update();
     }
     update() {
@@ -71,6 +153,8 @@
       $('viewfinder').classList.toggle('alternate',s.alternate);
       $('scenes').setAttribute('aria-label','Сцены'+' · '+titles[s.scene]);
       $('scenes').title=titles[s.scene]+' · '+'Сцены (C) · Следующая сцена (X)';
+      if(this.enabled)$('scenes').title+=' · '+periods[this.period];
+      $('scenes').classList.toggle('cycling',!!this.enabled&&this.period!=='track');
       $('world-name').textContent=p?.name||'';
       if(p) label($('world-name'),'Сыграть'+' · '+p.name+' · '+OrbitaScore.voices[p.voice]);
       $('world-back').disabled=$('world-next').disabled=s.score?.planets.length===1;
@@ -88,8 +172,10 @@
       if(this.shown) {
         for(const name of names) $('scene-'+name).setAttribute('aria-pressed',String(name===s.scene));
         $('scene-caption').textContent=captions[s.scene];
-        $('scene-auto').checked=s.automatic;
+        $('scene-auto').checked=s.automatic&&!s.motion.matches;
         $('scene-auto').disabled=s.motion.matches;
+        $('scene-period').disabled=!s.automatic||s.motion.matches;
+        $('scene-period').value=this.period;
         $('scene-calm').checked=s.motion.matches;
         $('scene-calm').disabled=s.systemMotion.matches;
         $('scene-speed').disabled=s.motion.matches;
@@ -97,7 +183,13 @@
       }
     }
     save() {
-      this.write('camera',this.sky.settings());
+      this.sky.settle();
+      this.touring=false;
+      this.home=this.sky.settings();
+      this.write('camera',this.home);
+      this.write('cycle',this.period);
+      this.plan();
+      this.anchor(this.clock.beat,this.period==='quick'?5:9);
       this.update();
     }
     go(name) {
@@ -127,13 +219,16 @@
         <div id="scene-list" role="group" aria-label="Сцены"></div>
         <p id="scene-caption"></p>
         <div class="scene-options">
+          <label><input id="scene-auto" type="checkbox">Автосмена сцен</label>
+          <div class="select"><select id="scene-period" aria-label="Частота смены сцен"></select>${icon('down',15)}</div>
           <label for="scene-speed">Скорость камеры</label>
           <div class="select"><select id="scene-speed"></select>${icon('down',15)}</div>
-          <label><input id="scene-auto" type="checkbox">Менять сцену с каждой пьесой</label>
-          <label><input id="scene-calm" type="checkbox">Уменьшить движение</label>
+          <label class="calm"><input id="scene-calm" type="checkbox">Уменьшить движение</label>
         </div>
       </div>`,true);
       const box=$('gallery');
+      for(const [key,text] of Object.entries(periods)) $('scene-period').add(new Option(text,key));
+      $('scene-period').onchange=e=>{this.period=e.target.value;this.save();};
       for(const speed of speeds) $('scene-speed').add(new Option(format(speed),String(speed)));
       $('scene-speed').onchange=e=>{s.speed=Number(e.target.value);this.save();};
       $('scene-auto').onchange=e=>{s.automatic=e.target.checked;this.save();};

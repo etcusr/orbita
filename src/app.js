@@ -100,21 +100,30 @@
     const box=$('sound-recovery');
     const blocked=error?.name==='NotAllowedError';
     const supported=OrbitaAudio.supported;
-    $('sound-problem').textContent=error?.early?'Safari прервал звук при запуске. Нажмите «Включить звук» ещё раз или смените плеер.':
-      error?.player?'Нажмите «Включить звук», чтобы снова запустить плеер.':
+    // Only one automatic handoff. A failed AudioContext waits for a new tap.
+    if (error?.player&&clock.prefer&&clock.available&&supported&&!document.hidden&&!echo.active) {
+      clock.options.switch(false,true,false);
+      return;
+    }
+    const direct=listening()&&clock.offer($('sound-controls'));
+    $('sound-problem').textContent=direct?'Нажмите ▶ на панели браузера или откройте запись отдельно.':
+      error?.early?'Safari прервал звук при запуске. Нажмите «Включить звук» ещё раз или смените плеер.':
+      error?.player?'Плеер не запустился. Попробуйте открыть запись отдельно.':
       !supported?'В этом браузере нет поддержки Web Audio.':
       blocked?'Нажмите «Включить звук», чтобы начать воспроизведение.':
       'Не удалось запустить звук. Попробуйте ещё раз.'+(error?.name?' · '+error.name:'');
-    $('sound-retry').hidden=!supported&&!listening();
-    $('sound-switch').hidden=!listening()||clock.prefer&&!supported;
+    $('sound-retry').hidden=!supported&&(!listening()||!!direct);
+    $('sound-retry').lastChild.textContent=direct?'Включить синтез':'Включить звук';
+    $('sound-details').textContent=[...clock.failures,!error?.player&&(error?.early?'Safari · Pause':error?.name)].filter(Boolean).join(' · ');
+    $('sound-switch').hidden=!!direct&&clock.failures.length>0||!listening()||clock.prefer&&!supported;
     $('sound-switch').textContent=clock.prefer?'Включить синтез':'Плеер браузера';
     const local=clock.cached?.track===radio.current?clock.cached.url:null;
     const album=/^https?:$/.test(location.protocol)?OrbitaListening.file(radio.current)?.url:null;
-    const release=album||local;
+    const release=direct||album||local;
     $('sound-file').hidden=!listening()||!release;
     if (!$('sound-file').hidden) {
       $('sound-file').href=release;
-      $('sound-file').textContent=album?'Открыть M4A':'Открыть WAV';
+      $('sound-file').textContent=release===album?'Открыть M4A':'Открыть WAV';
     }
     (dialog.open?dialog:$('app')).append(box);
     box.hidden=false;
@@ -127,14 +136,19 @@
     current:()=>listening()?radio.current:null,
     file:track=>OrbitaListening.file(track?.id?track:radio.items[track?.index]),
     paused(){ if(listening()){radio.paused=true;saveRadio();} },
-    switch(prefer,retry=false) {
+    direct() {
+      if($('native-player'))$('native-player').checked=true;
+      radio.paused=false;
+      saveRadio();
+    },
+    switch(prefer,retry=false,remember=true) {
       const running=retry||clock.playing||clock.pending;
       hideSoundError();
       if(clock.playing||clock.pending)clock.pause();
       if(retry)audio.reset();
       clock.prefer=prefer;
       clock.localOnly=false;
-      write('mediaPlayer',prefer);
+      if (remember) write('mediaPlayer',prefer);
       if($('native-player'))$('native-player').checked=prefer;
       if(!volume&&retry)updateVolume(previousVolume);
       if(running)play();
@@ -150,7 +164,10 @@
       if (!volume&&$('listen-start').classList.contains('tap-first')) updateVolume(previousVolume);
     },true);
   }
-  const hideSoundError=()=>$('sound-recovery').hidden=true;
+  const hideSoundError=()=>{
+    clock.dismiss();
+    $('sound-recovery').hidden=true;
+  };
   audio.onReady=()=>{
     hideSoundError();
     if ($('listen-start').classList.contains('tap-first')) {
@@ -164,6 +181,7 @@
   });
   on('sound-retry',()=>{
     hideSoundError();
+    if(listening()&&clock.prefer&&OrbitaAudio.supported)return clock.options.switch(false,true,false);
     if (clock.playing||clock.pending) clock.pause();
     audio.reset();
     if (!volume) updateVolume(previousVolume);
@@ -235,6 +253,8 @@
   });
   sky.names=read('names',true)!==false;
   const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,
+    free:()=>listening()&&!echo.active&&!recording&&!sounds.active&&!roll.zoomed&&!selected()&&
+      $('lights-panel').hidden&&!dialog.open&&!document.hidden,
     strike:id=>perform(planet(id)),before(){
       closeEditor();closeKey();closeLights();
       if (roll.zoomed) roll.zoom(false);
@@ -291,6 +311,7 @@
     raf=0;
     audio.monitor(clock,soundError);
     echo.tick();
+    camera.tick(clock.beat);
     clock.pulses((id,live,age,event)=>{
       sky.flash(id,live,now-age,event);
       keys.flash(id,live);
@@ -374,6 +395,7 @@
   function seek(beat) {
     if (!listening()||!Number.isFinite(beat)) return;
     clock.seek(beat);
+    camera.anchor(beat,3);
     sky.clear();
     player.tick(true);
     player.position();
@@ -382,6 +404,7 @@
   }
   function listen(i,autostart) {
     if (!radio.items[i]) return;
+    hideSoundError();
     if (sounds.active) {sounds.discard();dialog.close();}
     stopRecording();
     closeEditor(); closeKey(); closeLights();
@@ -592,7 +615,7 @@
       roll.expand(!listening()&&!!score.loop?.notes.length);
     }
     if (selected()) updateEditor();
-    camera.track(listening()?radio.current:null);
+    camera.track(listening()?radio.current:null,advanced);
     player.refresh();
     saveWork();
     air.update();
@@ -807,7 +830,7 @@
   function showHelp() {
     show('Как играть',`
       <div class="instructions">
-        <p><strong>Смените сцену.</strong> Нажмите C, чтобы выбрать вид, или X, чтобы перейти к следующему. Ведите камеру мышью или пальцем. Колесо и щипок меняют масштаб. Коснитесь неба, чтобы сыграть ноту. В крупном плане клавиши 1–8 выбирают планету и сразу играют. Клавиши [ и ] меняют планету без звука.</p>
+        <p><strong>Смените сцену.</strong> Во время прослушивания сцены сменяют друг друга в такт музыке. Нажмите C, чтобы изменить частоту или отключить автосмену. Клавиша X меняет вид сразу. Перемещайте камеру мышью или пальцем, меняйте масштаб колесом или щипком. Коснитесь неба, чтобы сыграть ноту. В крупном плане клавиши 1–8 играют, а [ и ] меняют планету без звука.</p>
         <p><strong>Послушайте «Ночную линию».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
         <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Минус или Shift + N сразу включает следующую и просит реже играть похожую музыку. Стрелка вправо пропускает пьесу без оценки.</p>
         <p><strong>Продолжите тему.</strong> В радио нажмите «Ещё похожие» рядом с любой пьесой. Новые мелодии унаследуют часть её ритма, настроение и тембры. В настройках радио можно перенести оценки и историю в файл.</p>

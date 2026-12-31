@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.2.1
+# Orbita 4.2.2
 
 **[Fly through the galaxy](https://etcusr.github.io/orbita/en/#galaxy)** · [Northern lights](https://etcusr.github.io/orbita/en/#aurora) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all four scenes with sound · 27 s](https://etcusr.github.io/orbita/examples/voyage.mp4)
 
@@ -14,7 +14,7 @@ On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Nigh
 
 **In Safari**, tap **Unmute**. No microphone access is needed. Use the volume buttons on your iPhone or iPad. In the studio you can tap any key below the planets right away.
 
-Safari uses its built-in player to stream the album recording in M4A. For radio, personal pieces and offline listening, Orbita creates a WAV on your device. If playback is interrupted, tap **Unmute** again. The recovery prompt and the queue (**Q**) let you switch between the browser player and live synthesis.
+Safari uses its built-in player to stream the album recording in M4A. For radio, personal pieces and offline listening, Orbita creates a WAV on your device. If the player fails, Orbita tries live synthesis. If Safari blocks both, tap **▶** on the browser controls that appear or open the recording separately. You can also switch players in the queue (**Q**).
 
 [![Night Line playing in Orbita. Eight planets and their keys light up with the music.](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#night)
 
@@ -24,14 +24,16 @@ Use **RU** or **EN** at the top to change languages. The two editions of the web
 
 [![The orbits, a flight through the galaxy, the rings of Atlas and northern lights above a lake](examples/scenes.png)](https://etcusr.github.io/orbita/examples/voyage.mp4)
 
-Press **C** or open **Scenes** above the keys. **X** changes the view while the music continues. **V** hides the controls. Orbita saves your camera settings separately from the music in this browser.
+During playback the camera follows the musical phrases. [Fly through the galaxy with Radio](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music#radio). A gold line on the **Scenes** button tracks progress to the next view. **X** changes the view immediately and **V** hides the controls.
+
+Press **C** or open **Scenes** above the keys. **To music** typically changes the view every 10–24 seconds. Choose **More often**, **Less often**, **Per track**, or turn off **Auto scenes** to keep your favourite view. Seeking, pausing and editing in the studio won’t trigger a series of transitions. Orbita saves camera preferences separately from your scores in this browser.
 
 - On the [orbits](https://etcusr.github.io/orbita/en/#orbits), glints mark where the next notes will sound. Drag a planet around its ring to shift the rhythm.
 - In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and watch planets pass between the spiral arms. Tap the sky to play. From left to right, the sky follows the keys below it.
 - The [planet close-up](https://etcusr.github.io/orbita/en/#planet=5) opens on the rings of Atlas. Drag sideways to spin the globe or vertically to move the light. Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
 - Under the [northern lights](https://etcusr.github.io/orbita/en/#aurora), a village lights up on the far shore of a mountain lake. Each part illuminates a different stretch of sky. Drag along the shore to shift the view.
 
-In the three new scenes, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo, change scenes automatically with each track or reduce motion. Orbita also respects your device’s reduced motion setting.
+In the three new scenes, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo. Reduced motion in the gallery or your device settings suspends automatic transitions.
 
 Postcards and videos keep the selected view. Choose **Export → Video → All four scenes** for a short film with transitions on the beat. The [example with sound](https://etcusr.github.io/orbita/examples/voyage.mp4) uses the final ten bars of Night Line.
 
@@ -282,6 +284,7 @@ The Node tests cover rhythm, tuning, chords, recording, transitions, queue recov
 npm run test:browser
 npm run test:webkit
 python3 -B tests/playthrough.py
+python3 -B tests/autoflight.py
 python3 -B scripts/showcase.py
 python3 -B scripts/scenes.py
 python3 -B scripts/scenes.py --video
@@ -313,6 +316,7 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/score.js` turns orbits and recorded notes into events. For an initial offset **s**, period **p** and elapsed beats **b**, a planet’s position in turns is `((s + b) mod p) / p`. Musical timing determines the scale and periods.
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
 - `src/media.js` keeps animation in sync with Safari’s media player. `tests/media.py` checks album chapters, radio without Web Audio, network failure and recovery after a system pause.
+- `src/director.js` picks phrase boundaries from tempo, metre, accents and instruments entering and leaving the arrangement. `tests/autoflight.py` checks one continuous minute in each player. Add `--public` to test the published website.
 - `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates the pad, synth bass, pulse lead and eight drum sounds. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and the six ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
 - `src/sun.js`, `src/nebula.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, nebula, planet surfaces, rings, shadows and lines of light in Canvas 2D.

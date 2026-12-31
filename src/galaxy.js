@@ -616,7 +616,9 @@ void main(){
   }
 
 
-  function compile(gl,vertex,fragment){
+  // Queue every link before querying any status or uniform. ANGLE can
+  // compile while the CPU places stars, even without the KHR extension.
+  function compile(gl,vertex,fragment,names=[]){
     const program=gl.createProgram();
     function attach(stage,source){
       const shader=gl.createShader(stage);
@@ -628,19 +630,22 @@ void main(){
     attach(gl.VERTEX_SHADER,vertex);
     attach(gl.FRAGMENT_SHADER,fragment);
     gl.linkProgram(program);
-    if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
-      const message=gl.getAttachedShaders(program).map(s=>gl.getShaderInfoLog(s)).join(' ');
-      throw Error(message+' '+gl.getProgramInfoLog(program));
-    }
-    const loc=name=>gl.getUniformLocation(program,name);
-    const v=loc('view'), e=loc('eye'), cam=loc('camera'), c=loc('music'), notes=loc('song');
-    const body=loc('body'),axis=loc('axis'),fog=loc('fog');
+    let uniforms;
     return function use(state,w,h,planet){
+      if(!uniforms){
+        if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
+          const message=gl.getAttachedShaders(program).map(s=>gl.getShaderInfoLog(s)).join(' ');
+          throw Error(message+' '+gl.getProgramInfoLog(program));
+        }
+        uniforms={};
+        for(const name of names)uniforms[name]=gl.getUniformLocation(program,name);
+      }
+      const {view:v,eye:e,camera:cam,music:c,song:notes,body,axis,fog}=uniforms;
       gl.useProgram(program);
       if(!state)return;
       gl.uniform4f(v,w,h,state.scale*w/state.f.w,state.t);
-      gl.uniform4f(e,state.cx,state.cy,Math.cos(state.angle),Math.sin(state.angle));
-      gl.uniform4f(cam,state.x,state.y,state.zoom,state.tilt);
+      if(e)gl.uniform4f(e,state.cx,state.cy,Math.cos(state.angle),Math.sin(state.angle));
+      if(cam)gl.uniform4f(cam,state.x,state.y,state.zoom,state.tilt);
       if(c)gl.uniform3fv(c,state.music);
       if(notes)gl.uniform4fv(notes,state.voices);
       if(planet){
@@ -662,9 +667,8 @@ void main(){
     return texture;
   }
   // Bake four independent, tileable turbulence fields in the same texture.
-  function turbulence(gl){
+  function turbulence(gl,bake){
     const side=1024,rand=random(71428);
-    const bake=compile(gl,quadVert,gasFrag);
     const framebuffer=gl.createFramebuffer();
     const texture=newTexture(gl,side);
     gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
@@ -689,9 +693,12 @@ void main(){
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return;
     }
-    const paint=compile(gl,quadVert,skyFrag);
-    const scatter=compile(gl,starsVert,starsFrag);
-    const globe=compile(gl,flyVert,flyFrag);
+    gl.getExtension('KHR_parallel_shader_compile');
+    const bake=compile(gl,quadVert,gasFrag);
+    const paint=compile(gl,quadVert,skyFrag,['view','eye','camera','music']);
+    const scatter=compile(gl,starsVert,starsFrag,['view','eye','camera','song']);
+    const globe=compile(gl,flyVert,flyFrag,['view','body','axis','fog']);
+    gl.flush();
     const data=stars();
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
@@ -699,7 +706,7 @@ void main(){
       gl.enableVertexAttribArray(n);
       gl.vertexAttribPointer(n,4,gl.FLOAT,false,32,n*16);
     }
-    turbulence(gl);
+    turbulence(gl,bake);
     gl.blendFunc(gl.ONE,gl.ONE);
     const count=data.length/8;
     return {

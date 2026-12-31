@@ -38,7 +38,9 @@ def listen(p):
     p.keyboard.press('ArrowRight')
     expect(p.locator('#scene-galaxy')).to_be_focused()
     p.select_option('#scene-speed','1.5')
-    p.check('#scene-auto')
+    expect(p.locator('#scene-auto')).to_be_checked()
+    expect(p.locator('#scene-period')).to_have_value('music')
+    p.select_option('#scene-period','track')
     p.click('#scene-galaxy')
     scene(p,'galaxy')
     assert camera(p)['speed']==1.5 and camera(p)['automatic']
@@ -76,6 +78,7 @@ def listen(p):
     p.click('#scenes')
     p.check('#scene-calm')
     expect(p.locator('#scene-auto')).to_be_disabled()
+    expect(p.locator('#scene-period')).to_be_disabled()
     p.keyboard.press('c')
     p.keyboard.press('ArrowRight')
     expect(p.locator('#title')).to_have_text('Магнитный след')
