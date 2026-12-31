@@ -16,7 +16,7 @@ def assemble(folder):
         faults = []
         ctx.on('weberror', lambda event: faults.append(str(event.error)))
         p = ctx.new_page()
-        p.goto((ROOT/'index.html').as_uri())
+        p.goto((ROOT/'index.html').as_uri()+'#studio')
         p.evaluate('document.fonts.ready')
         expect(p.locator('#title')).to_have_text('Кассиопея')
         p.keyboard.press('ArrowLeft')

@@ -32,14 +32,30 @@
   if (!Number.isInteger(volume)||volume<0||volume>100) volume=75;
   let previousVolume=volume||75;
   const draft=read('draft');
+  let lastWork=null;
   if (draft) {
     try {
       score=S.validate(draft.score);
       index=Number.isInteger(draft.index)&&S.presets[draft.index]?draft.index:0;
-      origin=['preset','saved','generated','file'].includes(draft.origin)?draft.origin:'file';
+      origin=['preset','saved','generated','file','studio'].includes(draft.origin)?draft.origin:'file';
       dirty=!!draft.dirty;
+      lastWork=S.clone({score,index,dirty,origin});
     } catch { /* Start with the first piece when a draft came from another format. */ }
   }
+  const savedQueue=read('queue');
+  const radio=new OrbitaRadio(savedQueue);
+  const linked=radio.link(location.hash.match(/^#track=([a-z]+)$/)?.[1]);
+  const listening=()=>origin==='radio';
+  // An old, untouched startup preset can be upgraded. A user's open draft
+  // always wins unless they explicitly chose to listen or followed a link.
+  const startRadio=linked||location.hash==='#album'||(location.hash!=='#studio'&&
+    (savedQueue?.active??(!lastWork||(!dirty&&origin==='preset'&&index===0))));
+  if (startRadio) {
+    score=S.clone(radio.current.score);
+    origin='radio';
+    dirty=false;
+  }
+  if (linked) radio.paused=false;
 
   let raf=0, toastTimer, lastStep=-1, recording=false, inTake=false;
   function notify(message) {
@@ -69,6 +85,10 @@
     }
   });
   const roll=new OrbitaRoll({edit,hit:audition,notify});
+  const player=new OrbitaListening({
+    radio,clock,active:listening,show,play,seek,listen,persist:saveRadio,reschedule:schedule,
+    library,score:()=>score,draft:()=>lastWork,studio:openWork,notify
+  });
   let wasPlaying=false;
   const echo=new OrbitaEcho({
     sound:audio,invalidate,paint:paintEcho,error:soundError,
@@ -128,6 +148,7 @@
       keys.flash(id,live);
     });
     const time=clock.seconds, beat=clock.beat;
+    player.tick();
     const timeStr=duration(time);
     if ($('clock').textContent!==timeStr) $('clock').textContent=timeStr;
     sky.draw(beat,time,now);
@@ -152,12 +173,86 @@
       label($(id),text,text+' (пробел)');
       $(id).innerHTML=icon(playing?'pause':'play',id==='play'?26:21);
     }
+    player.state();
     invalidate();
   }
   function play() {
     if (roll.entering) roll.stepMode(false);
-    if (clock.pending||clock.playing) clock.pause();
+    const pause=clock.pending||clock.playing;
+    if (listening()) radio.paused=pause;
+    if (pause) clock.pause();
     else clock.play();
+    if (listening()) saveRadio();
+  }
+
+  function saveRadio() {
+    if (listening() && clock.score===score) radio.position=clock.beat;
+    return write('queue',radio.serialize(listening()));
+  }
+  function saveWork() {
+    if (listening()) return;
+    lastWork=S.clone({score,index,dirty,origin});
+    write('draft',lastWork);
+  }
+  function openWork(){
+    if (!lastWork) return;
+    const work=S.clone(lastWork);
+    if (clock.playing||clock.pending) clock.pause();
+    openScore(work.score,work.origin,work.index,work.dirty);
+  }
+  function schedule() {
+    if (!listening()) return clock.sequence(null);
+    const next=radio.cue();
+    clock.sequence(radio.current.beats,next,changeTrack);
+  }
+  function changeTrack(next) {
+    // The transport already queued the downbeat in the previous scheduling
+    // window. Updating the view must not restart that timeline.
+    radio.pick(next.index);
+    score=next.score;
+    closeEditor();
+    closeKey();
+    sky.clear();
+    update(false,true);
+    if (dialog.open && $('mapped')) showKeyboard();
+  }
+  function seek(beat) {
+    if (!listening()||!Number.isFinite(beat)) return;
+    clock.seek(beat);
+    sky.clear();
+    player.tick(true);
+    player.position();
+    saveRadio();
+    invalidate();
+  }
+  function listen(i,autostart) {
+    if (!radio.items[i]) return;
+    stopRecording();
+    closeEditor(); closeKey(); closeLights();
+    if (roll.zoomed) roll.zoom(false);
+    radio.pick(i);
+    origin='radio';
+    dirty=false;
+    score=S.clone(radio.current.score);
+    if (!autostart&&(clock.playing||clock.pending)) {
+      clock.sequence(null);
+      clock.pause();
+    }
+    radio.paused=!autostart;
+    update(true);
+    if (autostart) clock.play();
+  }
+  function pin() {
+    if (!listening()) return false;
+    // The first edit takes a private copy out of the rotation. The program
+    // and saved systems still have the original notes.
+    radio.position=clock.beat;
+    clock.sequence(null);
+    origin='studio';
+    saveRadio();
+    player.refresh();
+    $('counter').textContent='Моя версия';
+    return true;
   }
   async function audition(p,force=false,live=false) {
     if (!p || (!force && (p.muted||!p.volume))) return;
@@ -210,7 +305,7 @@
     $('dirty').hidden=false;
     if (!inTake) remember(before);
     inTake=true;
-    write('draft',{score,index,dirty,origin});
+    saveWork();
     roll.update(score,true,keys.layout);
     invalidate();
   }
@@ -228,6 +323,7 @@
     closeKey();
     closeLights();
     $('hint').hidden=true;
+    if (pin()) saveWork();
     if (score.loop?.muted) edit(()=>score.loop.muted=false);
     recording=true;
     document.body.classList.add('recording');
@@ -283,7 +379,7 @@
   }
 
   const undo=[], redo=[];
-  const snapshot=()=>JSON.stringify({score,dirty,origin,index});
+  const snapshot=()=>JSON.stringify({score,dirty,origin,index,...(listening()?{slot:radio.index}:{})});
   function historyState() {
     $('undo').disabled=!undo.length;
     $('redo').disabled=!redo.length;
@@ -302,12 +398,16 @@
     const state=JSON.parse(from.pop());
     const reset=state.index!==index||state.origin!==origin||state.score.name!==score.name;
     ({score,index,dirty,origin}=state);
+    if (listening()) {
+      if (JSON.stringify(radio.items[state.slot]?.score)===JSON.stringify(score)) radio.pick(state.slot);
+      else origin='studio';
+    }
     if (reset || !selected()) closeEditor();
     update(reset);
   }
-  function update(reset=false) {
+  function update(reset=false,advanced=false) {
     $('counter').textContent=origin==='preset'?'Система '+pad(index+1)+' / '+pad(S.presets.length):
-      {saved:'Моя система',generated:'Случайная система',file:'Из файла'}[origin];
+      {saved:'Моя система',generated:'Случайная система',file:'Из файла',studio:'Моя версия',radio:radio.name}[origin];
     $('dirty').hidden=!dirty;
     $('title').textContent=score.name;
     $('title').title=score.name;
@@ -322,7 +422,8 @@
     historyState();
     sky.load(score);
     audio.prepare(score);
-    clock.sync(score,reset);
+    if (!advanced) clock.sync(score,reset);
+    schedule();
     if (reset) sky.clear();
     keys.update(score);
     keys.select(sky.selected);
@@ -330,10 +431,12 @@
     if (reset) {
       if (clock.metronome) metronome(false);
       if (roll.zoomed) roll.zoom(false);
-      roll.expand(!!score.loop?.notes.length);
+      roll.expand(!listening()&&!!score.loop?.notes.length);
     }
     if (selected()) updateEditor();
-    write('draft',{score,index,dirty,origin});
+    player.refresh();
+    saveWork();
+    saveRadio();
     invalidate();
   }
   function edit(fn) {
@@ -341,25 +444,29 @@
     const before=snapshot();
     fn();
     if (snapshot()===before) return;
+    pin();
     dirty=true;
     remember(before);
     update();
   }
-  function openScore(s,from,idx=index) {
+  function openScore(s,from,idx=index,modified=false) {
     stopRecording();
     const before=snapshot();
+    if (listening()) radio.position=clock.beat;
+    clock.sequence(null);
     closeEditor();
     closeKey();
     closeLights();
     if (dialog.open) dialog.close();
     score=S.clone(s);
     index=idx;
-    dirty=false;
+    dirty=modified;
     origin=from;
     remember(before);
     update(true);
   }
   function stepSystem(direction) {
+    if (listening()) return player.skip(direction);
     const idx=origin==='preset'?S.mod(index+direction,S.presets.length):(direction>0?0:S.presets.length-1);
     openScore(S.presets[idx],'preset',idx);
   }
@@ -370,6 +477,7 @@
     $(id).addEventListener('input',e=>{
       inTake=false;
       before??=snapshot();
+      pin();
       const value=Number(e.target.value);
       change(value);
       dirty=true;
@@ -398,6 +506,7 @@
       return;
     }
     dragStart??=snapshot();
+    pin();
     p.offset=S.mod(Math.round((turn*p.period-clock.beat)*8)/8,p.period);
     dirty=true;
     clock.sync(score);
@@ -531,6 +640,8 @@
   function showHelp() {
     show('Как играть',`
       <div class="instructions">
+        <p><strong>Послушайте «До рассвета».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
+        <p><strong>Играйте вместе.</strong> Нажимайте клавиши во время прослушивания. При записи или изменении нот переход к следующей пьесе отключится. Вернитесь к прослушиванию через «Очередь».</p>
         <p><strong>Сыграйте на клавиатуре.</strong> Нажмите цифру под нужной планетой или коснитесь её неподвижной клавиши. Можно нажать несколько сразу. Для настройки удерживайте Shift и нажмите цифру.</p>
         <p><strong>Попробуйте «Эхо».</strong> Откройте «Клавиши» и запустите «Эхо». Повторяйте ноты в своём темпе. «На слух» скроет подсветку, а «В партию» добавит фразу к вашей записи.</p>
         <p><strong>Запишите партию.</strong> Нажмите «Запись» и играйте. По умолчанию фраза повторяется каждые восемь долей. «Стоп» завершает запись, пока музыка продолжает звучать. Ноты можно добавлять и убирать в сетке.</p>
@@ -544,6 +655,7 @@
       </div>
       <div class="shortcuts">
         <div>Играть или приостановить <kbd>Пробел</kbd></div>
+        <div>Открыть или закрыть очередь <kbd>Q</kbd></div>
         <div>Сыграть отдельную ноту <kbd>1 – 8</kbd></div>
         <div>Настроить планету <kbd>Shift + 1 – 8</kbd></div>
         <div>Сыграть в «Эхо» <kbd>E</kbd></div>
@@ -676,6 +788,7 @@
     notify('Фраза из «Эха» в партии · Изменение можно отменить');
   });
   function showSave() {
+    const target=score, copy=S.clone(score);
     show('Сохранить систему',`
       <form id="save-form">
         <label for="save-name">Название</label>
@@ -699,17 +812,19 @@
     $('save-form').onsubmit=e=>{
       e.preventDefault();
       if (!cleanName()) return;
-      const item=S.validate({...score,name:cleanName()});
+      const item=S.validate({...copy,name:cleanName()});
       const all=library().filter(s=>s.name!==item.name);
       if (!write('library',[item,...all])) {
         $('save-message').textContent='Браузер не смог сохранить систему. Скачайте её через «Экспорт» в формате JSON.';
         $('save-message').classList.add('error');
         return;
       }
-      score.name=item.name;
-      origin='saved';
-      dirty=false;
-      update();
+      if (target===score&&!listening()) {
+        score.name=item.name;
+        origin='saved';
+        dirty=false;
+        update();
+      }
       dialog.close();
       notify('Система сохранена в коллекции');
     };
@@ -847,7 +962,7 @@
   on('exit-focus',toggleFocus);
   on('compact-play',play);
   on('play',play);
-  on('reset',()=>{stopRecording();clock.sync(score,true);sky.clear();invalidate();});
+  on('reset',()=>{stopRecording();clock.sync(score,true);schedule();sky.clear();player.tick(true);player.position();invalidate();});
   on('mute',()=>updateVolume(volume?0:previousVolume));
   $('volume').oninput=e=>updateVolume(Number(e.target.value));
   slider('bpm',v=>{ score.bpm=v; $('bpm-value').innerHTML=v+' <small>BPM</small>'; });
@@ -917,6 +1032,17 @@
   document.addEventListener('keydown',e=>{
     if (e.code==='Tab') tabbed=true;
     if (dialog.open) {
+      if (player.shown && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.target.matches('input[type=text],select')) {
+        if (e.code==='KeyQ') {e.preventDefault();dialog.close();return;}
+        if (e.code==='Space' && !(tabbed&&e.target.matches('button'))) {
+          e.preventDefault();$('q-play').click();return;
+        }
+        if (!e.target.matches('input')&&['ArrowLeft','ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+          player.skip(e.code==='ArrowRight'?1:-1);
+          return;
+        }
+      }
       if ($('mapped') && !keys.handle(e) && e.code==='KeyE' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) startEcho();
       return;
     }
@@ -965,6 +1091,7 @@
       return;
     }
     if (e.repeat || (control && tabbed)) return;
+    if (e.code==='KeyQ') { player.open();return; }
     if (e.code==='KeyT') { toggleRecord();return; }
     if (e.code==='KeyP') { stepMode();return; }
     if (e.code==='KeyB') { metronome(!clock.metronome);return; }
@@ -996,9 +1123,9 @@
     else if (e.code==='KeyR') $('shuffle').click();
     else if (e.key==='?') showHelp();
   });
-  window.addEventListener('pagehide',()=>{if (echo.active) echo.stop(false);clock.pause();});
+  window.addEventListener('pagehide',()=>{if (echo.active) echo.stop(false);clock.pause();saveRadio();});
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) echo.suspend();
+    if (document.hidden) {echo.suspend();saveRadio();}
     else invalidate();
   });
   updateNames();
@@ -1006,5 +1133,29 @@
   setLights(read('lights','constellation'));
   updateVolume(volume);
   updatePlayer();
+  const startAt=radio.position;
   update(true);
+  if (listening() && startAt) seek(startAt);
+
+  // Start only if the browser itself starts the audio context. A blocked
+  // context stays ready for Play or Space, never for an unrelated click.
+  function autoPlay() {
+    if (!listening()||radio.paused||!radio.autoplay||!volume||!window.AudioContext||document.hidden) return;
+    try { audio.setup(); } catch { return; }
+    const ctx=audio.ctx;
+    const stop=()=>{
+      ctx.removeEventListener('statechange',ready);
+      for (const type of ['pointerdown','keydown','pagehide']) window.removeEventListener(type,stop,true);
+    };
+    const ready=()=>{
+      if (ctx.state!=='running') return;
+      stop();
+      if (!document.hidden && listening()&&!radio.paused&&!clock.pending&&!clock.playing&&!dialog.open) clock.play();
+    };
+    for (const type of ['pointerdown','keydown','pagehide']) window.addEventListener(type,stop,true);
+    ctx.addEventListener('statechange',ready);
+    ready();
+    setTimeout(stop,1800);
+  }
+  autoPlay();
 })();

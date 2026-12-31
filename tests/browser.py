@@ -8,7 +8,9 @@ import wave
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
-ENTRY = (ROOT / 'index.html').as_uri()
+# Exercise the instrument from its direct studio link. tests/listening.py
+# starts from the root URL and covers the default album and queue instead.
+ENTRY = (ROOT / 'index.html').as_uri()+'#studio'
 ERRORS = []
 NETWORK = []
 

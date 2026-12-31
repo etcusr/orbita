@@ -94,7 +94,8 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     const checkOutput = () => assert(
       probe.gates.length && probe.gates.every(node => node.gain.value === 0), 'Silent real-time output');
     await document.fonts.ready;
-    assert($('bodies').children.length === 6 && $('pads').children.length === 6, 'Planets and pads');
+    const count = $('queue-open') ? 8 : 6;
+    assert($('bodies').children.length === count && $('pads').children.length === count, 'Planets and pads');
     assert(document.fonts.check('16px Manrope') && document.fonts.check('32px Prata'), 'Typefaces');
     await until(() => $('sky').width >= 1280 && $('bodies').firstChild.style.transform,
       'Canvas and first animation frame');
@@ -110,7 +111,22 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
       $('commit').click();
       assert($('title').textContent === name && !$('dialog').open, 'Local save');
     };
-    assert($('title').textContent === 'Кассиопея', 'Initial state');
+    assert($('title').textContent === 'Тихая вода', 'First track of the album');
+    if ($('play').getAttribute('aria-label') === 'Пауза') $('play').click();
+    $('queue-open').click();
+    assert($('q-items').children.length === 6, 'Queue');
+    $('q-play').click();
+    await until(()=>$('play').getAttribute('aria-label') === 'Пауза', 'Listening');
+    $('q-seek').value = '53.10';
+    $('q-seek').dispatchEvent(new Event('input'));
+    await until(()=>$('q-title').textContent === 'Бумажный змей', 'Next track');
+    $('q-play').click();
+    $('dismiss').click();
+    $('library').click();
+    $('originals').click();
+    document.querySelector('#list .entry button').click();
+    assert($('title').textContent === 'Кассиопея', 'First classic');
+    probe.notes.length = 0;
     $('next').click();
     assert($('title').textContent === 'Лунный сад', 'Next preset');
     $('undo').click();
@@ -204,7 +220,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · six planets, controls, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · album, seek, track change, controls, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     func check(card: String? = nil) {

@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#090c12">
-  <meta name="description" content="Сыграйте на планетах клавишами 1–8, запишите свою мелодию и отправьте музыкальную открытку. Всё работает в браузере.">
+  <meta name="description" content="Послушайте шесть пьес альбома «До рассвета», подыграйте на планетах клавишами 1–8 и запишите свою мелодию.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
   <meta property="og:title" content="Орбита · Музыка сфер">
-  <meta property="og:description" content="Музыкальный планетарий. Сыграйте аккорд клавишами 1, 3 и 5 и послушайте, как вам ответят планеты.">
+  <meta property="og:description" content="До рассвета · Шесть пьес для восьми планет. Слушайте по очереди или сыграйте вместе с ними.">
   <meta property="og:url" content="https://etcusr.github.io/orbita/">
-  <meta property="og:image" content="https://etcusr.github.io/orbita/examples/keys.png">
+  <meta property="og:image" content="https://etcusr.github.io/orbita/examples/dawn.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
-  <meta property="og:image:alt" content="Вокруг звезды движутся шесть планет, под ними видны клавиши и запись аккорда.">
+  <meta property="og:image:alt" content="Играет «Тихая вода». Восемь планет и восемь клавиш подсвечиваются в такт.">
   <meta name="twitter:card" content="summary_large_image">
   <title>Орбита · Музыка сфер</title>
   <link rel="icon" href="assets/orbita.svg">
@@ -25,6 +25,7 @@
     <header>
       <div class="brand"><img alt="" src="assets/orbita.svg">Орбита</div>
       <nav aria-label="Системы и файлы">
+        <button id="queue-open" class="with-icon" title="Очередь (Q)" aria-keyshortcuts="Q" aria-haspopup="dialog" aria-label="Очередь"><i data-icon="queue" data-size="21"></i><span>Очередь</span></button>
         <button id="keyboard" class="with-icon" title="Клавиши и настройка планет" aria-label="Клавиши"><i data-icon="keys" data-size="21"></i><span>Клавиши</span></button>
         <button id="library" class="with-icon" title="Коллекция" aria-label="Коллекция"><i data-icon="library"></i><span>Коллекция</span></button>
         <button id="save" class="with-icon" title="Сохранить систему" aria-label="Сохранить систему"><i data-icon="save" data-size="19"></i><span>Сохранить</span></button>
@@ -45,13 +46,29 @@
         <div id="bodies" role="group" aria-label="Планеты. Выберите планету, чтобы изменить звук и ритм"></div>
       </div>
       <section id="heading" aria-label="Текущая система">
-        <div class="eyebrow"><span id="counter"></span><span id="dirty" hidden>Изменено</span></div>
-        <div class="title-row">
-          <h1 id="title"></h1>
-          <div class="arrows">
-            <button id="prev" class="round" title="Предыдущая система" aria-label="Предыдущая система"><i data-icon="left" data-size="16"></i></button>
-            <button id="next" class="round" title="Следующая система" aria-label="Следующая система"><i data-icon="right" data-size="16"></i></button>
+        <button id="sleeve" hidden aria-label="Открыть очередь" title="Открыть очередь (Q)">
+          <canvas id="art" width="192" height="192" aria-hidden="true"></canvas>
+          <i data-icon="queue" data-size="22"></i>
+        </button>
+        <div id="heading-copy">
+          <div class="eyebrow"><span id="counter"></span><span id="dirty" hidden>Изменено</span></div>
+          <div class="title-row">
+            <h1 id="title" aria-live="polite"></h1>
+            <div class="arrows">
+              <button id="prev" class="round" title="Предыдущая система" aria-label="Предыдущая система"><i data-icon="left" data-size="16"></i></button>
+              <button id="next" class="round" title="Следующая система" aria-label="Следующая система"><i data-icon="right" data-size="16"></i></button>
+            </div>
           </div>
+        </div>
+        <div id="track-line" hidden>
+          <button id="listen-start" class="with-icon" title="Слушать (пробел)"><i data-icon="play" data-size="12"></i>Слушать</button>
+          <div class="wave">
+            <canvas width="600" height="48" aria-hidden="true"></canvas>
+            <canvas width="600" height="48" aria-hidden="true"></canvas>
+            <input id="seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Позиция в пьесе">
+          </div>
+          <output id="song-time" for="seek" aria-live="off"></output>
+          <button id="repeat" class="square" title="Повторять текущую пьесу" aria-label="Повторять текущую пьесу" aria-pressed="false"><i data-icon="repeat" data-size="17"></i></button>
         </div>
       </section>
       <section id="echo-copy" aria-live="polite" hidden>
@@ -192,6 +209,7 @@
     </footer>
     <div id="compact" hidden>
       <button id="compact-play" class="square" aria-label="Играть"></button>
+      <button id="compact-next" class="square" aria-label="Следующая пьеса" title="Следующая пьеса (→)" hidden><i data-icon="next" data-size="18"></i></button>
       <button id="exit-focus" class="square" title="Показать интерфейс (F)" aria-label="Показать интерфейс"><i data-icon="shrink"></i></button>
     </div>
     <div id="notice" role="status" hidden></div>
