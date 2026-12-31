@@ -44,7 +44,7 @@ test('Night Line opens with five distinct, through-composed arrangements',()=>{
     r.pick(cued.index);
   }
   assert.equal(r.current.id,'transit');
-  assert.deepEqual([...voices].sort((a,b)=>a-b),S.voices.map((_,i)=>i));
+  assert.deepEqual([...voices].sort((a,b)=>a-b),Array.from({length:16},(_,i)=>i));
 });
 
 test('pitches, articulations and kit choices survive conversion, tempo, folding and quantisation',()=>{

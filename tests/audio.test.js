@@ -186,7 +186,7 @@ test('synth, bass and pulse stay pitched, eight percussion sounds are distinct a
     sounds.add(pcm.subarray(44,1500).toString('base64'));
   }
   assert.equal(sounds.size,8);
-  for(let i=0;i<16;i++) {
+  for(let i=0;i<20;i++) {
     const bins=window.OrbitaAudio.envelope(i);
     assert.equal(bins.length,44);
     assert.ok(bins.every(x=>Number.isFinite(x)&&x>=0&&x<=1));
@@ -194,7 +194,7 @@ test('synth, bass and pulse stay pitched, eight percussion sounds are distinct a
 });
 
 test('key-up shortens only the held note, without clipping its attack',async()=>{
-  for (const voice of [0,8,9,10,12,13,14,15]) {
+  for (const voice of [0,8,9,10,12,13,14,15,16,17,18,19]) {
     const start={...note,time:0,velocity:.2,midi:voice===15?51:60,voice};
     const full=await render([start],2);
     const short=await render([{...start,hold:.11}],2);
@@ -203,5 +203,33 @@ test('key-up shortens only the held note, without clipping its attack',async()=>
     assert.ok(full.subarray(at).some(Boolean));
     assert.ok(short.subarray(44+Math.round(rate*1.14)*4).every(x=>!x));
     assert.notDeepEqual(full.subarray(at),short.subarray(at));
+  }
+});
+
+test('brass, reed, plucked string and celesta are tuned, balanced and deterministic', async () => {
+  const targets=[-22.7,-23.4,-19.2,-20.4];
+  for (const voice of [16,17,18,19]) {
+    const soft=window.OrbitaSynth.oscillator(voice,60);
+    assert.deepEqual(window.OrbitaSynth.oscillator(voice,60).data,soft.data);
+    assert.notDeepEqual(window.OrbitaSynth.oscillator(voice,60,true).data,soft.data);
+    for (const midi of [36,47,60,67,76,83]) {
+      const events=[{ ...note,voice,midi,time:0,velocity:.32 }];
+      const pcm=await render(events,1);
+      const hz=440*2**((midi-69)/12);
+      const neighbor=Math.max(...[-1,1].map(n=>power(pcm,hz*2**(n/12))));
+      assert.ok(power(pcm,hz)>4*neighbor, 'voice '+voice+' MIDI '+midi+' pitch');
+      let sum=0;
+      const n=Math.round(.42*rate);
+      for(let i=0;i<n;i++) sum+=pcm.readInt16LE(46+4*i)**2;
+      const db=10*Math.log10(sum/n/32768**2);
+      assert.ok(db>-35 && db<-13, 'voice '+voice+' MIDI '+midi+' RMS '+db);
+      if(midi===60) assert.ok(Math.abs(db-targets[voice-16])<1.6);
+    }
+    const a={ ...note,voice,midi:60,time:0,velocity:.35,hold:.15 };
+    const b={ ...a,time:1,velocity:.8 };
+    // Two velocities on the same key must select the same attacks even
+    // when the other layer is already present in the offline stem cache.
+    const normalize=async events=>(await render(events,3)).subarray(44+4*rate,44+5*rate);
+    assert.deepEqual(await normalize([a,b]),await normalize([b]));
   }
 });

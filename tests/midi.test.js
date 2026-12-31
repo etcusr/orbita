@@ -182,9 +182,13 @@ test('all melodic instruments retain their GM program and gate on orbit and loop
     ['Pizzicato bass', 32, .75], ['Vibraphone', 11, 2],
     ['Electric piano', 4, 1.5], ['Clarinet', 71, 1.5], ['Violin', 40, 2],
     ['Kalimba', 108, 1], ['Warm pad', 89, 4], ['Synth bass', 38, .75],
-    ['Pulse lead', 80, .75]
+    ['Pulse lead', 80, .75], null, // Voice 15 is reserved for the drum kit.
+    ['Flugelhorn', 56, 1.5], ['Tenor sax', 66, 1.5],
+    ['Nylon guitar', 24, 1.25], ['Celesta', 8, 2]
   ];
-  for (const [voice, [name, program, gate]] of instruments.entries()) {
+  for (const [voice, instrument] of instruments.entries()) {
+    if (!instrument) continue;
+    const [name, program, gate] = instrument;
     const piece = { ...score, planets: [planet(0, name, voice)] };
     const events = [.125, 5, 5.25, 9.875].flatMap(beat =>
       [false, true].map(loop => ({ ...note(0, beat), voice, loop })));
@@ -311,7 +315,7 @@ test('loop lines are named, separately editable parts with the current instrumen
 test('dense two-minute mix has no percussion channels, dropped attacks or hanging notes', () => {
   const piece = { name: 'Проверка', key: 0, scale: 0, bpm: 160, space: 0,
     planets: Array.from({ length: 8 }, (_, id) => ({
-      ...S.createPlanet(id), period: 4, offset: 0, hits: [0, 1, 2, 3], degree: 0
+      ...S.createPlanet(id), voice: 16 + id % 4, period: 4, offset: 0, hits: [0, 1, 2, 3], degree: 0
     })), loop: { ...S.createLoop(), grid: 0, length: 4 } };
   for (let i = 0; i < 256; i++) {
     assert.ok(S.putNote(piece.loop, i % 8, Math.floor(i / 8) / 8 + 1 / 960));
@@ -327,6 +331,7 @@ test('dense two-minute mix has no percussion channels, dropped attacks or hangin
     const channel = filter(track, 0xc0)[0].channel;
     assert.notEqual(channel, 9);
     destinations.add(port + '/' + channel);
+    assert.deepEqual(find(track, 0xc0), [[56, 66, 24, 8][i % 4]]);
     const played = filter(track, 0x90);
     const ended = filter(track, 0x80);
     assert.equal(played.length, i < 8 ? duration : duration * 8);

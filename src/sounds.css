@@ -7,6 +7,10 @@
 .toolbar #add { width:40px; height:40px; min-height:40px; padding:0; color:#e7e5df; border-color:var(--border); background:#0b0e1578 }
 .toolbar #add span { display:none }
 #voice-browser { height:38px; gap:7px; color:#c7cad2 }
+#editor .row .select:has(#voice) { width:164px; min-width:0 }
+#editor #voice { padding:9px 23px 9px 8px }
+#editor #voice+svg { right:6px }
+@media(max-width:345px) { #voice-browser svg { display:none } }
 @media(max-width:1199px) {
   .toolbar .tools-left { gap:5px }
   .toolbar #instruments { padding:0 12px; font-size:.81rem }
@@ -22,11 +26,16 @@
   #voice-browser { gap:4px; font-size:.84rem }
 }
 #dialog:has(#sounds) {
-  width:min(716px,calc(100vw - 22px)); max-height:calc(100dvh - 20px);
+  width:min(754px,calc(100vw - 22px)); height:780px; max-height:calc(100dvh - 20px);
   padding:17px 22px 21px; background:linear-gradient(142deg,#1b2230,#10151f 36%,#10141c)
 }
+#dialog[open]:has(#sounds) { display:grid; grid-template-rows:auto minmax(0,1fr) }
+#dialog-body:has(#sounds) { grid-template-rows:minmax(0,1fr) }
 #dialog:has(#sounds)>.panel-title { margin-bottom:11px }
-#sounds { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; font-size:.88rem }
+#sounds {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px; font-size:.88rem;
+  grid-template-rows:auto auto auto minmax(0,1fr) auto auto;
+}
 .timbre-top,.timbre-label,.timbre-group,.timbre-bottom { display:flex; align-items:center; gap:12px }
 .timbre-title { min-width:0; flex:1 }
 .timbre-title strong,.timbre-title small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -62,13 +71,15 @@
 #sound-pitch { color:var(--muted); font-size:.8rem }
 #sound-selected { margin-left:auto; font-size:.83rem; font-weight:650; white-space:nowrap }
 #sound-pitch { flex:none; white-space:nowrap }
-#sound-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+#sound-list { display:grid; grid-auto-rows:minmax(26px,1fr); overflow:auto; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
 #sound-list button {
   display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto;
-  align-content:center; text-align:left; height:clamp(58px,9dvh,75px); padding:0 12px;
+  align-content:center; text-align:left; padding:0 11px;
   gap:5px 2px; color:#e5e7ee; font-weight:600; background:#e2ebff06;
   border:1px solid #d2d7e022; border-radius:11px
 }
+#sound-list button:focus-visible { outline-offset:-3px }
+#sound-list span { white-space:nowrap }
 #sound-list canvas { grid-column:1/-1; grid-row:2; width:min(100%,108px); height:21px; opacity:.72 }
 #sound-list [aria-pressed=false] svg { visibility:hidden }
 #sound-list [aria-pressed=true] {
@@ -78,7 +89,7 @@
 #sound-list [aria-pressed=true] canvas { opacity:1 }
 .timbre-group { margin:2px 0 0 }
 .timbre-group b { font-size:.83rem; font-weight:600; color:#bcc2cc }
-#sound-sets { flex:1; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px }
+#sound-sets { flex:1; grid-template-columns:repeat(8,minmax(0,1fr)); gap:5px }
 #sound-sets button { font-size:.81rem; font-weight:600 }
 .timbre-bottom { border-top:1px solid var(--border); padding-top:14px; gap:5px }
 #sound-compare { min-width:126px; padding:0 11px; font-size:.86rem }
@@ -91,7 +102,7 @@
   #sound-play:hover { background-color:#ffdcaa }
   #voice-browser:hover { color:var(--gold) }
 }
-@media(max-width:670px),(max-height:700px) {
+@media(max-width:710px),(max-height:700px) {
   #dialog:has(#sounds) { padding:12px 14px 14px; max-height:calc(100dvh - 12px); border-radius:18px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:7px }
   #dialog:has(#sounds) h2 { font-size:1.35rem }
@@ -106,7 +117,7 @@
   #sound-planets button { border-radius:8px }
   #sound-planets .changed:after { right:3px; top:3px }
   #sound-list { gap:5px }
-  #sound-list button { padding:0 9px; gap:4px; height:53px }
+  #sound-list button { padding:0 7px; gap:3px }
   #sound-list canvas { height:17px }
   #sound-list svg { width:13px }
   .timbre-group { margin-top:0; gap:7px }
@@ -116,15 +127,17 @@
   #sound-compare { min-width:108px; font-size:.8rem }
   #sound-apply { font-size:.84rem }
 }
-@media(max-width:619px) and (min-height:561px),(max-width:549px) {
+/* Two columns keep full instrument names on portrait phones. */
+@media(max-width:619px) and (min-height:621px),(max-width:549px) {
+  #dialog:has(#sounds) { height:906px }
   #sound-list { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  #sound-list button { display:flex; text-align:left; justify-content:space-between; height:clamp(42px,calc((100dvh - 446px)/8),46px) }
+  #sound-list button { display:flex; text-align:left; justify-content:space-between }
   #sound-list canvas { margin-left:auto; width:68px; min-width:0; height:19px }
-  #sound-sets { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #sound-sets { grid-template-columns:repeat(4,minmax(0,1fr)) }
   #sound-compare,#sound-apply { min-height:42px }
   .timbre-title small { min-height:2.6em }
 }
-@media(max-width:619px) and (min-height:561px) and (max-height:784px),(max-width:549px) and (max-height:784px) {
+@media(max-width:619px) and (min-height:621px) and (max-height:784px),(max-width:549px) and (max-height:784px) {
   #dialog:has(#sounds) { padding:9px 12px 11px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:4px }
   #dialog:has(#sounds) #dismiss,#sound-play,#sound-volume { width:35px; height:35px }
@@ -135,7 +148,7 @@
   #sound-planets canvas { max-width:32px }
   #sound-planets button { padding:2px 0 }
   #sound-list,#sound-sets { gap:4px }
-  #sound-list button { height:clamp(31px,calc((100dvh - 380px)/8),44px); border-radius:9px }
+  #sound-list button { border-radius:9px }
   #sound-sets button { min-height:33px }
   .timbre-bottom { padding-top:7px }
   #sound-apply,#sound-compare { min-height:40px }
@@ -144,14 +157,14 @@
 @media(max-width:365px) {
   #dialog:has(#sounds) { padding-inline:10px }
   #sounds { font-size:.76rem }
-  #sound-list button { padding:0 6px; gap:3px }
+  #sound-list button { padding:0 5px; gap:3px }
   #sound-list canvas { width:35px; height:17px }
-  #sound-list svg { width:11px }
+  #sound-list svg { display:none }
   #sound-sets button { font-size:.73rem }
   #sound-compare { min-width:97px; padding:0 6px }
   #sound-reset { width:36px }
 }
-@media(max-width:619px) and (max-height:640px) and (min-height:561px),(max-width:549px) and (max-height:640px) {
+@media(max-width:619px) and (max-height:660px) and (min-height:621px),(max-width:549px) and (max-height:660px) {
   #dialog:has(#sounds) { padding:6px 10px 8px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:3px }
   #dialog:has(#sounds) #dismiss,#sound-play,#sound-volume { width:31px; height:31px }
@@ -163,52 +176,61 @@
   #sound-planets button { padding:0 }
   #sound-planets kbd { font-size:.68rem; padding:0 4px; border:0 }
   #sound-list,#sound-sets { gap:3px }
-  #sound-list button { height:clamp(30px,calc((100dvh - 328px)/8),39px) }
   #sound-sets button { min-height:29px }
   .timbre-bottom { padding-top:5px }
   #sound-compare,#sound-apply { min-height:35px }
   #sound-reset { height:35px }
 }
-@media(min-height:561px) and (max-height:615px) and (min-width:620px) {
-  #sound-list button { height:clamp(44px,calc((100dvh - 385px)/4),53px); gap:1px }
+/* Share the title bar with playback on the shortest portrait screens. */
+@media(max-width:549px) and (max-height:700px) {
+  #sounds { grid-template-rows:auto auto minmax(0,1fr) auto auto }
+  .timbre-top { position:absolute; top:8px; right:44px; gap:5px }
+  .timbre-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 }
-@media(max-height:560px) and (min-width:550px) {
+@media(max-height:620px) and (min-width:550px) {
   #dialog:has(#sounds) { width:min(842px,calc(100vw - 18px)); padding:8px 14px 12px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:4px }
-  #sounds { grid-template-columns: minmax(0,1fr) minmax(0,1.06fr); gap:6px 15px; align-items:center }
+  #sounds {
+    grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); gap:6px 15px; align-items:center;
+    grid-template-rows:auto auto minmax(0,1fr) auto
+  }
+  #sound-list { align-self:stretch }
   .timbre-label,#sound-list { grid-column:1/-1 }
   .timbre-label { margin:0 }
   .timbre-title small { min-height:2.6em; font-size:.69rem }
   .timbre-title strong { font-size:.93rem; line-height:1.24 }
   #sound-planets canvas { max-width:38px }
   #sound-planets button { padding:1px 0 }
-  #sound-list button { height:clamp(38px,calc((100dvh - 256px)/4),60px) }
-  #sound-sets { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
+  #sound-sets { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px }
   #sound-sets button { font-size:.78rem; min-height:31px }
   .timbre-bottom { border-top:0; padding-top:0; gap:4px }
   #sound-compare,#sound-apply { min-height:40px; padding:0 8px; min-width:0; flex:1 }
   #sound-reset { width:33px }
 }
-@media(max-height:438px) and (min-width:550px) {
+@media(max-height:470px) and (min-width:550px) {
   #dialog:has(#sounds) { padding:6px 11px 9px }
   #dialog:has(#sounds) #dismiss { height:32px; width:32px }
   #sounds { gap:4px 11px; font-size:.77rem }
-  #sound-list button { display:flex; gap:3px; justify-content:space-between; height:clamp(28px,calc((100dvh - 242px)/4),45px); padding:0 7px; border-radius:8px }
+  #sound-list button { display:flex; gap:3px; justify-content:space-between; padding:0 7px; border-radius:8px }
   #sound-list canvas { margin-left:auto; min-width:0; width:65px }
   #sound-list svg { width:12px }
   #sound-sets button { font-size:.72rem }
 }
-@media(max-height:354px) and (min-width:550px) {
+@media(max-height:360px) and (min-width:550px) {
   #dialog:has(#sounds) { padding:4px 10px 7px }
   #dialog:has(#sounds) h2 { font-size:1.18rem }
   #dialog:has(#sounds)>.panel-title { margin-bottom:1px }
   #dialog:has(#sounds) #dismiss { width:30px; height:30px }
   #sound-planets canvas { max-width:28px }
+  .timbre-title small { display:none }
+  #sound-play,#sound-volume { width:32px; height:32px }
+  #sounds { gap:3px 11px }
   .timbre-label strong,#sound-selected,#sound-pitch { font-size:.76rem }
-  #sound-list { gap:3px }
-  #sound-list button { height:clamp(27px,calc((100dvh - 206px)/4),38px) }
-  #sound-sets button { min-height:28px }
+  #sound-list { gap:3px; grid-auto-rows:minmax(24px,1fr) }
+  #sound-sets button { min-height:26px }
 }
-@media(max-height:438px) and (min-width:550px) and (max-width:629px) {
+@media(max-height:620px) and (min-width:550px) and (max-width:629px) {
   #sound-list button { padding:0 5px; gap:2px; font-size:.72rem }
+  #sound-list svg { display:none }
+  #sound-sets button { font-size:.72rem }
 }

@@ -346,7 +346,9 @@ def studio(page):
     page.keyboard.up('KeyF')
     page.keyboard.press('Shift+KeyS')
     expect(page.locator('#voice')).to_be_focused()
-    expect(page.locator('#voice option')).to_have_count(16)
+    expect(page.locator('#voice option')).to_have_count(20)
+    expect(page.locator('#voice option:nth-child(n+17)')).to_have_text(
+        ['Flugelhorn', 'Tenor sax', 'Nylon guitar', 'Celesta'])
     page.select_option('#voice', '15')
     expect(page.locator('#pitch option')).to_have_text(
         ['Kick', 'Snare', 'Hi-hat', 'Open hat', 'Rim', 'Clap', 'Tom', 'Ride'])

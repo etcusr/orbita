@@ -137,9 +137,11 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('q-title').textContent === 'Над крышами' && $('q-voices').textContent.includes('Флейта'), 'Cover change');
     $('dismiss').click();
     $('instruments').click();
-    assert($('sound-list').children.length === 16, 'Sixteen instruments');
+    assert($('sound-list').children.length === 20, 'Twenty instruments');
+    assert($('sound-sets').children.length === 8 &&
+      $('sound-set-6').textContent === 'Латина' && $('sound-set-7').textContent === 'Ноктюрн', 'Eight ensembles');
     probe.notes.length = 0;
-    const voices = Array.from({length:16}, (_,i)=>i);
+    const voices = Array.from({length:20}, (_,i)=>i);
     for (const voice of voices) $('sound-'+voice).click();
     await until(()=>probe.notes.length >= voices.length, 'Instrument previews');
     assert(probe.notes.map(n=>n.voice).join() === voices.join(), 'Preview voices');
@@ -285,7 +287,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · Night Line, earlier albums, radio, ratings, four scenes, seek, cover, sixteen voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · Night Line, earlier albums, radio, ratings, four scenes, seek, cover, twenty voices, eight ensembles, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     func check(card: String? = nil) {

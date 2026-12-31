@@ -128,3 +128,27 @@ test('version 1 scores without a loop keep their exact shape through a draft, fi
     }
   }
 });
+
+test('the four new pitched instruments follow the drum kit without inheriting percussion',()=>{
+  assert.equal(S.voices.length,20);
+  assert.deepEqual(S.voices.slice(15),['Ударные','Флюгельгорн','Тенор-саксофон','Гитара','Челеста']);
+  const score=S.clone(S.presets[0]);
+  score.loop={...S.createLoop(),solo:true};
+  score.planets=score.planets.slice(0,5).map((p,id)=>({...p,voice:id+15,drum:42}));
+  for(const p of score.planets) assert.ok(S.putNote(score.loop,p.id,.25,82,{shift:2,gate:.625,drum:46}));
+  const restored=S.parseFile(JSON.stringify({orbita:1,score}));
+  assert.deepEqual(restored,score);
+  const hits=S.events(restored,0,1);
+  assert.deepEqual(hits.map(n=>n.voice),[15,16,17,18,19]);
+  assert.equal(hits[0].midi,46);
+  for (const n of hits.slice(1)) {
+    const p=score.planets[n.id];
+    assert.equal(n.midi,S.midi(score,p.degree)+2);
+    assert.equal(S.noteLabel(score,p),S.pitch(score,p.degree));
+    assert.equal(n.hold,.625*60/score.bpm);
+  }
+  for(const voice of [19.5,20,255]) {
+    score.planets[0].voice=voice;
+    assert.throws(()=>S.validate(score));
+  }
+});

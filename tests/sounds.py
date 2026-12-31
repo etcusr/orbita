@@ -38,34 +38,42 @@ def preview(browser,folder):
     if p.get_attribute('#play','aria-label')=='Пауза':
         p.keyboard.press('Space')
     p.evaluate("location.hash='sounds'")
-    expect(p.locator('#sound-15')).to_be_visible()
+    expect(p.locator('#sound-19')).to_be_visible()
     assert not p.evaluate('location.hash')
     playback(p,False)
     inspect(p)
     before=queue(p)
     assert state(p) is None and before['active']
-    expect(p.locator('#sound-list button')).to_have_count(16)
-    expect(p.locator('#sound-sets button')).to_have_count(6)
+    expect(p.locator('#sound-list button')).to_have_count(20)
+    expect(p.locator('#sound-list button:nth-child(n+17) span')).to_have_text(
+        ['Флюгельгорн','Тенор-саксофон','Гитара','Челеста'])
+    expect(p.locator('#sound-sets button')).to_have_count(8)
+    expect(p.locator('#sound-sets button:nth-child(n+7)')).to_have_text(['Латина','Ноктюрн'])
     expect(p.locator('#sound-planets button')).to_have_count(8)
     expect(p.locator('#sound-apply')).to_be_disabled()
-    for i in range(16):
+    for i in range(20):
         p.click('#sound-'+str(i))
         chosen(p,'#sound-'+str(i))
     notes=manual(p)
-    assert [n['voice'] for n in notes]==list(range(16))
-    assert len({n['midi'] for n in notes[:-1]})==1 and {n['id'] for n in notes}=={0}
-    assert notes[-1]['midi']==36
+    assert [n['voice'] for n in notes]==list(range(20))
+    assert len({n['midi'] for n in notes if n['voice']!=15})==1 and {n['id'] for n in notes}=={0}
+    assert notes[15]['midi']==36
+    p.click('#sound-15')
     expect(p.locator('#sound-pitch')).to_have_text('Бочка')
     expect(p.locator('#sound-instruction')).to_contain_text('Применить')
     p.keyboard.press('Numpad2')
     chosen(p,'#sound-planet-1')
     p.keyboard.press('ArrowLeft')
+    chosen(p,'#sound-19')
+    p.keyboard.press('ArrowUp')
     chosen(p,'#sound-15')
     expect(p.locator('#sound-pitch')).to_have_text('Малый')
     p.keyboard.press('ArrowUp')
     chosen(p,'#sound-11')
     p.keyboard.press('ArrowRight')
     chosen(p,'#sound-12')
+    p.keyboard.press('ArrowDown')
+    chosen(p,'#sound-16')
     p.keyboard.press('ArrowDown')
     chosen(p,'#sound-0')
     p.keyboard.press('m')
@@ -83,7 +91,7 @@ def preview(browser,folder):
     expect(p.locator('#sound-apply')).to_be_disabled()
     p.click('#sound-set-1')
     chosen(p,'#sound-7')
-    for i in (3,4,5):
+    for i in (3,4,5,6,7):
         p.click('#sound-set-'+str(i))
         chosen(p,'#sound-set-'+str(i))
         p.evaluate('strikes.length=0')
@@ -91,6 +99,10 @@ def preview(browser,folder):
             p.keyboard.press(key)
         voices=[n['voice'] for n in manual(p)]
         assert len(voices)==8 and max(voices)>=10 and 15 not in voices
+        if i==6:
+            assert voices==[16,17,18,0,18,4,6,6]
+        if i==7:
+            assert voices==[19,5,10,19,0,18,3,6]
     assert state(p) is None
     p.keyboard.press('Escape')
     expect(p.locator('#dialog')).to_be_hidden()
@@ -113,12 +125,21 @@ def preview(browser,folder):
     assert queue(p)['active']
     p.keyboard.press('Control+Shift+z')
     assert state(p)==draft and not queue(p)['active']
+    # Combine the four new voices with older ones for the portable formats.
+    p.keyboard.press('i')
+    for slot,voice in zip([0,3,4,5],range(16,20)):
+        p.click('#sound-planet-'+str(slot))
+        p.click('#sound-'+str(voice))
+        voices[slot]=voice
+    p.click('#sound-apply')
+    draft=state(p)
+    assert [planet['voice'] for planet in draft['score']['planets']]==voices
     p.reload()
     assert state(p)==draft
     data=export(p,'json',folder)
     assert json.loads(data.read_text())['score']==draft['score']
     mid=export(p,'mid',folder).read_bytes()
-    for program in (73,32,11):
+    for program in (73,32,11,56,66,24,8):
         assert any(bytes([0xc0+i,program]) in mid for i in range(16))
     with wave.open(str(export(p,'wav',folder))) as w:
         samples=array.array('h',w.readframes(w.getnframes()))
@@ -130,7 +151,7 @@ def preview(browser,folder):
     expect(other.locator('#play-label')).to_have_text('Пауза')
     other.close()
     ctx.close()
-    print('Sixteen voices, six ensembles, keyboard audition, A/B, one-step undo, reload and four exports passed')
+    print('Twenty voices, eight ensembles, keyboard audition, A/B, one-step undo, reload and four exports passed')
 
 
 def percussion(browser):
@@ -149,7 +170,7 @@ def percussion(browser):
     before=state(p)
     inspect(p)
     p.click('#instruments')
-    for i in range(6):
+    for i in range(8):
         p.click('#sound-planet-0')
         p.click('#sound-10')
         p.click('#sound-set-'+str(i))
@@ -220,9 +241,15 @@ def mobile(browser):
     p.keyboard.press('ArrowDown')
     chosen(p,'#sound-10')
     expect(p.locator('#sound-10')).to_be_focused()
-    p.tap('#sound-6')
+    p.tap('#sound-17')
+    p.keyboard.press('ArrowDown')
+    chosen(p,'#sound-19')
+    p.keyboard.press('ArrowDown')
+    chosen(p,'#sound-1')
+    p.tap('#sound-17')
     p.tap('#sound-apply')
-    expect(p.locator('#voice')).to_have_value('6')
+    expect(p.locator('#voice')).to_have_value('17')
+    expect(p.locator('#voice option:checked')).to_have_text('Tenor sax')
     p.keyboard.press('Escape')
     saved=state(p)
     p.evaluate("localStorage.setItem('orbita.v1.keyboard','1')")
@@ -237,7 +264,10 @@ def mobile(browser):
     p.goto(EN+'#album')
     expect(p.locator('#title')).to_have_text('Still Water')
     p.tap('#instruments')
-    p.tap('#sound-set-4')
+    p.tap('#sound-set-7')
+    expect(p.locator('#sound-sets button:nth-child(n+7)')).to_have_text(['Latin','Nocturne'])
+    expect(p.locator('#sound-list button:nth-child(n+17) span')).to_have_text(
+        ['Flugelhorn','Tenor sax','Nylon guitar','Celesta'])
     english(p)
     for w,h in [(320,568),(375,667),(390,844),(568,320),(667,375),(844,390),(620,561),(721,720),(1011,700),(1440,900)]:
         p.set_viewport_size(dict(width=w,height=h))

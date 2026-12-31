@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.2.2
+# Orbita 4.3
 
 **[Fly through the galaxy](https://etcusr.github.io/orbita/en/#galaxy)** · [Northern lights](https://etcusr.github.io/orbita/en/#aurora) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all four scenes with sound · 27 s](https://etcusr.github.io/orbita/examples/voyage.mp4)
 
@@ -117,11 +117,13 @@ To play offline, visit [en/index.html](en/index.html) on GitHub, choose **Downlo
 
 On a phone, use several fingers for a chord or slide along the row of keys. To edit a moving planet, open **Keys** in the top bar and tap the settings icon beside its name. On a computer, right-click its key below the sky.
 
-## 16 instruments and 6 ensembles
+## 20 instruments and 8 ensembles
 
 [Open Sounds](https://etcusr.github.io/orbita/en/#sounds) or press **I**. Pick a planet with **1–8**, then use the arrow keys to hear how different instruments play the same note. On a touch screen, tap a planet and an instrument. Press **Space** and switch ensembles while the music plays.
 
-Orbita uses a single recorded note for each of its twelve sampled instruments — piano, harp, glass bowl, cello, marimba, flute, plucked upright bass, vibraphone, electric piano, clarinet, violin and kalimba. The synthesizer adds four more sounds — **warm pad**, **synth bass**, **pulse lead** and **drum kit**.
+The four new voices change colour with velocity. A stronger note brings out the brass in the **flugelhorn** and the edge of the **tenor sax**. Listen for the finger plucking a **nylon guitar** string or the tap of a hammer on the **celesta**. Try changing the velocity of the same note in the piano roll.
+
+Orbita uses a single recorded note for each of its twelve sampled instruments — piano, harp, glass bowl, cello, marimba, flute, plucked upright bass, vibraphone, electric piano, clarinet, violin and kalimba. Alongside the four new voices, the synthesizer creates the **warm pad**, **synth bass**, **pulse lead** and **drum kit**.
 
 To put a drum on a key, hold **Shift** and press the planet’s key. Choose **Drum kit**, then pick a sound from the **Drum** menu. The kit includes a kick, snare, closed and open hi-hats, rim click, handclap, tom and ride cymbal. The piano roll lets you change individual hits. Try placing four closed hi-hats on one row, then opening just the last one.
 
@@ -133,6 +135,8 @@ Ensembles assign instruments by pitch and keep your drum parts in place.
 - **Cinema** brings violin and clarinet to the front, backed by harp, strings and a warm pad.
 - **Retro** layers a pulse lead over electric piano, pad and synth bass.
 - **Lo-fi** pairs kalimba, vibraphone and clarinet with electric piano and upright bass.
+- **Latin** puts flugelhorn and tenor sax over nylon guitar, marimba and upright bass.
+- **Nocturne** pairs celesta and flute with strings, nylon guitar and piano.
 
 The current piece loops while the panel is open. Switch between **Original** and **My version** to compare. Press **Esc** to leave without changes. **Apply** brings the arrangement into the studio. A single **⌘/Ctrl + Z** undoes the whole change.
 
@@ -317,7 +321,7 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
 - `src/media.js` keeps animation in sync with Safari’s media player. `tests/media.py` checks album chapters, radio without Web Audio, network failure and recovery after a system pause.
 - `src/director.js` picks phrase boundaries from tempo, metre, accents and instruments entering and leaving the arrangement. `tests/autoflight.py` checks one continuous minute in each player. Add `--public` to test the published website.
-- `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates the pad, synth bass, pulse lead and eight drum sounds. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and the six ensembles on a temporary copy of the score.
+- `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates eight instruments including the eight-piece drum kit. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and eight ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
 - `src/sun.js`, `src/nebula.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, nebula, planet surfaces, rings, shadows and lines of light in Canvas 2D.
 - `src/export.js` coordinates exports. `src/card.js` builds postcards. `src/midi.js` writes tracks without a MIDI device. `src/movie.js`, `src/film.js` and `src/mux.js` assemble video frame by frame.

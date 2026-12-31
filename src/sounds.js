@@ -10,11 +10,14 @@
     {name:'Октет',voices:[2,5,7,0,1,4,3,6]},
     {name:'Кино',voices:[10,10,9,0,1,12,3,6]},
     {name:'Ретро',voices:[14,8,14,12,8,12,13,13]},
-    {name:'Лоу-фай',voices:[11,7,8,9,8,12,6,6]}
+    {name:'Лоу-фай',voices:[11,7,8,9,8,12,6,6]},
+    {name:'Латина',voices:[16,17,18,0,18,4,6,6]},
+    {name:'Ноктюрн',voices:[19,5,10,19,0,18,3,6]}
   ];
   const color=[
     '#f3c58d','#9fd2cc','#b5b8f2','#e99377','#e6ac8b','#88c9ec','#c19ae7','#9ed2a4',
-    '#ffc37c','#9dc1ff','#eeaabb','#ebd396','#b3a5fc','#86d1ab','#88d3e6','#fa9b81'
+    '#ffc37c','#9dc1ff','#eeaabb','#ebd396','#b3a5fc','#86d1ab','#88d3e6','#fa9b81',
+    '#ffc170','#eb9da5','#eba27a','#a7e4ff'
   ];
   function wave(canvas,i) {
     const bins=OrbitaAudio.envelope(i);
@@ -203,13 +206,14 @@
         b.title=planet.name+' · '+S.noteLabel(current,planet)+' · '+S.voices[planet.voice];
         b.setAttribute('aria-label',b.lastChild.textContent+' · '+b.title);
       });
-      const browsing=$('sound-list').contains(document.activeElement);
+      const list=$('sound-list'), selected=$('sound-'+p.voice);
       S.voices.forEach((_,i)=>{
         const b=$('sound-'+i);
         b.setAttribute('aria-pressed',i===p.voice);
         b.tabIndex=i===p.voice?0:-1;
       });
-      if (browsing) $('sound-'+p.voice).focus({preventScroll:true});
+      if (list.contains(document.activeElement)) selected.focus({preventScroll:true});
+      if (list.scrollHeight>list.clientHeight+1) selected.scrollIntoView({block:'nearest'});
       sets.forEach((_,i)=>$('sound-set-'+i).setAttribute('aria-pressed',!this.compare&&this.preset===i));
       const clean=same(this.original,this.mix);
       $('sound-compare').setAttribute('aria-pressed',this.compare);

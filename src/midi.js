@@ -8,8 +8,11 @@
   // Zero-based GM programs and note lengths in beats, in score voice order.
   // Piano, harp, glass, cello, marimba, flute, acoustic bass, vibraphone.
   // Electric piano, clarinet, violin, kalimba, warm pad, synth bass, pulse lead, drums.
-  const programs = [0, 46, 98, 42, 12, 73, 32, 11, 4, 71, 40, 108, 89, 38, 80];
-  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2, 1.5, 1.5, 2, 1, 4, .75, .75, .25];
+  // Flugelhorn, tenor sax, nylon guitar, celesta. Drums have no program.
+  const programs = [0, 46, 98, 42, 12, 73, 32, 11, 4, 71, 40, 108, 89, 38, 80, null,
+    56, 66, 24, 8];
+  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2, 1.5, 1.5, 2, 1, 4, .75, .75, .25,
+    1.5, 1.5, 1.25, 2];
   const u16 = n => [n >>> 8, n & 255];
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 

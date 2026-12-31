@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src 'self' blob:; font-src data:; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#090c12">
-  <meta name="description" content="A musical planetarium with personal radio, four animated scenes and 16 instruments. Play along on keys 1–8 and record your own melody.">
+  <meta name="description" content="A musical planetarium with personal radio, four animated scenes and 20 instruments. Play along on keys 1–8 and record your own melody.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Orbita · Music of the Spheres">
@@ -1555,6 +1555,10 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 .toolbar #add { width:40px; height:40px; min-height:40px; padding:0; color:#e7e5df; border-color:var(--border); background:#0b0e1578 }
 .toolbar #add span { display:none }
 #voice-browser { height:38px; gap:7px; color:#c7cad2 }
+#editor .row .select:has(#voice) { width:164px; min-width:0 }
+#editor #voice { padding:9px 23px 9px 8px }
+#editor #voice+svg { right:6px }
+@media(max-width:345px) { #voice-browser svg { display:none } }
 @media(max-width:1199px) {
   .toolbar .tools-left { gap:5px }
   .toolbar #instruments { padding:0 12px; font-size:.81rem }
@@ -1570,11 +1574,16 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   #voice-browser { gap:4px; font-size:.84rem }
 }
 #dialog:has(#sounds) {
-  width:min(716px,calc(100vw - 22px)); max-height:calc(100dvh - 20px);
+  width:min(754px,calc(100vw - 22px)); height:780px; max-height:calc(100dvh - 20px);
   padding:17px 22px 21px; background:linear-gradient(142deg,#1b2230,#10151f 36%,#10141c)
 }
+#dialog[open]:has(#sounds) { display:grid; grid-template-rows:auto minmax(0,1fr) }
+#dialog-body:has(#sounds) { grid-template-rows:minmax(0,1fr) }
 #dialog:has(#sounds)>.panel-title { margin-bottom:11px }
-#sounds { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; font-size:.88rem }
+#sounds {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:12px; font-size:.88rem;
+  grid-template-rows:auto auto auto minmax(0,1fr) auto auto;
+}
 .timbre-top,.timbre-label,.timbre-group,.timbre-bottom { display:flex; align-items:center; gap:12px }
 .timbre-title { min-width:0; flex:1 }
 .timbre-title strong,.timbre-title small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -1610,13 +1619,15 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 #sound-pitch { color:var(--muted); font-size:.8rem }
 #sound-selected { margin-left:auto; font-size:.83rem; font-weight:650; white-space:nowrap }
 #sound-pitch { flex:none; white-space:nowrap }
-#sound-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+#sound-list { display:grid; grid-auto-rows:minmax(26px,1fr); overflow:auto; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
 #sound-list button {
   display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto;
-  align-content:center; text-align:left; height:clamp(58px,9dvh,75px); padding:0 12px;
+  align-content:center; text-align:left; padding:0 11px;
   gap:5px 2px; color:#e5e7ee; font-weight:600; background:#e2ebff06;
   border:1px solid #d2d7e022; border-radius:11px
 }
+#sound-list button:focus-visible { outline-offset:-3px }
+#sound-list span { white-space:nowrap }
 #sound-list canvas { grid-column:1/-1; grid-row:2; width:min(100%,108px); height:21px; opacity:.72 }
 #sound-list [aria-pressed=false] svg { visibility:hidden }
 #sound-list [aria-pressed=true] {
@@ -1626,7 +1637,7 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 #sound-list [aria-pressed=true] canvas { opacity:1 }
 .timbre-group { margin:2px 0 0 }
 .timbre-group b { font-size:.83rem; font-weight:600; color:#bcc2cc }
-#sound-sets { flex:1; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px }
+#sound-sets { flex:1; grid-template-columns:repeat(8,minmax(0,1fr)); gap:5px }
 #sound-sets button { font-size:.81rem; font-weight:600 }
 .timbre-bottom { border-top:1px solid var(--border); padding-top:14px; gap:5px }
 #sound-compare { min-width:126px; padding:0 11px; font-size:.86rem }
@@ -1639,7 +1650,7 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   #sound-play:hover { background-color:#ffdcaa }
   #voice-browser:hover { color:var(--gold) }
 }
-@media(max-width:670px),(max-height:700px) {
+@media(max-width:710px),(max-height:700px) {
   #dialog:has(#sounds) { padding:12px 14px 14px; max-height:calc(100dvh - 12px); border-radius:18px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:7px }
   #dialog:has(#sounds) h2 { font-size:1.35rem }
@@ -1654,7 +1665,7 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   #sound-planets button { border-radius:8px }
   #sound-planets .changed:after { right:3px; top:3px }
   #sound-list { gap:5px }
-  #sound-list button { padding:0 9px; gap:4px; height:53px }
+  #sound-list button { padding:0 7px; gap:3px }
   #sound-list canvas { height:17px }
   #sound-list svg { width:13px }
   .timbre-group { margin-top:0; gap:7px }
@@ -1664,15 +1675,17 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   #sound-compare { min-width:108px; font-size:.8rem }
   #sound-apply { font-size:.84rem }
 }
-@media(max-width:619px) and (min-height:561px),(max-width:549px) {
+/* Two columns keep full instrument names on portrait phones. */
+@media(max-width:619px) and (min-height:621px),(max-width:549px) {
+  #dialog:has(#sounds) { height:906px }
   #sound-list { grid-template-columns:repeat(2,minmax(0,1fr)) }
-  #sound-list button { display:flex; text-align:left; justify-content:space-between; height:clamp(42px,calc((100dvh - 446px)/8),46px) }
+  #sound-list button { display:flex; text-align:left; justify-content:space-between }
   #sound-list canvas { margin-left:auto; width:68px; min-width:0; height:19px }
-  #sound-sets { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #sound-sets { grid-template-columns:repeat(4,minmax(0,1fr)) }
   #sound-compare,#sound-apply { min-height:42px }
   .timbre-title small { min-height:2.6em }
 }
-@media(max-width:619px) and (min-height:561px) and (max-height:784px),(max-width:549px) and (max-height:784px) {
+@media(max-width:619px) and (min-height:621px) and (max-height:784px),(max-width:549px) and (max-height:784px) {
   #dialog:has(#sounds) { padding:9px 12px 11px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:4px }
   #dialog:has(#sounds) #dismiss,#sound-play,#sound-volume { width:35px; height:35px }
@@ -1683,7 +1696,7 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   #sound-planets canvas { max-width:32px }
   #sound-planets button { padding:2px 0 }
   #sound-list,#sound-sets { gap:4px }
-  #sound-list button { height:clamp(31px,calc((100dvh - 380px)/8),44px); border-radius:9px }
+  #sound-list button { border-radius:9px }
   #sound-sets button { min-height:33px }
   .timbre-bottom { padding-top:7px }
   #sound-apply,#sound-compare { min-height:40px }
@@ -1692,14 +1705,14 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 @media(max-width:365px) {
   #dialog:has(#sounds) { padding-inline:10px }
   #sounds { font-size:.76rem }
-  #sound-list button { padding:0 6px; gap:3px }
+  #sound-list button { padding:0 5px; gap:3px }
   #sound-list canvas { width:35px; height:17px }
-  #sound-list svg { width:11px }
+  #sound-list svg { display:none }
   #sound-sets button { font-size:.73rem }
   #sound-compare { min-width:97px; padding:0 6px }
   #sound-reset { width:36px }
 }
-@media(max-width:619px) and (max-height:640px) and (min-height:561px),(max-width:549px) and (max-height:640px) {
+@media(max-width:619px) and (max-height:660px) and (min-height:621px),(max-width:549px) and (max-height:660px) {
   #dialog:has(#sounds) { padding:6px 10px 8px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:3px }
   #dialog:has(#sounds) #dismiss,#sound-play,#sound-volume { width:31px; height:31px }
@@ -1711,54 +1724,63 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   #sound-planets button { padding:0 }
   #sound-planets kbd { font-size:.68rem; padding:0 4px; border:0 }
   #sound-list,#sound-sets { gap:3px }
-  #sound-list button { height:clamp(30px,calc((100dvh - 328px)/8),39px) }
   #sound-sets button { min-height:29px }
   .timbre-bottom { padding-top:5px }
   #sound-compare,#sound-apply { min-height:35px }
   #sound-reset { height:35px }
 }
-@media(min-height:561px) and (max-height:615px) and (min-width:620px) {
-  #sound-list button { height:clamp(44px,calc((100dvh - 385px)/4),53px); gap:1px }
+/* Share the title bar with playback on the shortest portrait screens. */
+@media(max-width:549px) and (max-height:700px) {
+  #sounds { grid-template-rows:auto auto minmax(0,1fr) auto auto }
+  .timbre-top { position:absolute; top:8px; right:44px; gap:5px }
+  .timbre-title { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 }
-@media(max-height:560px) and (min-width:550px) {
+@media(max-height:620px) and (min-width:550px) {
   #dialog:has(#sounds) { width:min(842px,calc(100vw - 18px)); padding:8px 14px 12px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:4px }
-  #sounds { grid-template-columns: minmax(0,1fr) minmax(0,1.06fr); gap:6px 15px; align-items:center }
+  #sounds {
+    grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); gap:6px 15px; align-items:center;
+    grid-template-rows:auto auto minmax(0,1fr) auto
+  }
+  #sound-list { align-self:stretch }
   .timbre-label,#sound-list { grid-column:1/-1 }
   .timbre-label { margin:0 }
   .timbre-title small { min-height:2.6em; font-size:.69rem }
   .timbre-title strong { font-size:.93rem; line-height:1.24 }
   #sound-planets canvas { max-width:38px }
   #sound-planets button { padding:1px 0 }
-  #sound-list button { height:clamp(38px,calc((100dvh - 256px)/4),60px) }
-  #sound-sets { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
+  #sound-sets { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px }
   #sound-sets button { font-size:.78rem; min-height:31px }
   .timbre-bottom { border-top:0; padding-top:0; gap:4px }
   #sound-compare,#sound-apply { min-height:40px; padding:0 8px; min-width:0; flex:1 }
   #sound-reset { width:33px }
 }
-@media(max-height:438px) and (min-width:550px) {
+@media(max-height:470px) and (min-width:550px) {
   #dialog:has(#sounds) { padding:6px 11px 9px }
   #dialog:has(#sounds) #dismiss { height:32px; width:32px }
   #sounds { gap:4px 11px; font-size:.77rem }
-  #sound-list button { display:flex; gap:3px; justify-content:space-between; height:clamp(28px,calc((100dvh - 242px)/4),45px); padding:0 7px; border-radius:8px }
+  #sound-list button { display:flex; gap:3px; justify-content:space-between; padding:0 7px; border-radius:8px }
   #sound-list canvas { margin-left:auto; min-width:0; width:65px }
   #sound-list svg { width:12px }
   #sound-sets button { font-size:.72rem }
 }
-@media(max-height:354px) and (min-width:550px) {
+@media(max-height:360px) and (min-width:550px) {
   #dialog:has(#sounds) { padding:4px 10px 7px }
   #dialog:has(#sounds) h2 { font-size:1.18rem }
   #dialog:has(#sounds)>.panel-title { margin-bottom:1px }
   #dialog:has(#sounds) #dismiss { width:30px; height:30px }
   #sound-planets canvas { max-width:28px }
+  .timbre-title small { display:none }
+  #sound-play,#sound-volume { width:32px; height:32px }
+  #sounds { gap:3px 11px }
   .timbre-label strong,#sound-selected,#sound-pitch { font-size:.76rem }
-  #sound-list { gap:3px }
-  #sound-list button { height:clamp(27px,calc((100dvh - 206px)/4),38px) }
-  #sound-sets button { min-height:28px }
+  #sound-list { gap:3px; grid-auto-rows:minmax(24px,1fr) }
+  #sound-sets button { min-height:26px }
 }
-@media(max-height:438px) and (min-width:550px) and (max-width:629px) {
+@media(max-height:620px) and (min-width:550px) and (max-width:629px) {
   #sound-list button { padding:0 5px; gap:2px; font-size:.72rem }
+  #sound-list svg { display:none }
+  #sound-sets button { font-size:.72rem }
 }
 
 /* Station and ratings */
@@ -2543,7 +2565,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   'use strict';
   const names = ['Io', 'Rhea', 'Lyra', 'Mira', 'Atlas', 'Oberon', 'Vesta', 'Echo'];
   const voices = ['Piano', 'Harp', 'Glass', 'Cello', 'Marimba', 'Flute', 'Upright bass', 'Vibraphone',
-    'Electric piano', 'Clarinet', 'Violin', 'Kalimba', 'Warm pad', 'Synth bass', 'Pulse lead', 'Drum kit'];
+    'Electric piano', 'Clarinet', 'Violin', 'Kalimba', 'Warm pad', 'Synth bass', 'Pulse lead', 'Drum kit',
+    'Flugelhorn', 'Tenor sax', 'Nylon guitar', 'Celesta'];
   const drums = [36,38,42,46,37,39,45,51];
   const drumNames = ['Kick','Snare','Hi-hat','Open hat','Rim','Clap','Tom','Ride'];
   const notes = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -7453,7 +7476,7 @@ void main(){
   else root.OrbitaKeys=Keys;
 })(globalThis);
 
-/* The four electronic instruments are played from short, deterministic
+/* The synthesized instruments are played from short, deterministic
    oscillator banks. Both the live player and the renderer read these waves. */
 (function(root){
   'use strict';
@@ -7506,7 +7529,179 @@ void main(){
     }
     return {data,rate,hz:pitch(midi)};
   }
-  function oscillator(voice,midi) {
+  // New instruments use a second articulation on accented notes. Nothing in
+  // a note depends on the order in which the player visits the keys.
+  function random(seed) {
+    return () => {
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/2147483648-1;
+    };
+  }
+  function finish(data,hz) {
+    const n=Math.round(.42*rate);
+    let sum=0,peak=0;
+    for(let i=0;i<data.length;i++){
+      if (i<n) sum+=data[i]*data[i];
+      peak=Math.max(peak,Math.abs(data[i]));
+    }
+    const gain=Math.min(.16/Math.sqrt(sum/n),.86/peak);
+    const tail=Math.round(rate*.13);
+    for(let i=0;i<data.length;i++){
+      const end=Math.min(1,(data.length-1-i)/tail);
+      data[i]*=gain*end*end*(3-2*end);
+    }
+    return {data,hz,rate};
+  }
+
+  // A rounded brass bell and a single reed share an air stream. Build the
+  // open and covered spectra at each pitch, with the formants fixed in Hz.
+  // Lip pressure changes the blend continuously through the attack and tail.
+  function wind(hz,reed,accent) {
+    const rnd=random(Math.round(1000*hz)+(reed?971:71));
+    const data=new Float32Array(Math.round(rate*(reed?3.11:3.37)));
+    const soft=new Float32Array(1025),edge=new Float32Array(1025);
+    const band=(f,centre,width)=>Math.exp(-((f-centre)**2)/(width*width));
+    const maximum=Math.min(reed?38:29,Math.floor(11700/hz));
+    for(let h=1;h<=maximum;h++) {
+      const f=hz*h;
+      const shape=reed ?
+         .61+.81*band(f,480,250)+1.24*band(f,990,385)+1.23*band(f,2080,470)+.91*band(f,3240,530) :
+        .43+.59*band(f,570,380)+.64*band(f,865,590)+.28*band(f,1730,670);
+      const colour=reed?[1,1.16,.83,.68,.85,.58,.74,.56][(h-1)&7]:1;
+      const mass=h===1?1:shape*colour*h**(reed?-.59:-1.08)*Math.exp(-f/(reed?6200:2800));
+      const muted=mass*(h===1?1:Math.exp(-(h-1)*(reed?.19:.25)-f/(reed?3100:2300)));
+      const bright=mass*(h===1?1:(reed?1:1.04));
+      const phi=(reed?.181:.046)*rnd()+h*(reed?.108:.036);
+      for(let i=0;i<1024;i++){
+        const s=sin(i*h/1024+phi);
+        soft[i]+=muted*s;
+        edge[i]+=(bright-muted)*s;
+      }
+    }
+    soft[1024]=soft[0];edge[1024]=edge[0];
+    const cycle=(reed?5.41:4.89)+.23*rnd(), offset=.5*rnd();
+    let phase=0,level=0,colour=0,air=0,speed=hz/rate;
+    let low=0,high=0,flutter=0,drift=0,jet=0;
+    // Control curves run at 500 Hz. Interpolating both pressure and pitch
+    // keeps the changes smooth without expensive transcendentals per sample.
+    for(let i=0;i<data.length;i+=64) {
+      const t=(i+64)/rate;
+      flutter=.72*flutter+.28*rnd();
+      drift=.974*drift+.026*rnd();
+      const breathe=1-Math.exp(-Math.max(0,t-(reed?.009:.002))*(reed?64:39)*(accent?1.36:1));
+      const delayed=1-Math.exp(-Math.max(0,t-.16)*(reed?4.7:3.6));
+      const vib=delayed*sin(cycle*t+offset+.068*sin(1.17*t)+.019*sin(2.07*t));
+      const cents=(reed?-88:-32)*Math.exp(-t*(reed?26:40))+
+        (reed?11:4)*Math.exp(-t*9)+(reed?19:8)*vib+17*drift+3*flutter;
+      const breath=breathe*breathe*(1+.045*sin(1.19*t+offset)+.05*drift+.018*flutter+(reed?.047:.023)*vib);
+      const end=Math.max(0,t-(reed?1.82:2.06));
+      const sustain=Math.exp(-(reed?.47:.42)*t-3.4*end*end);
+      const attack=Math.exp(-9*t);
+      const bloom=reed?1-.14*band(t,.23,.14)+.087*band(t,.67,.28):.91+.14*band(t,.42,.27);
+      const amp=breath*sustain*bloom*(1+(accent?.17:.09)*attack);
+      const tone=Math.min(1,Math.max(0,breath*((accent?.96:.63)*Math.exp(-.54*t)+(reed?.37:.11)*attack)+(reed?.079:.033)*flutter));
+      const noise=(1-Math.exp(-145*t))*sustain*((reed?.32:.08)+(reed?.88:.26)*Math.exp(-53*t));
+      const da=(amp-level)/64,dc=(tone-colour)/64,dn=(noise-air)/64;
+      const ds=(hz/rate*2**(cents/1200)-speed)/64;
+      for(let j=i;j<Math.min(i+64,data.length);j++) {
+        const white=rnd();
+        low+=.138*(white-low);
+        high+=.589*(white-high);
+        jet+=.027*(white-jet);
+        const k=phase|0,x=phase-k;
+        const body=soft[k]+(soft[k+1]-soft[k])*x;
+        const lip=edge[k]+(edge[k+1]-edge[k])*x;
+        const tone=body+colour*lip;
+        data[j]=level*tone+air*((high-low)*(.8+.34*body)+jet*(reed?.56:.19)*lip);
+        phase+=1024*speed;
+        if(phase>=1024) phase-=1024;
+        level+=da;colour+=dc;air+=dn;speed+=ds;
+      }
+    }
+    return finish(data,hz);
+  }
+
+  // Karplus–Strong with a fractional all-pass delay. Its phase at the
+  // fundamental makes up the fraction of a sample missing from the loop.
+  // A symmetric low-pass damps the high modes without changing the tuning.
+  function nylon(hz,accent) {
+    const rnd=random(79021+Math.round(hz*11));
+    const duration=Math.min(4.1,3.8*(260/hz)**.16);
+    const data=new Float32Array(Math.round(rate*duration));
+    const period=rate/hz,n=Math.floor(period),omega=tau/period;
+    const frac=Math.tan(.5*omega*(period-n))/Math.tan(.5*omega);
+    const ap=(1-frac)/(1+frac);
+    const loss=Math.exp(-(1.24+.64*Math.sqrt(hz/330))/hz);
+    const k=Math.min(.46,.104/(hz*(1-Math.cos(omega))));
+    const line=new Float32Array(n);
+    const point=(accent?.172:.213)+rnd()*.028;
+    const modes=Math.min(64,Math.floor(11200/hz));
+    for(let h=1;h<=modes;h++) {
+      const weight=sin(point*h*.5)*h**(accent?-1.37:-1.55)*Math.exp(-((h*hz/4450)**2));
+      const phase=.045*rnd();
+      for(let i=0;i<n;i++) line[i]+=weight*sin(i*h/n+phase);
+    }
+    let previous=line[n-1],prevIn=previous,prevOut=previous,air=0,index=0;
+    for(let i=0;i<data.length;i++) {
+      const x=line[index],next=index+1===n?0:index+1;
+      const filtered=x+k*((previous+line[next])*.5-x);
+      const delay=prevIn+ap*(filtered-prevOut);
+      prevIn=filtered;prevOut=delay;previous=x;
+      line[index]=delay*loss;
+      index=next;
+      air+=.39*(rnd()-air);
+      const click=i<2400?(air*(accent?.25:.164)+.147*sin(i*182/rate)+.071*sin(i*293/rate))*Math.exp(-i/396):0;
+      data[i]=(x+click+.07*sin(i*1.003/period+.12)*Math.exp(-i*1.67/rate))*Math.min(1,i/94);
+    }
+    // Air cavity, top and bridge. The large modes are fixed to the body,
+    // so the strings resonate differently on either side of the sound hole.
+    for(const [f,width,gain] of [[99,23,.44],[188,42,.53],[281,63,.31],[471,130,.26],[833,250,.22]]) {
+      const r=Math.exp(-Math.PI*width/rate);
+      const a=2*r*Math.cos(tau*f/rate),b=r*r,g=(1-r)*gain;
+      let y1=0,y2=0,x1=0,x2=0;
+      for(let j=0;j<data.length;j++) {
+        const x=data[j],y=a*y1-b*y2+g*(x-x2);
+        data[j]+=y;
+        x2=x1;x1=x;y2=y1;y1=y;
+      }
+    }
+    return finish(data,hz);
+  }
+
+  // A felt hammer on a steel bar over a wooden resonator. The nearly
+  // coincident mode blooms as the higher, inharmonic modes die away.
+  function celesta(hz,accent) {
+    const rnd=random(Math.round(2900*hz));
+    const data=new Float32Array(Math.round(rate*Math.min(4.06,3.45*(520/hz)**.21)));
+    const damp=.77+.23*Math.sqrt(hz/520);
+    const hard=accent?1.16:.83;
+    for (const [ratio,amp,decay] of [
+      [1,1,1.62],[1.0028,.18,1.73],[2.995,.46*hard,3.8],[5.413,.31*hard,5.6],
+      [8.92,.225*hard,8.4],[13.17,.16*hard,18],[18.22,.091*hard,27]
+    ]) {
+      const f=ratio*hz;
+      if(f>11500)continue;
+      const omega=tau*f/rate,r=Math.exp(-decay*damp/rate);
+      const a=2*r*Math.cos(omega),b=r*r;
+      const start=amp*Math.exp(-f/9000);
+      let u=0,v=-Math.sin(omega)*start;
+      for(let i=0;i<data.length;i++) {
+        const y=a*u-b*v;
+        data[i]+=y;v=u;u=y;
+      }
+    }
+    let hammer=0;
+    for(let i=0;i<Math.min(1630,data.length);i++){
+      hammer+=.22*(rnd()-hammer);
+      const knock=.11*hammer+.078*sin(i*782/rate)+.062*sin(i*487/rate);
+      data[i]=(data[i]+knock*Math.exp(-i/245))*Math.min(1,i/(accent?51:82));
+    }
+    return finish(data,hz);
+  }
+  function oscillator(voice,midi,accent=false) {
+    if (voice===16||voice===17) return wind(pitch(midi),voice===17,accent);
+    if (voice===18) return nylon(pitch(midi),accent);
+    if (voice===19) return celesta(pitch(midi),accent);
     if (voice===15) return drum(midi);
     const hz=pitch(midi), pad=voice===12, bass=voice===13;
     const duration=pad?5.8:bass?2.45:3.3;
@@ -7544,6 +7739,7 @@ void main(){
   // Half-octave zones maintain the same envelope and chorus rate across
   // registers without retaining a separate five-second pad for every key.
   function zone(voice,midi=60) {
+    if(voice===16||voice===17) return 4*Math.round(midi/4);
     return voice===15?(keys.includes(midi)?midi:38):6*Math.round(midi/6);
   }
   root.OrbitaSynth={oscillator,zone};
@@ -7610,7 +7806,11 @@ void main(){
     { onset: .016, level: .093, softenAbove: 60 }, // clarinet
     { onset: .014, level: .076, softenAbove: 59 }, // violin
     { onset: .012, level: .127, softenAbove: 58 }, // kalimba
-    { softenAbove: 67 }, {}, { softenAbove: 65 }, {}
+    { softenAbove: 67 }, {}, { softenAbove: 65 }, {},
+    { softenAbove: 61 }, // flugelhorn
+    { softenAbove: 58 }, // tenor sax
+    { softenAbove: 65 }, // nylon guitar
+    { softenAbove: 62 }  // celesta
   ];
   const takes = [];
   const anchors = new Map();
@@ -7626,14 +7826,14 @@ void main(){
     }
   };
 
-  function synth(ctx,voice,midi) {
+  function synth(ctx,voice,midi,accent) {
     const key=window.OrbitaSynth.zone(voice,midi);
-    const id=(ctx===memory?'pcm/':'')+voice+'/'+key;
+    const id=(ctx===memory?'pcm/':'')+voice+'/'+key+(accent?'+':'');
     if (anchors.has(id)) return anchors.get(id);
-    const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key);
+    const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key,accent);
     const buffer=ctx.createBuffer(1,data.length,rate);
     buffer.copyToChannel(data,0);
-    const result={buffer,hz,trim:[.88,.75,.86,1][voice-12]};
+    const result={buffer,hz,trim:[.88,.75,.86,1,.57,.53,.86,.75][voice-12]};
     anchors.set(id,result);
     return result;
   }
@@ -7816,7 +8016,8 @@ void main(){
   function parameters(ctx, event) {
     const { midi, voice, velocity = 1, pan = 0 } = event;
     const pitch = 440 * 2 ** ((clamp(midi, 24, 96) - 69) / 12);
-    const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96)) :
+    const accent = voice>=16 && velocity>=.68;
+    const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96),accent) :
       anchor(ctx, voice, Math.round(Math.log2(pitch / take(voice).hz)));
     const speed = voice===15?1:pitch / sample.hz;
     const tilt = voice===15?0:clamp(60 - midi, -24, 22) / 48;
@@ -7824,13 +8025,13 @@ void main(){
     const { softenAbove } = voicing[voice];
     const treble = softenAbove === undefined ? 0 : clamp((midi - softenAbove) / 42, 0, .54);
     const gain = sample.trim * clamp(velocity) * 2 ** (tilt - treble);
-    return { buffer: sample.buffer, speed, gain, pan: clamp(pan, -1, 1) };
+    return { buffer: sample.buffer, speed, gain, accent, pan: clamp(pan, -1, 1) };
   }
   // The key-up time is in seconds at the current tempo. Let each instrument
   // ring out briefly after key-up, just as a damper lands on a string.
   function envelope(event) {
     const hold=Number.isFinite(event.hold)&&event.hold>0 ? event.hold : Infinity;
-    const release=event.voice===12?.145:[3,5,9,10].includes(event.voice)?.056:
+    const release=event.voice===12?.145:event.voice===19?.075:[3,5,9,10,16,17].includes(event.voice)?.056:
       [13,14,15].includes(event.voice)?.019:.045;
     return {hold,release};
   }
@@ -7926,7 +8127,7 @@ void main(){
       if (event.velocity <= 0 || !Number.isFinite(event.midi)) continue;
       const start = Math.round(rate * event.time);
       const params = parameters(ctx, event);
-      const key = event.voice + '/' + event.midi;
+      const key = event.voice + '/' + event.midi + (params.accent?'+':'');
       if (!stems.has(key)) {
         stems.set(key, resample(params, rate));
         await paint();
@@ -8938,8 +9139,11 @@ void main(){
   // Zero-based GM programs and note lengths in beats, in score voice order.
   // Piano, harp, glass, cello, marimba, flute, acoustic bass, vibraphone.
   // Electric piano, clarinet, violin, kalimba, warm pad, synth bass, pulse lead, drums.
-  const programs = [0, 46, 98, 42, 12, 73, 32, 11, 4, 71, 40, 108, 89, 38, 80];
-  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2, 1.5, 1.5, 2, 1, 4, .75, .75, .25];
+  // Flugelhorn, tenor sax, nylon guitar, celesta. Drums have no program.
+  const programs = [0, 46, 98, 42, 12, 73, 32, 11, 4, 71, 40, 108, 89, 38, 80, null,
+    56, 66, 24, 8];
+  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2, 1.5, 1.5, 2, 1, 4, .75, .75, .25,
+    1.5, 1.5, 1.25, 2];
   const u16 = n => [n >>> 8, n & 255];
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
@@ -14918,11 +15122,14 @@ void main(){
     {name:'Octet',voices:[2,5,7,0,1,4,3,6]},
     {name:'Cinema',voices:[10,10,9,0,1,12,3,6]},
     {name:'Retro',voices:[14,8,14,12,8,12,13,13]},
-    {name:'Lo-fi',voices:[11,7,8,9,8,12,6,6]}
+    {name:'Lo-fi',voices:[11,7,8,9,8,12,6,6]},
+    {name:'Latin',voices:[16,17,18,0,18,4,6,6]},
+    {name:'Nocturne',voices:[19,5,10,19,0,18,3,6]}
   ];
   const color=[
     '#f3c58d','#9fd2cc','#b5b8f2','#e99377','#e6ac8b','#88c9ec','#c19ae7','#9ed2a4',
-    '#ffc37c','#9dc1ff','#eeaabb','#ebd396','#b3a5fc','#86d1ab','#88d3e6','#fa9b81'
+    '#ffc37c','#9dc1ff','#eeaabb','#ebd396','#b3a5fc','#86d1ab','#88d3e6','#fa9b81',
+    '#ffc170','#eb9da5','#eba27a','#a7e4ff'
   ];
   function wave(canvas,i) {
     const bins=OrbitaAudio.envelope(i);
@@ -15111,13 +15318,14 @@ void main(){
         b.title=planet.name+' · '+S.noteLabel(current,planet)+' · '+S.voices[planet.voice];
         b.setAttribute('aria-label',b.lastChild.textContent+' · '+b.title);
       });
-      const browsing=$('sound-list').contains(document.activeElement);
+      const list=$('sound-list'), selected=$('sound-'+p.voice);
       S.voices.forEach((_,i)=>{
         const b=$('sound-'+i);
         b.setAttribute('aria-pressed',i===p.voice);
         b.tabIndex=i===p.voice?0:-1;
       });
-      if (browsing) $('sound-'+p.voice).focus({preventScroll:true});
+      if (list.contains(document.activeElement)) selected.focus({preventScroll:true});
+      if (list.scrollHeight>list.clientHeight+1) selected.scrollIntoView({block:'nearest'});
       sets.forEach((_,i)=>$('sound-set-'+i).setAttribute('aria-pressed',!this.compare&&this.preset===i));
       const clean=same(this.original,this.mix);
       $('sound-compare').setAttribute('aria-pressed',this.compare);

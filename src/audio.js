@@ -59,7 +59,11 @@
     { onset: .016, level: .093, softenAbove: 60 }, // clarinet
     { onset: .014, level: .076, softenAbove: 59 }, // violin
     { onset: .012, level: .127, softenAbove: 58 }, // kalimba
-    { softenAbove: 67 }, {}, { softenAbove: 65 }, {}
+    { softenAbove: 67 }, {}, { softenAbove: 65 }, {},
+    { softenAbove: 61 }, // flugelhorn
+    { softenAbove: 58 }, // tenor sax
+    { softenAbove: 65 }, // nylon guitar
+    { softenAbove: 62 }  // celesta
   ];
   const takes = [];
   const anchors = new Map();
@@ -75,14 +79,14 @@
     }
   };
 
-  function synth(ctx,voice,midi) {
+  function synth(ctx,voice,midi,accent) {
     const key=window.OrbitaSynth.zone(voice,midi);
-    const id=(ctx===memory?'pcm/':'')+voice+'/'+key;
+    const id=(ctx===memory?'pcm/':'')+voice+'/'+key+(accent?'+':'');
     if (anchors.has(id)) return anchors.get(id);
-    const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key);
+    const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key,accent);
     const buffer=ctx.createBuffer(1,data.length,rate);
     buffer.copyToChannel(data,0);
-    const result={buffer,hz,trim:[.88,.75,.86,1][voice-12]};
+    const result={buffer,hz,trim:[.88,.75,.86,1,.57,.53,.86,.75][voice-12]};
     anchors.set(id,result);
     return result;
   }
@@ -265,7 +269,8 @@
   function parameters(ctx, event) {
     const { midi, voice, velocity = 1, pan = 0 } = event;
     const pitch = 440 * 2 ** ((clamp(midi, 24, 96) - 69) / 12);
-    const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96)) :
+    const accent = voice>=16 && velocity>=.68;
+    const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96),accent) :
       anchor(ctx, voice, Math.round(Math.log2(pitch / take(voice).hz)));
     const speed = voice===15?1:pitch / sample.hz;
     const tilt = voice===15?0:clamp(60 - midi, -24, 22) / 48;
@@ -273,13 +278,13 @@
     const { softenAbove } = voicing[voice];
     const treble = softenAbove === undefined ? 0 : clamp((midi - softenAbove) / 42, 0, .54);
     const gain = sample.trim * clamp(velocity) * 2 ** (tilt - treble);
-    return { buffer: sample.buffer, speed, gain, pan: clamp(pan, -1, 1) };
+    return { buffer: sample.buffer, speed, gain, accent, pan: clamp(pan, -1, 1) };
   }
   // The key-up time is in seconds at the current tempo. Let each instrument
   // ring out briefly after key-up, just as a damper lands on a string.
   function envelope(event) {
     const hold=Number.isFinite(event.hold)&&event.hold>0 ? event.hold : Infinity;
-    const release=event.voice===12?.145:[3,5,9,10].includes(event.voice)?.056:
+    const release=event.voice===12?.145:event.voice===19?.075:[3,5,9,10,16,17].includes(event.voice)?.056:
       [13,14,15].includes(event.voice)?.019:.045;
     return {hold,release};
   }
@@ -375,7 +380,7 @@
       if (event.velocity <= 0 || !Number.isFinite(event.midi)) continue;
       const start = Math.round(rate * event.time);
       const params = parameters(ctx, event);
-      const key = event.voice + '/' + event.midi;
+      const key = event.voice + '/' + event.midi + (params.accent?'+':'');
       if (!stems.has(key)) {
         stems.set(key, resample(params, rate));
         await paint();
