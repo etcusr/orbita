@@ -14,6 +14,11 @@
   const dialog=$('dialog');
   const modalBody=$('dialog-body');
   const prefs='orbita.v1.';
+  // Both URLs share one local library. A downloaded edition can be used
+  // independently even if its sibling is not present on the same device.
+  if (location.protocol==='file:') {
+    $('language').href='https://etcusr.github.io/orbita/'+($('language').hreflang==='en'?'en/':'');
+  }
   function read(key,fallback) {
     try { return JSON.parse(localStorage.getItem(prefs+key)) ?? fallback; }
     catch { return fallback; }
@@ -39,6 +44,11 @@
       index=Number.isInteger(draft.index)&&S.presets[draft.index]?draft.index:0;
       origin=['preset','saved','generated','file','studio'].includes(draft.origin)?draft.origin:'file';
       dirty=!!draft.dirty;
+      if (origin==='preset'&&!dirty) {
+        const preset=S.presets[index];
+        const compare=s=>JSON.stringify(s,(key,value)=>key==='name'?undefined:value);
+        if (compare(score)===compare(S.validate(preset))) score=S.clone(preset);
+      }
       lastWork=S.clone({score,index,dirty,origin});
     } catch { /* Start with the first piece when a draft came from another format. */ }
   }

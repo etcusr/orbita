@@ -1,4 +1,4 @@
-/* Орбита • The live instrument and the offline renderer share one signal path. */
+/* Orbita • The live instrument and the offline renderer share one signal path. */
 (() => {
   'use strict';
 

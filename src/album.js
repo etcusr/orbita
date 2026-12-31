@@ -1,4 +1,4 @@
-/* До рассвета · six original performances for the Orbita keyboard.
+/* Before Dawn · six original performances for the Orbita keyboard.
    Read each row from left to right as eighth notes. Numbers are the visible
    keys, adjacent numbers a chord, a slash divides one pulse, a dot is a rest.
    The accents, tiny timing offsets and the independent orbits are part of

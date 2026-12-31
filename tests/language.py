@@ -1,0 +1,344 @@
+"""English bundle, sharing and language changes. Run python3 -B tests/language.py."""
+import json
+import re
+import wave
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+from browser import ROOT, ERRORS, NETWORK, export, open_test, state
+from listening import queue, seek
+
+RU = 'https://orbita.test/'
+EN = RU + 'en/'
+PUBLIC = 'https://etcusr.github.io/orbita/en/'
+FILES = {RU: ROOT / 'index.html', EN: ROOT / 'en/index.html'}
+ALBUM = ['Still Water', 'Paper Kite', 'Balcony on the Moon', 'Radio Beacon', 'Polar Night', 'Morning Tram']
+CYRILLIC = re.compile(r'[\u0400-\u04ff]')
+LAYOUT = 'ФЫВАПРОЛ'
+
+
+def english(page, *user_text, layout=False):
+    """Scan translated text and accessible labels, including collapsed panels.
+
+    Inspect direct text nodes so a user title never exempts the surrounding
+    panel. Script bodies and JSON payloads are not interface copy.
+    """
+    expect(page.locator('html')).to_have_attribute('lang', 'en')
+    assert 'Orbita' in page.title(), page.title()
+    strings = page.evaluate(r"""() => {
+        const found=[];
+        for (const el of document.querySelectorAll('title,meta,body,body *')) {
+            if (el.matches('script,style')) continue;
+            function check(field, text) {
+                if (text && /[\u0400-\u04ff]/.test(text))
+                    found.push([el.id || el.tagName, field, text, !!el.closest('#language')]);
+            }
+            for (const n of el.childNodes) if (n.nodeType===3) check('text',n.data);
+            for (const attr of ['aria-label','aria-description','aria-valuetext','alt','title','placeholder','content'])
+                check(attr,el.getAttribute(attr));
+            if (el.matches('input[type="text"],textarea')) check('value',el.value);
+        }
+        const metadata=navigator.mediaSession?.metadata;
+        if (metadata) for (const field of ['title','artist','album']) {
+            const text=metadata[field];
+            if (/[\u0400-\u04ff]/.test(text)) found.push(['media',field,text,false]);
+        }
+        return found;
+    }""")
+    unexpected = []
+    for element, field, value, switch in strings:
+        rest = value.replace(LAYOUT, '')
+        if switch:
+            rest = re.sub('Русский', '', rest, flags=re.I)
+        if layout:
+            rest = re.sub(r'(?<![А-Яа-яЁё])[ФЫВАПРОЛ](?![А-Яа-яЁё])', '', rest)
+        for phrase in user_text:
+            rest = rest.replace(phrase, '')
+        if CYRILLIC.search(rest):
+            unexpected.append((element, field, value))
+    assert not unexpected, (page.url, unexpected[:20])
+
+
+def website(browser):
+    ctx = browser.new_context(offline=True, viewport=dict(width=1366, height=800))
+
+    def serve(route):
+        target = route.request.url.partition('#')[0]
+        if target in FILES and route.request.resource_type == 'document':
+            route.fulfill(path=FILES[target], content_type='text/html; charset=utf-8')
+        else:
+            route.abort()
+
+    ctx.route('https://orbita.test/**', serve)
+    # Copy commands stay in this document, away from the system clipboard.
+    ctx.add_init_script("""Object.defineProperty(navigator,'clipboard',
+        {value:{writeText:async text=>{window.copied=text;}}})""")
+    return ctx
+
+
+def switch(page, destination):
+    link = page.locator('#language')
+    expect(link).to_be_visible()
+    label = link.evaluate("e=>[e.textContent,e.title,e.getAttribute('aria-label')].join(' ')")
+    assert re.search(r'English|\bEN\b' if destination == EN else r'Русский|\bRU\b', label, re.I), label
+    target = urlsplit(link.evaluate('e=>e.href'))
+    assert (target.scheme, target.netloc, target.path) == ('https', 'orbita.test', urlsplit(destination).path)
+    link.click()
+    expect(page.locator('html')).to_have_attribute('lang', 'en' if destination == EN else 'ru')
+    expect(page.locator('#bodies button').last).to_be_visible()
+
+
+def album(browser):
+    with website(browser) as ctx:
+        page = open_test(ctx, EN)
+        expect(page.locator('#title')).to_have_text(ALBUM[0])
+        expect(page.locator('#queue-open')).to_have_accessible_name('Queue')
+        play = page.locator('#play')
+        expect(play).to_have_attribute('aria-label', 'Pause')
+        play.click()
+        expect(play).to_have_attribute('aria-label', 'Play')
+        english(page)
+        page.keyboard.press('q')
+        expect(page.locator('#dialog-title')).to_have_text('Queue')
+        expect(page.locator('#q-items .q-row b')).to_have_text(ALBUM)
+        expect(page.locator('#q-download')).to_be_visible()
+        expect(page.locator('#q-download')).to_have_attribute('href', '../examples/dawn-en.m4a')
+        page.click('#q-link')
+        assert page.evaluate('window.copied') == PUBLIC + '#track=water'
+        page.click('#q-edit')
+        expect(page.locator('#q-pick')).to_have_text('Add tracks')
+        expect(page.locator('#q-only')).to_have_text('Keep only this')
+        english(page)
+        page.click('#q-pick')
+        page.click('#q-classic')
+        expect(page.locator('#q-items .q-row')).to_have_count(8)
+        english(page)
+        page.click('#dismiss')
+        page.goto(EN + '#mix=beacon,polar,beacon')
+        expect(page.locator('#title')).to_have_text('Radio Beacon')
+        page.click('#queue-open')
+        expect(page.locator('#q-items .q-row b')).to_have_text(['Radio Beacon', 'Polar Night', 'Radio Beacon'])
+        page.click('#q-link')
+        assert page.evaluate('window.copied') == PUBLIC + '#track=beacon'
+        page.click('#q-edit')
+        page.click('#q-share-list')
+        assert page.evaluate('window.copied') == PUBLIC + '#mix=beacon,polar,beacon'
+        with page.expect_download() as downloaded:
+            page.click('#q-file-save')
+        assert json.loads(downloaded.value.path().read_text()) == dict(orbita=1, queue=['beacon','polar','beacon'])
+        page.set_input_files('#q-file', dict(name='invalid.json', mimeType='application/json', buffer=b'{}'))
+        expect(page.locator('#q-info')).to_contain_text('JSON')
+        english(page)
+    print('English titles, album download, track links and shared queue passed')
+
+
+def language_changes(browser):
+    with website(browser) as ctx:
+        page = open_test(ctx, RU + '#studio')
+        name = 'Мой черновик & Sky'
+        page.click('#save')
+        page.fill('#save-name', name)
+        page.click('#commit')
+        expect(page.locator('#title')).to_have_text(name)
+        saved = state(page)
+        page.keyboard.press('p')
+        page.keyboard.press('Digit4')
+        page.click('#loop-close')
+        draft = state(page)
+        assert draft['dirty'] and draft['score'] != saved['score']
+
+        page.click('#queue-open')
+        page.click('#q-add')
+        page.click('#q-item-1')
+        expect(page.locator('#play')).to_have_attribute('aria-label', 'Пауза')
+        page.click('#q-play')
+        page.click('#q-repeat')
+        seek(page, 12, '#q-seek')
+        page.click('#dismiss')
+        original = queue(page)
+        assert original['active'] and original['paused'] and original['repeat']
+        assert original['items'][-1] == {'score': draft['score']}
+        assert original['index'] == 1 and original['source'] == 'mix'
+        for url, title, action in [(EN, 'Paper Kite', 'Play'), (RU, 'Бумажный змей', 'Играть')]:
+            switch(page, url)
+            expect(page.locator('#title')).to_have_text(title)
+            expect(page.locator('#play')).to_have_attribute('aria-label', action)
+            expect(page.locator('#clock')).to_have_text('00:12')
+            assert queue(page) == original
+            assert state(page) == draft
+            if url == EN:
+                page.click('#queue-open')
+                expect(page.locator('#q-mix')).to_have_text('My mix')
+                expect(page.locator('#q-items .q-row b').last).to_have_text(name)
+                english(page, name)
+                page.click('#dismiss')
+
+        page.click('#queue-open')
+        page.click('#q-draft')
+        expect(page.locator('#title')).to_have_text(name)
+        switch(page, EN)
+        expect(page.locator('#title')).to_have_text(name)
+        assert state(page) == draft
+        page.click('#library')
+        expect(page.locator('#list b')).to_have_text(name)
+        english(page, name, *(p['name'] for p in draft['score']['planets']))
+        page.click('#list .entry button:first-child')
+        assert state(page)['score'] == saved['score']
+    print('RU → EN → RU kept the paused mix, exact position, saved system and separate working draft')
+
+
+def studio(page):
+    expect(page.locator('#title')).to_have_text('Cassiopeia')
+    expect(page.locator('#play')).to_have_attribute('aria-label', 'Play')
+    english(page)
+    page.click('#help')
+    expect(page.locator('.instructions')).to_contain_text('Before Dawn')
+    expect(page.locator('.shortcuts')).to_contain_text('Shift')
+    english(page)
+    page.click('#got-it')
+    page.click('#keyboard')
+    layouts = page.locator('#layouts button')
+    expect(layouts).to_have_text(['12345678', 'ASDFGHJK', LAYOUT])
+    layouts.nth(2).click()
+    expect(page.locator('#mapped kbd')).to_have_text(list(LAYOUT[:6]))
+    english(page, layout=True)
+    layouts.nth(1).click()
+    page.click('#ready')
+    page.keyboard.down('KeyF')
+    expect(page.locator('#pads .held kbd')).to_have_text('F')
+    page.keyboard.up('KeyF')
+    page.keyboard.press('Shift+KeyS')
+    expect(page.locator('#voice')).to_be_focused()
+    expect(page.locator('#voice option')).to_have_count(5)
+    page.select_option('#voice', '4')
+    expect(page.locator('#voice option:checked')).to_have_text('Marimba')
+    page.click('#steps button:first-child')
+    english(page)
+    page.click('#close-editor')
+    page.keyboard.press('e')
+    expect(page.locator('#echo-desk')).to_be_visible()
+    page.click('#ear')
+    english(page)
+    page.keyboard.press('Escape')
+    page.keyboard.press('p')
+    page.keyboard.press('KeyA')
+    # Playwright sends code Numpad2 with key ArrowDown, like Num Lock off.
+    # The focused roll must let it reach the instrument as a physical key.
+    page.keyboard.press('Numpad2')
+    assert state(page)['score']['loop']['notes'] == [dict(id=0, beat=0), dict(id=1, beat=.25)]
+    roll = page.locator('#piano-roll')
+    roll.press('Home')
+    roll.press('BracketLeft')
+    notes = state(page)['score']['loop']['notes']
+    assert notes == [dict(id=0, beat=0, strength=90), dict(id=1, beat=.25)], notes
+    expect(page.locator('#loop-count')).to_have_text(re.compile(r'2 notes', re.I))
+    english(page)
+    page.click('#loop-close')
+    page.keyboard.press('Space')
+    expect(page.locator('#play')).to_have_attribute('aria-label', 'Pause')
+    page.keyboard.press('Space')
+    expect(page.locator('#play')).to_have_attribute('aria-label', 'Play')
+
+    name = 'Clear Sky'
+    page.click('#save')
+    page.fill('#save-name', name)
+    english(page)
+    page.click('#commit')
+    expect(page.locator('#title')).to_have_text(name)
+    saved = state(page)
+    page.reload()
+    expect(page.locator('#title')).to_have_text(name)
+    assert state(page) == saved
+    page.click('#library')
+    expect(page.locator('#list b')).to_have_text(name)
+    page.click('#originals')
+    expect(page.locator('#list .entry')).to_have_count(8)
+    english(page)
+    page.set_input_files('#open-file', dict(name='invalid.json', mimeType='application/json', buffer=b'{}'))
+    expect(page.locator('#import-error')).to_be_visible()
+    english(page)
+    page.click('#dismiss')
+    page.click('#shuffle')
+    assert state(page)['origin'] == 'generated'
+    english(page)
+    page.click('#undo')
+    assert state(page) == saved
+    print('Standalone English studio, help, physical layouts, instrument, Echo, roll and save passed')
+
+
+def exports(ctx, page, folder):
+    piece = state(page)['score']
+    page.click('#export')
+    for kind in ['wav', 'mid', 'json', 'html', 'video']:
+        page.click(f'[data-type="{kind}"]')
+        expect(page.locator('#output-type')).not_to_be_empty()
+        english(page)
+    # Inspect the final localized capability message as well as the preview.
+    # tests/video.py separately exercises cancellation and audio/video decoding.
+    page.wait_for_function("""() => !document.querySelector('#download').disabled ||
+        document.querySelector('#film-poster').hidden""", timeout=15000)
+    english(page)
+    if page.is_enabled('#download'):
+        page.click('[data-seconds="15"]')
+        with page.expect_download(timeout=90000) as clip:
+            page.click('#download')
+        with clip.value.path().open('rb') as stream:
+            head = stream.read(12)
+        assert head[4:8] == b'ftyp' or head.startswith(b'\x1aE\xdf\xa3')
+        print('English video export passed', clip.value.suggested_filename)
+    else:
+        expect(page.locator('#output-type')).to_contain_text(re.compile('video|browser|encoder', re.I))
+        page.click('#dismiss')
+        print('Video encoder unavailable, checked the English fallback')
+    assert json.loads(export(page, 'json', folder).read_text()) == dict(orbita=1, score=piece)
+    with wave.open(str(export(page, 'wav', folder))) as sound:
+        assert (sound.getnchannels(), sound.getframerate(), sound.getnframes()) == (2, 44100, 15*44100)
+    midi = export(page, 'mid', folder).read_bytes()
+    assert midi.startswith(b'MThd')
+    # The short names in this fixture all fit a single MIDI length byte.
+    offset = 14
+    for _ in range(int.from_bytes(midi[10:12], 'big')):
+        assert midi[offset:offset+4] == b'MTrk'
+        start = offset + 8
+        assert midi[start:start+3] == b'\x00\xff\x03'
+        name = midi[start+4:start+4+midi[start+3]].decode('utf-8')
+        assert not CYRILLIC.search(name), name
+        offset = start + int.from_bytes(midi[offset+4:start], 'big')
+    assert offset == len(midi)
+
+    greeting = 'For you, <moon> & stars.\nСлышишь?'
+    card = export(page, 'html', folder, greeting)
+    other = open_test(ctx, card.as_uri())
+    assert other.text_content('#message') == greeting
+    expect(other.locator('#title')).to_have_text(piece['name'])
+    english(other, greeting)
+    other.click('#listen-card')
+    expect(other.locator('#play-label')).to_have_text('Pause')
+    other.keyboard.press('Space')
+    expect(other.locator('#play-label')).not_to_have_text('Pause')
+    english(other, greeting)
+    other.close()
+    page.click('#next')
+    page.click('#library')
+    page.set_input_files('#open-file', card)
+    expect(page.locator('#dialog')).to_be_hidden()
+    assert state(page)['score'] == piece
+    english(page)
+    print('English export controls, available formats, playable postcard and reimport passed')
+
+
+if __name__ == '__main__':
+    with TemporaryDirectory() as temp, sync_playwright() as pw:
+        with pw.chromium.launch(args=['--mute-audio', '--autoplay-policy=no-user-gesture-required']) as browser:
+            album(browser)
+            language_changes(browser)
+            with browser.new_context(offline=True, viewport=dict(width=1366, height=800)) as context:
+                page = open_test(context, FILES[EN].as_uri() + '#studio')
+                studio(page)
+                exports(context, page, Path(temp))
+    assert not ERRORS, ERRORS
+    unexpected = [url for url in NETWORK if url.partition('#')[0] not in FILES]
+    assert not unexpected, unexpected
+    print('No JS errors or unexpected network requests')

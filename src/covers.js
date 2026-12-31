@@ -11,7 +11,6 @@
   function seedOf(name) {
     let n=901;
     for (const c of name) n=Math.imul(n ^ c.codePointAt(0),16777619) >>> 0;
-    if(catalog.has(name)) return n;
     // Consecutively numbered saves should not get near-identical layouts.
     n=Math.imul(n^(n>>>16),0x7feb352d);
     n=Math.imul(n^(n>>>15),0x846ca68b);
@@ -772,12 +771,13 @@
     p.star(379,81,12,'#ff4549');
   }
 
+  // Match the original paintings across editions, regardless of title language.
   const catalog=new Map([
-    ['Тихая вода',water], ['Бумажный змей',kite], ['Балкон на Луну',balcony],
-    ['Радиомаяк',beacon], ['Полярная ночь',aurora], ['Утренний трамвай',tram],
-    ['Кассиопея',cassiopeia], ['Лунный сад',garden], ['Персеиды',perseids],
-    ['Иней',frost], ['Затмение',eclipse], ['Гелиос',helios],
-    ['Первый свет',dawn], ['После полуночи',midnight]
+    ['Тихая вода',{paint:water,seed:2182751981}], ['Бумажный змей',{paint:kite,seed:2137771217}], ['Балкон на Луну',{paint:balcony,seed:2591581741}],
+    ['Радиомаяк',{paint:beacon,seed:310333232}], ['Полярная ночь',{paint:aurora,seed:571883452}], ['Утренний трамвай',{paint:tram,seed:435484493}],
+    ['Кассиопея',{paint:cassiopeia,seed:2988423384}], ['Лунный сад',{paint:garden,seed:2326195186}], ['Персеиды',{paint:perseids,seed:3835238026}],
+    ['Иней',{paint:frost,seed:51148392}], ['Затмение',{paint:eclipse,seed:2599452809}], ['Гелиос',{paint:helios,seed:665600283}],
+    ['Первый свет',{paint:dawn,seed:498914329}], ['После полуночи',{paint:midnight,seed:3145750946}]
   ]);
 
   function generated(p) {
@@ -838,8 +838,9 @@
     } else {
       const buffer=document.createElement('canvas');
       buffer.width=buffer.height=size;
-      const p=new Painting(buffer,seedOf(name));
-      (catalog.get(name) || generated)(p);
+      const cover=catalog.get(name);
+      const p=new Painting(buffer,cover?.seed??seedOf(name));
+      (cover?.paint || generated)(p);
       p.finish();
       entry={buffer,mirror:p.mirror};
       pixels+=size*size;

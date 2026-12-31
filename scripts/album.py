@@ -1,4 +1,6 @@
-"""Render the complete Orbita cycle to .scratch/record/dawn.m4a on macOS."""
+"""Render Orbita on macOS, or use --english to relabel examples/dawn.m4a without encoding."""
+import argparse
+import json
 from array import array
 from base64 import b64decode
 from pathlib import Path
@@ -7,9 +9,6 @@ import subprocess
 from tempfile import TemporaryDirectory
 import wave
 
-from playwright.sync_api import sync_playwright
-
-
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / '.scratch' / 'record'
 RATE = 44100
@@ -17,6 +16,8 @@ TAIL = 1.75  # Fade duration used by OrbitaAudio.render.
 
 
 def record(folder):
+    from playwright.sync_api import sync_playwright
+
     chapters = []
     tail = ()
     options = dict(args=['--mute-audio'], downloads_path=folder)
@@ -87,12 +88,49 @@ def boxes(data):
         pos += size
 
 
-def chapter_track(chapters, samples, first, duration):
+def sample_table(track):
+    for kind in ('mdia', 'minf', 'stbl'):
+        track = dict(boxes(track))[kind]
+    return dict(boxes(track))
+
+
+def first_packet(track):
+    return unpack_from('>I', sample_table(track)['stco'], 8)[0]
+
+
+def unpack_release(encoded):
+    """Read the layout produced here: one text chunk, then contiguous AAC."""
+    source = dict(boxes(encoded))
+    movie = dict(boxes(source['moov']))
+    music, text = [data for kind, data in boxes(source['moov']) if kind == 'trak']
+    first = first_packet(music)
+    pos = first_packet(text)
+    if pos != len(encoded) - len(source['mdat']) or not pos < first < len(encoded):
+        raise ValueError('Unexpected album media layout')
+    table = sample_table(text)
+    chapters = []
+    for count, duration in iter_unpack('>II', table['stts'][8:]):
+        size, = unpack_from('>H', encoded, pos)
+        if count != 1 or pos + size + 2 > first:
+            raise ValueError('Unexpected chapter sample')
+        name = encoded[pos + 2:pos + 2 + size].decode('utf-16')
+        chapters.append((name, duration))
+        pos += 2 + size
+    if pos != first:
+        raise ValueError('Unexpected data between chapters and music')
+    meta = dict(boxes(dict(boxes(movie['udta']))['meta'][4:]))
+    artwork = dict(boxes(meta['ilst']))['covr']
+    cover = dict(boxes(artwork))['data'][8:]
+    return chapters, cover, encoded[first:]
+
+
+def chapter_track(chapters, samples, first, duration, language):
     # A QuickTime chapter list is a disabled timed text track, referenced
-    # by the music track. Both use the same sample clock. Language is rus.
+    # by the music track. Both use the same sample clock.
     matrix = u32(65536, 0, 0, 0, 65536, 0, 0, 0, 1 << 30)
     header = box('tkhd', u32(2, 0, 0, 2, 0, duration), bytes(16), matrix, bytes(8))
-    clock = box('mdhd', u32(0, 0, 0, RATE, duration), pack('>HH', 0x4ab3, 0))
+    code = {'rus': 0x4ab3, 'eng': 0x15c7}[language]
+    clock = box('mdhd', u32(0, 0, 0, RATE, duration), pack('>HH', code, 0))
     handler = box('hdlr', bytes(8), b'text', bytes(13))
     media = box('gmhd', box('gmin', u32(0, 0x408000, 0x80008000, 0)), box('text', matrix))
     link = box('dinf', box('dref', u32(0, 1), box('url ', u32(1))))
@@ -109,9 +147,16 @@ def chapter_track(chapters, samples, first, duration):
     return box('trak', header, box('mdia', clock, handler, box('minf', media, link, table)))
 
 
-def tag(encoded, title, chapters, cover):
+def tag(encoded, title, chapters, cover, artist='Орбита', language='rus'):
     source = dict(boxes(encoded))
+    tracks = [data for kind, data in boxes(source['moov']) if kind == 'trak']
     movie = dict(boxes(source['moov']))
+    sound = tracks[0]
+    if len(tracks) == 2:
+        # This is our existing release. Skip the text samples at the start
+        # of its media data and rebuild the chapter reference and edit list.
+        source['mdat'] = encoded[first_packet(sound):]
+        sound = b''.join(box(k, v) for k, v in boxes(sound) if k not in ('edts', 'tref'))
     old = dict(boxes(dict(boxes(movie['udta']))['meta'][4:]))
     gapless = next(data for kind, data in boxes(old['ilst'])
                    if kind == '----' and b'iTunSMPB' in data)
@@ -120,10 +165,10 @@ def tag(encoded, title, chapters, cover):
     duration = sum(n for _, n in chapters)
     mvhd = movie['mvhd']
     if (frames != duration or mvhd[0] != 0 or unpack_from('>I', mvhd, 12)[0] != RATE
-            or b'stco' not in movie['trak'] or b'edts' in movie['trak']):
+            or b'stco' not in sound or b'edts' in sound):
         raise ValueError('Unexpected afconvert track layout or sample count')
 
-    fields = [('©nam', title), ('©ART', 'Орбита'), ('©alb', title), ('aART', 'Орбита')]
+    fields = [('©nam', title), ('©ART', artist), ('©alb', title), ('aART', artist)]
     tags = [box(key, box('data', u32(1, 0), value.encode())) for key, value in fields]
     image = box('covr', box('data', u32(14, 0), cover))
     items = box('ilst', box('----', gapless), *tags, image)
@@ -156,15 +201,35 @@ def tag(encoded, title, chapters, cover):
         return b''.join(result)
 
     def index(start):
-        sound = box('trak', audio(movie['trak'], start + len(chapter_bytes)))
-        text = chapter_track(chapters, samples, start, duration)
-        return box('moov', header, sound, text, box('udta', meta))
+        music = box('trak', audio(sound, start + len(chapter_bytes)))
+        text = chapter_track(chapters, samples, start, duration, language)
+        return box('moov', header, music, text, box('udta', meta))
 
     # Put the cover and chapters first. Compute the final chunk offsets once
     # the length of the new index is known.
     ftyp = box('ftyp', source['ftyp'])
     start = len(ftyp) + len(index(0)) + 8
     return ftyp + index(start) + box('mdat', chapter_bytes, source['mdat'])
+
+
+def english():
+    # Use the shipped recording as the authority for timing, audio and art.
+    # No browser, external tools or additional compression are involved.
+    source = ROOT / 'examples' / 'dawn.m4a'
+    target = source.with_name('dawn-en.m4a')
+    original = source.read_bytes()
+    chapters, cover, packets = unpack_release(original)
+    labels = json.loads((ROOT / 'locales' / 'en.json').read_text('utf-8'))
+    translated = [(labels[name], frames) for name, frames in chapters]
+    result = tag(original, labels['До рассвета'], translated, cover, artist=labels['Орбита'], language='eng')
+    if unpack_release(result) != (translated, cover, packets):
+        raise ValueError('The translated chapters, cover or AAC packets differ')
+    DEST.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=DEST) as temp:
+        copy = Path(temp) / target.name
+        copy.write_bytes(result)
+        copy.replace(target)
+    print(f'{target} · {len(chapters)} chapters · {len(packets)} unchanged audio bytes')
 
 
 def build():
@@ -192,4 +257,9 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--english', action='store_true', help='Write examples/dawn-en.m4a')
+    if parser.parse_args().english:
+        english()
+    else:
+        build()

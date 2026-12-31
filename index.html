@@ -11,6 +11,9 @@
   <meta property="og:title" content="Орбита · Музыка сфер">
   <meta property="og:description" content="До рассвета · Шесть пьес для восьми планет. Слушайте по очереди или сыграйте вместе с ними.">
   <meta property="og:url" content="https://etcusr.github.io/orbita/">
+  <link rel="alternate" hreflang="ru" href="https://etcusr.github.io/orbita/">
+  <link rel="alternate" hreflang="en" href="https://etcusr.github.io/orbita/en/">
+  <link rel="alternate" hreflang="x-default" href="https://etcusr.github.io/orbita/">
   <meta property="og:image" content="https://etcusr.github.io/orbita/examples/dawn.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
@@ -77,7 +80,8 @@ header { flex-shrink:0; height:clamp(72px,9vh,94px); justify-content:space-betwe
 .brand img { width:43px; height:43px; margin-left:-3px }
 nav { gap:clamp(20px,2.4vw,47px); color:#ececf1; font-size:.875rem; font-weight:600 }
 nav .divider { margin-right:-12px }
-#help { margin-right:-9px;color:#c5c6cf }
+#help { color:#c5c6cf }
+@media(min-width:721px) { nav { margin-right:-9px } }
 nav .pill { height:41px }
 main { position:relative; flex:1; min-height:0 }
 #heading { position:absolute; left:var(--pad); top:clamp(22px,4.1vh,52px); pointer-events:none; max-width:calc(100% - var(--pad)*2) }
@@ -343,8 +347,7 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   #editor .panel-title { top:-12px }
 }
 @media(max-width:375px) {
-  #add span { font-size:0 }
-  #add span::after { content:'Планета'; font-size:.8rem }
+  #add span { font-size:.8rem }
   .toolbar .square { width:36px }
 }
 @media(max-height:710px) and (max-width:720px) {
@@ -977,6 +980,17 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 }
 
 /* A compact record sleeve sits beside the existing instrument title. */
+#language {
+  display:grid; place-items:center; width:36px; height:40px; border-radius:8px;
+  letter-spacing:.065em; font-size:.785rem; font-weight:750; text-decoration:none; color:var(--muted)
+}
+#language:hover, #language:focus-visible { color:var(--gold); background:var(--hover) }
+@media(min-width:721px) { #language { margin-right:-13px } }
+@media(min-width:1011px) and (max-width:1139px) { nav { gap:18px } nav #save span { display:none } }
+@media(max-width:365px) { header .brand span { display:none } }
+@media(max-width:447px) {
+  #language { width:32px; font-size:.71rem }
+}
 #queue-open { position:relative }
 .listening #queue-open, #q-edit, #q-info { color:var(--gold) }
 #queue-open.timed::after { content:''; position:absolute; width:6px; height:6px; border-radius:50%; top:5px; right:0; background:#93dfdb }
@@ -1474,7 +1488,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <body>
   <div id="app">
     <header>
-      <div class="brand"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjFjOThiIiBzdHJva2Utd2lkdGg9IjEuNTUiPgogPGcgdHJhbnNmb3JtPSJyb3RhdGUoLTM3IDI0IDI0KSI+CiAgPGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMTUuOCIvPgogIDxlbGxpcHNlIGN4PSIyNCIgY3k9IjI0IiByeD0iMjYuNCIgcnk9IjguNSIvPgogIDxjaXJjbGUgY3g9IjI0IiBjeT0iMjQiIHI9IjQuNyIgZmlsbD0iI2YxYzk4YiIgc3Ryb2tlPSJub25lIi8+CiAgPGNpcmNsZSBjeD0iMzcuNSIgY3k9IjE2LjciIHI9IjIuODUiIGZpbGw9IiNmMWM5OGIiIHN0cm9rZT0ibm9uZSIvPgogPC9nPgo8L3N2Zz4K">Орбита</div>
+      <div class="brand"><img alt="" src="data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgNDggNDgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZjFjOThiIiBzdHJva2Utd2lkdGg9IjEuNTUiPgogPGcgdHJhbnNmb3JtPSJyb3RhdGUoLTM3IDI0IDI0KSI+CiAgPGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMTUuOCIvPgogIDxlbGxpcHNlIGN4PSIyNCIgY3k9IjI0IiByeD0iMjYuNCIgcnk9IjguNSIvPgogIDxjaXJjbGUgY3g9IjI0IiBjeT0iMjQiIHI9IjQuNyIgZmlsbD0iI2YxYzk4YiIgc3Ryb2tlPSJub25lIi8+CiAgPGNpcmNsZSBjeD0iMzcuNSIgY3k9IjE2LjciIHI9IjIuODUiIGZpbGw9IiNmMWM5OGIiIHN0cm9rZT0ibm9uZSIvPgogPC9nPgo8L3N2Zz4K"><span>Орбита</span></div>
       <nav aria-label="Системы и файлы">
         <button id="queue-open" class="with-icon" title="Очередь (Q)" aria-keyshortcuts="Q" aria-haspopup="dialog" aria-label="Очередь"><i data-icon="queue" data-size="21"></i><span>Очередь</span></button>
         <button id="keyboard" class="with-icon" title="Клавиши и настройка планет" aria-label="Клавиши"><i data-icon="keys" data-size="21"></i><span>Клавиши</span></button>
@@ -1482,6 +1496,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <button id="save" class="with-icon" title="Сохранить систему" aria-label="Сохранить систему"><i data-icon="save" data-size="19"></i><span>Сохранить</span></button>
         <button id="export" class="with-icon pill" title="Экспорт" aria-label="Экспорт"><i data-icon="download" data-size="18"></i><span>Экспорт</span></button>
         <span class="divider"></span>
+        <a id="language" lang="en" hreflang="en" href="en/" title="English" aria-label="English">EN</a>
         <button id="help" class="square" title="Как играть (?)" aria-label="Как играть"><i data-icon="help" data-size="23"></i></button>
       </nav>
       <div id="echo-nav" hidden>
@@ -3402,7 +3417,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   else root.OrbitaKeys=Keys;
 })(globalThis);
 
-/* Орбита • The live instrument and the offline renderer share one signal path. */
+/* Orbita • The live instrument and the offline renderer share one signal path. */
 (() => {
   'use strict';
 
@@ -4835,7 +4850,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   'use strict';
   const $=id=>document.getElementById(id);
   const S=window.OrbitaScore;
-  const noun=n=>n%10===1 && n%100!==11?'нота':n%10>=2 && n%10<=4 && !(n%100>=12&&n%100<=14)?'ноты':'нот';
+  const plural=new Intl.PluralRules(document.documentElement.lang);
+  const noun=n=>({one:'нота',few:'ноты',many:'нот',other:'нот'})[plural.select(n)];
   class Roll {
     constructor({edit,hit,notify}) {
       Object.assign(this,{edit,hit,notify});
@@ -5120,7 +5136,9 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     }
 
     keyboard(e) {
-      if (e.altKey||e.ctrlKey||e.metaKey||this.drag) return;
+      // With Num Lock off a keypad note can also be reported as ArrowDown,
+      // End, etc. Let the physical music key reach the instrument handler.
+      if (e.altKey||e.ctrlKey||e.metaKey||this.drag||/^Numpad[1-8]$/.test(e.code)) return;
       if (this.chord.size && /^(Arrow|Page|Enter|End|Home|Delete|Backspace)/.test(e.key)) {
         e.preventDefault();
         e.stopPropagation();
@@ -5668,7 +5686,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       for (const b of $('lengths').children) {
         if (b.id==='whole-part') {
           b.hidden=film||!piece.loop?.notes.length;
-          if (!b.hidden) b.textContent='Вся партия · '+(piece.loop.length*60/piece.bpm).toLocaleString('ru-RU',{maximumFractionDigits:1})+' с';
+          if (!b.hidden) b.textContent='Вся партия · '+(piece.loop.length*60/piece.bpm).toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+' с';
           b.setAttribute('aria-pressed',whole);
           continue;
         }
@@ -5761,7 +5779,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   window.OrbitaExport=showExport;
 })();
 
-/* До рассвета · six original performances for the Orbita keyboard.
+/* Before Dawn · six original performances for the Orbita keyboard.
    Read each row from left to right as eighth notes. Numbers are the visible
    keys, adjacent numbers a chord, a slash divides one pulse, a dot is a rest.
    The accents, tiny timing offsets and the independent orbits are part of
@@ -6133,7 +6151,6 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   function seedOf(name) {
     let n=901;
     for (const c of name) n=Math.imul(n ^ c.codePointAt(0),16777619) >>> 0;
-    if(catalog.has(name)) return n;
     // Consecutively numbered saves should not get near-identical layouts.
     n=Math.imul(n^(n>>>16),0x7feb352d);
     n=Math.imul(n^(n>>>15),0x846ca68b);
@@ -6894,12 +6911,13 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     p.star(379,81,12,'#ff4549');
   }
 
+  // Match the original paintings across editions, regardless of title language.
   const catalog=new Map([
-    ['Тихая вода',water], ['Бумажный змей',kite], ['Балкон на Луну',balcony],
-    ['Радиомаяк',beacon], ['Полярная ночь',aurora], ['Утренний трамвай',tram],
-    ['Кассиопея',cassiopeia], ['Лунный сад',garden], ['Персеиды',perseids],
-    ['Иней',frost], ['Затмение',eclipse], ['Гелиос',helios],
-    ['Первый свет',dawn], ['После полуночи',midnight]
+    ['Тихая вода',{paint:water,seed:2182751981}], ['Бумажный змей',{paint:kite,seed:2137771217}], ['Балкон на Луну',{paint:balcony,seed:2591581741}],
+    ['Радиомаяк',{paint:beacon,seed:310333232}], ['Полярная ночь',{paint:aurora,seed:571883452}], ['Утренний трамвай',{paint:tram,seed:435484493}],
+    ['Кассиопея',{paint:cassiopeia,seed:2988423384}], ['Лунный сад',{paint:garden,seed:2326195186}], ['Персеиды',{paint:perseids,seed:3835238026}],
+    ['Иней',{paint:frost,seed:51148392}], ['Затмение',{paint:eclipse,seed:2599452809}], ['Гелиос',{paint:helios,seed:665600283}],
+    ['Первый свет',{paint:dawn,seed:498914329}], ['После полуночи',{paint:midnight,seed:3145750946}]
   ]);
 
   function generated(p) {
@@ -6960,8 +6978,9 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     } else {
       const buffer=document.createElement('canvas');
       buffer.width=buffer.height=size;
-      const p=new Painting(buffer,seedOf(name));
-      (catalog.get(name) || generated)(p);
+      const cover=catalog.get(name);
+      const p=new Painting(buffer,cover?.seed??seedOf(name));
+      (cover?.paint || generated)(p);
       p.finish();
       entry={buffer,mirror:p.mirror};
       pixels+=size*size;
@@ -7474,7 +7493,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       this.clock.advance();
       const code=list?this.radio.mixCode():this.radio.current.id;
       if (!code) return;
-      const url='https://etcusr.github.io/orbita/'+(list?'#mix=':'#track=')+code;
+      const url=document.querySelector('meta[property="og:url"]').content+(list?'#mix=':'#track=')+code;
       try {
         await navigator.clipboard.writeText(url);
         this.message(list?'Ссылка на очередь скопирована':'Ссылка на пьесу скопирована');
@@ -7499,7 +7518,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
           if (this.shown) this.message('Таймер сна · Пауза');else this.notify('Таймер сна · Пауза');
         },minutes*60000);
       }
-      this.message(minutes?'Музыка остановится в '+new Date(this.deadline).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'Таймер выключен');
+      this.message(minutes?'Музыка остановится в '+new Date(this.deadline).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit'}):'Таймер выключен');
     }
   }
   window.OrbitaListening=Listening;
@@ -7521,6 +7540,11 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   const dialog=$('dialog');
   const modalBody=$('dialog-body');
   const prefs='orbita.v1.';
+  // Both URLs share one local library. A downloaded edition can be used
+  // independently even if its sibling is not present on the same device.
+  if (location.protocol==='file:') {
+    $('language').href='https://etcusr.github.io/orbita/'+($('language').hreflang==='en'?'en/':'');
+  }
   function read(key,fallback) {
     try { return JSON.parse(localStorage.getItem(prefs+key)) ?? fallback; }
     catch { return fallback; }
@@ -7546,6 +7570,11 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       index=Number.isInteger(draft.index)&&S.presets[draft.index]?draft.index:0;
       origin=['preset','saved','generated','file','studio'].includes(draft.origin)?draft.origin:'file';
       dirty=!!draft.dirty;
+      if (origin==='preset'&&!dirty) {
+        const preset=S.presets[index];
+        const compare=s=>JSON.stringify(s,(key,value)=>key==='name'?undefined:value);
+        if (compare(score)===compare(S.validate(preset))) score=S.clone(preset);
+      }
       lastWork=S.clone({score,index,dirty,origin});
     } catch { /* Start with the first piece when a draft came from another format. */ }
   }

@@ -1,5 +1,6 @@
 // Bundle as a single portable HTML document without a framework or network access.
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { english, languageLink } from './locale.mjs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { Script } from 'node:vm';
@@ -17,9 +18,10 @@ const inline = (script,id) => {
   return '<script id="'+id+'">\n'+script+'\n</script>';
 };
 const scripts = async names => (await Promise.all(names.map(name=>read(name+'.js')))).join('\n');
-let [page,styles,icon,engine,controls,manrope,prata] = await Promise.all([
+let [shell,styles,icon,samples,engine,controls,manrope,prata] = await Promise.all([
   read('src/shell.html'), read('src/style.css'), readData('assets/orbita.svg','image/svg+xml'),
-  scripts(['assets/samples','src/icons','src/score','src/sun','src/planets','src/constellation','src/scene','src/keys','src/audio','src/transport']),
+  read('assets/samples.js'),
+  scripts(['src/icons','src/score','src/sun','src/planets','src/constellation','src/scene','src/keys','src/audio','src/transport']),
   scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/album','src/radio','src/covers','src/listening','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
 ]);
 styles+='\n'+await read('src/performance.css');
@@ -30,13 +32,22 @@ for (const [asset,type] of [['sky.png','image/png'], ['fonts/Manrope.ttf','font/
   styles=styles.replaceAll(name,await readData('assets/'+asset,type));
 }
 styles+='\n/*\n'+manrope+'\n'+prata+'\n*/\n';
-page=page.replaceAll('assets/orbita.svg',icon)
-  .replace('<link rel="stylesheet" href="src/style.css">',()=>'<style id="theme">\n'+styles+'</style>')
-  .replace('<!-- scripts -->',()=>inline(engine,'engine')+'\n  '+inline(controls,'controls'));
-if (page.includes('src="src/') || page.includes('src="assets/') || !page.includes('<script id="controls">')) {
-  throw new Error('Bundle contains unresolved assets or scripts');
+function bundle(lang) {
+  const translate=lang==='en'?english:value=>value;
+  const page=translate(shell).replaceAll('assets/orbita.svg',icon)
+    .replace('<!-- language -->',languageLink(lang))
+    .replace('<link rel="stylesheet" href="src/style.css">',()=>'<style id="theme">\n'+styles+'</style>')
+    .replace('<!-- scripts -->',()=>inline(samples+'\n'+translate(engine),'engine')+'\n  '+inline(translate(controls),'controls'));
+  if (page.includes('src="src/') || page.includes('src="assets/') || !page.includes('<script id="controls">')) {
+    throw new Error('Bundle contains unresolved assets or scripts');
+  }
+  return page;
 }
-const dest = join(root,'index.html');
-await writeFile(dest+'.new',page);
-await rename(dest+'.new',dest);
-console.log('index.html · '+(Buffer.byteLength(page)/1048576).toFixed(2)+' MiB');
+const pages=[['index.html',bundle('ru')],['en/index.html',bundle('en')]];
+await mkdir(join(root,'en'),{recursive:true});
+for (const [file,page] of pages) {
+  const dest=join(root,file);
+  await writeFile(dest+'.new',page);
+  await rename(dest+'.new',dest);
+  console.log(file+' · '+(Buffer.byteLength(page)/1048576).toFixed(2)+' MiB');
+}

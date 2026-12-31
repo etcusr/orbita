@@ -485,7 +485,7 @@
       this.clock.advance();
       const code=list?this.radio.mixCode():this.radio.current.id;
       if (!code) return;
-      const url='https://etcusr.github.io/orbita/'+(list?'#mix=':'#track=')+code;
+      const url=document.querySelector('meta[property="og:url"]').content+(list?'#mix=':'#track=')+code;
       try {
         await navigator.clipboard.writeText(url);
         this.message(list?'Ссылка на очередь скопирована':'Ссылка на пьесу скопирована');
@@ -510,7 +510,7 @@
           if (this.shown) this.message('Таймер сна · Пауза');else this.notify('Таймер сна · Пауза');
         },minutes*60000);
       }
-      this.message(minutes?'Музыка остановится в '+new Date(this.deadline).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'Таймер выключен');
+      this.message(minutes?'Музыка остановится в '+new Date(this.deadline).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit'}):'Таймер выключен');
     }
   }
   window.OrbitaListening=Listening;

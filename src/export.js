@@ -111,7 +111,7 @@
       for (const b of $('lengths').children) {
         if (b.id==='whole-part') {
           b.hidden=film||!piece.loop?.notes.length;
-          if (!b.hidden) b.textContent='Вся партия · '+(piece.loop.length*60/piece.bpm).toLocaleString('ru-RU',{maximumFractionDigits:1})+' с';
+          if (!b.hidden) b.textContent='Вся партия · '+(piece.loop.length*60/piece.bpm).toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})+' с';
           b.setAttribute('aria-pressed',whole);
           continue;
         }

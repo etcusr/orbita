@@ -4,7 +4,8 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const S=window.OrbitaScore;
-  const noun=n=>n%10===1 && n%100!==11?'нота':n%10>=2 && n%10<=4 && !(n%100>=12&&n%100<=14)?'ноты':'нот';
+  const plural=new Intl.PluralRules(document.documentElement.lang);
+  const noun=n=>({one:'нота',few:'ноты',many:'нот',other:'нот'})[plural.select(n)];
   class Roll {
     constructor({edit,hit,notify}) {
       Object.assign(this,{edit,hit,notify});
@@ -289,7 +290,9 @@
     }
 
     keyboard(e) {
-      if (e.altKey||e.ctrlKey||e.metaKey||this.drag) return;
+      // With Num Lock off a keypad note can also be reported as ArrowDown,
+      // End, etc. Let the physical music key reach the instrument handler.
+      if (e.altKey||e.ctrlKey||e.metaKey||this.drag||/^Numpad[1-8]$/.test(e.code)) return;
       if (this.chord.size && /^(Arrow|Page|Enter|End|Home|Delete|Backspace)/.test(e.key)) {
         e.preventDefault();
         e.stopPropagation();

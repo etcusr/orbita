@@ -1,4 +1,15 @@
 /* A compact record sleeve sits beside the existing instrument title. */
+#language {
+  display:grid; place-items:center; width:36px; height:40px; border-radius:8px;
+  letter-spacing:.065em; font-size:.785rem; font-weight:750; text-decoration:none; color:var(--muted)
+}
+#language:hover, #language:focus-visible { color:var(--gold); background:var(--hover) }
+@media(min-width:721px) { #language { margin-right:-13px } }
+@media(min-width:1011px) and (max-width:1139px) { nav { gap:18px } nav #save span { display:none } }
+@media(max-width:365px) { header .brand span { display:none } }
+@media(max-width:447px) {
+  #language { width:32px; font-size:.71rem }
+}
 #queue-open { position:relative }
 .listening #queue-open, #q-edit, #q-info { color:var(--gold) }
 #queue-open.timed::after { content:''; position:absolute; width:6px; height:6px; border-radius:50%; top:5px; right:0; background:#93dfdb }

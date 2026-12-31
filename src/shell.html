@@ -11,6 +11,9 @@
   <meta property="og:title" content="Орбита · Музыка сфер">
   <meta property="og:description" content="До рассвета · Шесть пьес для восьми планет. Слушайте по очереди или сыграйте вместе с ними.">
   <meta property="og:url" content="https://etcusr.github.io/orbita/">
+  <link rel="alternate" hreflang="ru" href="https://etcusr.github.io/orbita/">
+  <link rel="alternate" hreflang="en" href="https://etcusr.github.io/orbita/en/">
+  <link rel="alternate" hreflang="x-default" href="https://etcusr.github.io/orbita/">
   <meta property="og:image" content="https://etcusr.github.io/orbita/examples/dawn.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
@@ -23,7 +26,7 @@
 <body>
   <div id="app">
     <header>
-      <div class="brand"><img alt="" src="assets/orbita.svg">Орбита</div>
+      <div class="brand"><img alt="" src="assets/orbita.svg"><span>Орбита</span></div>
       <nav aria-label="Системы и файлы">
         <button id="queue-open" class="with-icon" title="Очередь (Q)" aria-keyshortcuts="Q" aria-haspopup="dialog" aria-label="Очередь"><i data-icon="queue" data-size="21"></i><span>Очередь</span></button>
         <button id="keyboard" class="with-icon" title="Клавиши и настройка планет" aria-label="Клавиши"><i data-icon="keys" data-size="21"></i><span>Клавиши</span></button>
@@ -31,6 +34,7 @@
         <button id="save" class="with-icon" title="Сохранить систему" aria-label="Сохранить систему"><i data-icon="save" data-size="19"></i><span>Сохранить</span></button>
         <button id="export" class="with-icon pill" title="Экспорт" aria-label="Экспорт"><i data-icon="download" data-size="18"></i><span>Экспорт</span></button>
         <span class="divider"></span>
+        <!-- language -->
         <button id="help" class="square" title="Как играть (?)" aria-label="Как играть"><i data-icon="help" data-size="23"></i></button>
       </nav>
       <div id="echo-nav" hidden>
