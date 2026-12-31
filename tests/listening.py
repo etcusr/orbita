@@ -8,10 +8,24 @@ NIGHT=['transit','citrus','magnet','snow','tides']
 NAMES=['Ночная линия','Сицилийский дворик','Магнитный след','Снег на стекле','Прилив']
 DAWN=['water','kite','balcony','beacon','polar','tram']
 BOTH=DAWN+['windows','roofs','lamps']
+CLASSIC=['nova','iris','meteor','rime','umbra','corona','gold','hour']
+SKETCHES=['cassiopeia','garden','perseids','frost','eclipse','helios','light','midnight']
+CLASSIC_NAMES=['Кассиопея','Лунный сад','Персеиды','Иней','Затмение','Гелиос','Первый свет','После полуночи']
 
 
 def queue(page):
     return page.evaluate("JSON.parse(localStorage.getItem('orbita.v1.queue'))")
+
+
+def selected(page,source,items,index):
+    # The two editions have the same titles. Wait for the actual queue ID
+    # when following a hash link, even when the heading will stay unchanged.
+    page.wait_for_function("""([source,id])=>{
+        const q=JSON.parse(localStorage.getItem('orbita.v1.queue'));
+        return q?.source===source && q.items[q.index]===id;
+    }""",arg=[source,items[index]])
+    q=queue(page)
+    assert q['items']==items and q['index']==index,q
 
 
 def title(page,text):
@@ -113,11 +127,70 @@ def upgrade(browser):
                 playback(p,False)
             if preferences.get('paused'):
                 assert current['position']==10 and current['index']==1
-    for link,expected in [('#all',BOTH),('#album',DAWN),('#windows',['windows','roofs','lamps']),('#night',NIGHT)]:
+    with browser.new_context(offline=True) as ctx:
+        # The former Classics used these IDs. Preserve the selected original
+        # and a duplicate in the private queue, including on the next launch.
+        mix=dict(items=['midnight','garden','midnight'],index=2)
+        p=launch(ctx,dict(source='classic',items=SKETCHES,index=7,position=32,paused=True,repeat=True,mix=mix))
+        for reload in (False,True):
+            if reload:
+                p.reload()
+            selected(p,'sketches',SKETCHES,7)
+            title(p,CLASSIC_NAMES[7])
+            playback(p,False)
+            expect(p.locator('#clock')).to_have_text('00:30')
+            saved=queue(p)
+            assert saved['position']==32 and saved['repeat'] and saved['mix']==mix
+        p.click('#queue-open')
+        expect(p.locator('#q-sketches')).to_have_attribute('aria-pressed','true')
+        p.click('#q-classic')
+        selected(p,'classic',CLASSIC,0)
+        p.click('#q-mix')
+        selected(p,'mix',mix['items'],2)
+        playback(p,False)
+    for link,expected in [('#all',BOTH),('#album',DAWN),('#windows',['windows','roofs','lamps']),('#night',NIGHT),
+                          ('#classic',CLASSIC),('#sketches',SKETCHES)]:
         with browser.new_context(offline=True) as ctx:
             p=launch(ctx,{},link)
             assert queue(p)['items']==expected,link
     print('Only the previous automatic queue upgrades once. Links, pauses, settings and mixes take precedence.')
+
+
+def classic(browser):
+    with browser.new_context(offline=True,viewport=dict(width=1280,height=800)) as ctx:
+        p=open_test(ctx,URL+'#classic')
+        playback(p,True)
+        p.click('#queue-open')
+        for source,items in [('classic',CLASSIC),('sketches',SKETCHES)]:
+            if source=='sketches':
+                p.click('#q-sketches')
+            selected(p,source,items,0)
+            expect(p.locator('#q-'+source)).to_have_attribute('aria-pressed','true')
+            expect(p.locator('#q-items .q-row b')).to_have_text(CLASSIC_NAMES)
+            expect(p.locator('#q-download')).to_be_hidden()
+            for i,track in enumerate(items):
+                title(p,CLASSIC_NAMES[i])
+                expect(p.locator('#q-item-'+str(i))).to_have_attribute('aria-current','true')
+                duration=p.evaluate('id=>OrbitaRadio.duration(OrbitaRadio.find(id))',track)
+                assert abs(float(p.get_attribute('#q-seek','max'))-duration)<.001
+                seek(p,duration-.35,'#q-seek')
+                selected(p,source,items,(i+1)%len(items))
+                playback(p,True)
+            title(p,CLASSIC_NAMES[0])
+        assert state(p) is None
+        p.click('#dismiss')
+        p.click('#library')
+        expect(p.locator('#arrangements')).to_have_attribute('aria-pressed','true')
+        expect(p.locator('#list .sleeve')).to_have_count(8)
+        expect(p.locator('#list small').nth(2)).to_contain_text('1:01')
+        p.click('#originals')
+        expect(p.locator('#list .sleeve')).to_have_count(0)
+        p.click('#arrangements')
+        p.locator('#list .entry button').last.click()
+        selected(p,'classic',CLASSIC,7)
+        playback(p,True)
+        assert state(p) is None
+    print('Classics and original sketches passed all sixteen transitions with distinct public IDs')
 
 
 def album(browser):
@@ -360,7 +433,9 @@ def mixes(browser):
     p.tap('#q-classic')
     p.tap('#q-after')
     p.tap('#q-item-7')
-    mix=['balcony','midnight','polar','water']
+    p.tap('#q-sketches')
+    p.tap('#q-item-7')
+    mix=['balcony','midnight','hour','polar','water']
     assert queue(p)['items']==mix and not queue(p)['repeat']
     title(p,'Балкон на Луну')
     playback(p,True)
@@ -454,6 +529,7 @@ if __name__=='__main__':
         with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=no-user-gesture-required']) as browser:
             night(browser)
             upgrade(browser)
+            classic(browser)
             album(browser)
             work(browser)
             touch(browser)

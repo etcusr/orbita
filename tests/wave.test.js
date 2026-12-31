@@ -243,7 +243,7 @@ test('stations are optional and extending never changes a regular album or playl
   assert.equal(plain.tune(),false);
   assert.deepEqual(plain.serialize(true),start);
   const r=new Radio(null,profile());
-  for (const key of ['night','windows','album','all','classic']) {
+  for (const key of ['night','windows','album','all','classic','sketches']) {
     assert.ok(r.load(key));
     assert.ok(r.pick(r.length-1));
     r.position=3;

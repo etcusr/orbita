@@ -10,7 +10,7 @@ const ids = items => items.map(item=>item.id);
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8, a+' != '+b);
 const sketch = () => S.clone(S.presets[0]);
 
-test('all four published collections have stable, distinct public IDs',()=>{
+test('all five published collections have stable, distinct public IDs',()=>{
   const radio=new Radio();
   assert.equal(radio.source,'album');
   assert.equal(radio.name,album.name);
@@ -22,17 +22,19 @@ test('all four published collections have stable, distinct public IDs',()=>{
   assert.equal(radio.upcoming(-1),radio.length-1);
   assert.equal(radio.upcoming(-radio.length*4-1),radio.length-1);
   assert.equal(Radio.album.length,6);
+  assert.equal(Radio.classics,album.classic);
   assert.equal(Radio.classics.length,8);
+  assert.equal(Radio.sketches.length,8);
   assert.equal(Radio.windows,album.windows);
   assert.deepEqual(ids(Radio.windows),['windows','roofs','lamps']);
-  const all=[...Radio.night,...Radio.album,...Radio.classics,...Radio.windows];
+  const all=[...Radio.night,...Radio.album,...Radio.classics,...Radio.sketches,...Radio.windows];
   assert.equal(new Set(ids(all)).size,all.length);
   for (const track of all) {
     assert.equal(Radio.find(track.id),track);
     assert.ok(S.events(track.score,0,track.beats).length);
     near(Radio.duration(track),track.beats*60/track.score.bpm);
   }
-  for (const [source,items] of [['night',Radio.night],['classic',Radio.classics],['windows',Radio.windows],['album',Radio.album]]) {
+  for (const [source,items] of [['night',Radio.night],['classic',Radio.classics],['sketches',Radio.sketches],['windows',Radio.windows],['album',Radio.album]]) {
     radio.repeat=true;
     radio.position=19;
     assert.ok(radio.load(source));
@@ -59,7 +61,7 @@ test('following a public link keeps an existing mix or opens the matching collec
   assert.deepEqual(ids(radio.items),before.items);
   assert.equal(radio.position,0);
   assert.equal(radio.repeat,false);
-  for (const [id,source] of [['midnight','classic'],['windows','windows'],['water','album']]) {
+  for (const [id,source] of [['midnight','sketches'],['hour','classic'],['windows','windows'],['water','album']]) {
     assert.ok(radio.link(id));
     assert.equal(radio.source,source);
     assert.equal(radio.current,Radio.find(id));
@@ -240,6 +242,92 @@ test('the queue is bounded on restore and invalid edits never change its content
 
 const reload=radio=>new Radio(JSON.parse(JSON.stringify(radio.serialize(true))));
 
+const originalIds=['cassiopeia','garden','perseids','frost','eclipse','helios','light','midnight'];
+const arrangedIds=['nova','iris','meteor','rime','umbra','corona','gold','hour'];
+
+test('pre-arrangement Classics restore the exact sketch, beat, repeat and private mix',()=>{
+  const mix={items:['midnight',{score:sketch()},'midnight'],index:2};
+  for (const [index,id] of originalIds.entries()) {
+    // These are the old durations in beats, including the 48-beat Frost.
+    const position=[96,72,96,48,72,96,72,64][index]-.125;
+    const saved={source:'classic',items:originalIds,index,position,repeat:true,paused:true,autoplay:false,active:true,mix};
+    const before=S.clone(saved);
+    const radio=new Radio(saved);
+    assert.deepEqual(saved,before);
+    assert.equal(radio.current.id,id);
+    assert.equal(radio.current.score,S.presets[index]);
+    assert.deepEqual(radio.serialize(true),{...before,source:'sketches'});
+    const restored=reload(radio);
+    assert.deepEqual(restored.serialize(true),radio.serialize(true));
+    assert.equal(restored.cue().index,index);
+    assert.ok(restored.load('classic'));
+    assert.equal(restored.pick(index),true);
+    restored.position=3.375;
+    const arranged=reload(restored);
+    assert.equal(arranged.source,'classic');
+    assert.equal(arranged.current.id,arrangedIds[index]);
+    assert.equal(arranged.position,3.375);
+    assert.ok(arranged.load('mix'));
+    assert.deepEqual(arranged.serialize(true).items,mix.items);
+    assert.equal(arranged.index,mix.index);
+  }
+});
+
+test('migration follows an old catalogue ID after reordering and leaves personal orders untouched',()=>{
+  const items=['retired',null,...originalIds.slice().reverse()];
+  const legacy=new Radio({source:'classic',items,index:2,position:23.5});
+  assert.equal(legacy.source,'sketches');
+  assert.equal(legacy.current.id,'midnight');
+  assert.equal(legacy.index,7);
+  assert.equal(legacy.position,23.5);
+  assert.deepEqual(ids(legacy.items),originalIds);
+  for (const source of ['mix','shared','liked','recent']) {
+    const order=['garden','midnight','cassiopeia','garden'];
+    const r=reload(new Radio({source,items:order,index:3,position:12.75}));
+    assert.equal(r.source,source);
+    assert.deepEqual(ids(r.items),order);
+    assert.equal(r.index,3);
+    assert.equal(r.position,12.75);
+  }
+});
+
+test('same-title links, shared orders and downloaded JSON distinguish recordings from sketches',()=>{
+  const mix={items:['water','kite','water'],index:2};
+  for (const [source,order] of [['classic',arrangedIds],['sketches',originalIds]]) {
+    for (const [index,id] of order.entries()) {
+      const radio=new Radio({...mix,source:'mix',position:14});
+      assert.ok(radio.link(id));
+      assert.equal(radio.source,source);
+      assert.equal(radio.index,index);
+      assert.equal(radio.current.score.name,S.presets[index].name);
+      assert.equal(radio.current.id,id);
+      assert.equal(radio.mixCode(),order.join(','));
+      assert.deepEqual(reload(radio).serialize(true).mix,mix);
+    }
+  }
+  const order=['midnight','hour','midnight','iris','garden','nova','cassiopeia'];
+  const r=new Radio({...mix,source:'mix'});
+  assert.ok(r.openMix(order.join(',')));
+  assert.equal(r.source,'shared');
+  assert.deepEqual(JSON.parse(r.exportList()),{orbita:1,queue:order});
+  assert.ok(r.link('hour'));
+  assert.equal(r.current,Radio.classics[7]);
+  assert.equal(r.index,1);
+  assert.equal(r.source,'shared');
+  const copy=new Radio();
+  assert.ok(copy.importList(JSON.parse(r.exportList())));
+  assert.equal(copy.mixCode(),order.join(','));
+  copy.pick(2);
+  assert.equal(copy.current,Radio.sketches[7]);
+  assert.ok(copy.move(2,5));
+  const recovered=reload(copy);
+  assert.equal(recovered.source,'mix');
+  assert.equal(recovered.index,5);
+  assert.equal(recovered.current,Radio.sketches[7]);
+  assert.equal(recovered.mixCode(),'midnight,hour,iris,garden,nova,midnight,cassiopeia');
+  assert.deepEqual(r.serialize(true).mix,mix);
+});
+
 test('switching sources, following a link and reloading preserve the selected occurrence in a personal mix',()=>{
   let radio=new Radio();
   assert.equal(radio.hasMix,false);
@@ -255,7 +343,7 @@ test('switching sources, following a link and reloading preserve the selected oc
   assert.equal(state.source,'mix');
   assert.equal(radio.hasMix,true);
   assert.equal(state.mix,undefined);
-  for (const source of ['album','classic','windows','mine']) {
+  for (const source of ['album','classic','sketches','windows','mine']) {
     assert.ok(radio.load(source,[sketch()]));
     assert.equal(radio.source,source);
     assert.equal(radio.hasMix,true);
@@ -267,7 +355,7 @@ test('switching sources, following a link and reloading preserve the selected oc
     assert.deepEqual(radio.serialize(true),stored);
   }
   assert.ok(radio.link('eclipse'));
-  assert.equal(radio.source,'classic');
+  assert.equal(radio.source,'sketches');
   assert.ok(radio.load('mix'));
   assert.equal(radio.position,0);
   assert.equal(radio.current.id,'water');
@@ -277,7 +365,7 @@ test('switching sources, following a link and reloading preserve the selected oc
 });
 
 test('old storage infers a collection, while an edited order stays personal even when it matches the album',()=>{
-  for (const [source,items] of [['album',Radio.album],['classic',Radio.classics],['windows',Radio.windows]]) {
+  for (const [source,items] of [['album',Radio.album],['classic',Radio.classics],['sketches',Radio.sketches],['windows',Radio.windows]]) {
     const old=new Radio({items:ids(items),index:1,position:2.5});
     assert.equal(old.source,source);
     assert.equal(old.hasMix,false);
@@ -454,7 +542,7 @@ test('a damaged stored mix is recovered independently of the active collection',
 
 test('a replaced or damaged catalogue cannot overwrite a separate personal mix',()=>{
   const mix={items:['garden',{score:sketch()},'garden'],index:2};
-  for (const [source,collection] of [['album',Radio.album],['classic',Radio.classics],['windows',Radio.windows]]) {
+  for (const [source,collection] of [['album',Radio.album],['classic',Radio.classics],['sketches',Radio.sketches],['windows',Radio.windows]]) {
     const target=collection.length-1;
     const items=['retired',collection[target].id,null,collection[0].id];
     const updated=reload(new Radio({source,items,index:1,position:4.25,mix}));

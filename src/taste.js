@@ -6,7 +6,8 @@
 })(globalThis,(S,C,Radio)=>{
   'use strict';
   const rooms={transit:0,citrus:2,magnet:3,snow:4,tides:5,water:1,kite:5,balcony:4,beacon:3,polar:1,
-    tram:0,windows:2,roofs:4,lamps:2,cassiopeia:1,garden:5,perseids:3,frost:1,eclipse:1,helios:5,light:1,midnight:0};
+    tram:0,windows:2,roofs:4,lamps:2,cassiopeia:1,garden:5,perseids:3,frost:1,eclipse:1,helios:5,light:1,midnight:0,
+    nova:0,iris:4,meteor:3,rime:1,umbra:3,corona:5,gold:1,hour:2};
   const maxRatings=1500, maxHistory=60;
   const plain=obj=>obj&&typeof obj==='object'&&!Array.isArray(obj);
   const featureCache=new WeakMap();

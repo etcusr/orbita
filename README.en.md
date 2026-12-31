@@ -1,6 +1,8 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.3
+# Orbita 4.4
+
+**[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
 **[Fly through the galaxy](https://etcusr.github.io/orbita/en/#galaxy)** · [Northern lights](https://etcusr.github.io/orbita/en/#aurora) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all four scenes with sound · 27 s](https://etcusr.github.io/orbita/examples/voyage.mp4)
 
@@ -8,7 +10,7 @@
 
 **[Play Night Line · 6:43](https://etcusr.github.io/orbita/en/#night)** · [Download M4A](https://etcusr.github.io/orbita/examples/night-en.m4a) · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) · [Open the studio](https://etcusr.github.io/orbita/en/#studio)
 
-Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each has a fixed key beneath the sky. Play along with an album, record a part of your own or take any of the 14 pieces apart note by note.
+Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each has a fixed key beneath the sky. Play along with an album, record a part of your own or take any of the 22 pieces apart note by note.
 
 On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If playback doesn’t start automatically, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
 
@@ -48,6 +50,23 @@ Postcards and videos keep the selected view. Choose **Export → Video → All f
 
 Radio works offline. Both website languages share up to 1,500 ratings and your last 60 public tracks in the same browser. The queue holds up to 32 pieces. Open Radio settings to save or restore your ratings, settings and history. The file includes scores for any personal pieces you rate. These pieces have no public links.
 
+## Classics
+
+[![Eight covers, from a piano under the stars to a late-night jazz club](examples/classic.png)](https://etcusr.github.io/orbita/en/#classic)
+
+Eight pieces for eight players. [Play the two versions of Helios](https://etcusr.github.io/orbita/en/#mix=helios,corona) to hear the early orbital sketch followed by the new arrangement for guitar and horns. Existing links and saved mixes still point to the original sketches.
+
+| Track | Time | BPM | Listen for |
+|---|---:|---:|---|
+| [Cassiopeia](https://etcusr.github.io/orbita/en/#track=nova) | 1:38 | 78 | The piano traces the five stars. The second time around, the violin finishes the phrase |
+| [Moon Garden](https://etcusr.github.io/orbita/en/#track=iris) | 1:05 | 88 | Clarinet and flute waltz over a rippling harp |
+| [Perseids](https://etcusr.github.io/orbita/en/#track=meteor) | 1:01 | 126 | Marimba and flute race across a guitar rhythm |
+| [Frost](https://etcusr.github.io/orbita/en/#track=rime) | 1:36 | 60 | The vibraphone follows the celesta one bar behind |
+| [Eclipse](https://etcusr.github.io/orbita/en/#track=umbra) | 1:16 | 101 | The drums drop out halfway through the tango, leaving a cello and violin duet |
+| [Helios](https://etcusr.github.io/orbita/en/#track=corona) | 1:10 | 110 | Flugelhorn and tenor sax trade short phrases over nylon guitar |
+| [First Light](https://etcusr.github.io/orbita/en/#track=gold) | 1:20 | 72 | Strings gather around a quiet piano |
+| [After Midnight](https://etcusr.github.io/orbita/en/#track=hour) | 1:31 | 84 | Vibraphone and electric piano fill the spaces between tenor sax phrases |
+
 ## Night Line
 
 **[Play the album](https://etcusr.github.io/orbita/en/#night)** · [Download the stereo M4A with artwork and five chapters](https://etcusr.github.io/orbita/examples/night-en.m4a) · 6:43
@@ -64,7 +83,7 @@ Orbita plays each piece live from its score. Use **1–8** to play along. To try
 
 Press **Q**, then **C**, or tap the artwork in the queue. The player shows the instruments you can hear in the piece. Use the arrow keys to change tracks. **PNG** saves a 512 × 512 copy of the artwork. When you select an album or Archive on the website, **M4A** downloads the current album.
 
-**[Play all 14 tracks · 14:37](https://etcusr.github.io/orbita/en/#mix=transit,citrus,magnet,snow,tides,water,kite,balcony,beacon,polar,tram,windows,roofs,lamps)** · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) plays the nine earlier pieces in order, starting with Before Dawn and continuing into Blue Windows.
+**[Play all 22 tracks · 25:15](https://etcusr.github.io/orbita/en/#mix=transit,citrus,magnet,snow,tides,nova,iris,meteor,rime,umbra,corona,gold,hour,water,kite,balcony,beacon,polar,tram,windows,roofs,lamps)** · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) plays the nine earlier pieces in order, starting with Before Dawn and continuing into Blue Windows.
 
 ## Before Dawn
 
@@ -93,7 +112,7 @@ Press **Q**, then **C**, or tap the artwork in the queue. The player shows the i
 
 ## Make a mix
 
-Press **Q** or tap the cover to open **Queue**. Choose a track, scrub through it, repeat it, shuffle the list or set a sleep timer. You can combine tracks from all three albums, the eight original systems in **Classics** and your browser’s **My systems** collection.
+Press **Q** or tap the cover to open **Queue**. Choose a track, scrub through it, repeat it, shuffle the list or set a sleep timer. You can combine tracks from all four albums, the eight original systems in **Sketches** and your browser’s **My systems** collection.
 
 Try [three waltzes from three albums](https://etcusr.github.io/orbita/en/#mix=snow,balcony,roofs). Each waltz is a little quicker than the last, from 68 to 90 BPM.
 
@@ -110,10 +129,10 @@ To play offline, visit [en/index.html](en/index.html) on GitHub, choose **Downlo
 
 ## Your first minute
 
-1. [Open the studio](https://etcusr.github.io/orbita/en/#studio) and choose **Cassiopeia** from the built-in collection. Press **1, 3 and 5 together**. Release them and answer with **2, 4, 3** in sequence. Holding a key gives you a single strike.
+1. [Open the studio](https://etcusr.github.io/orbita/en/#studio) and choose **Library → Sketches → Cassiopeia**. Press **1, 3 and 5 together**. Release them and answer with **2, 4, 3** in sequence. Holding a key gives you a single strike.
 2. Press **Space** to bring in the planets. Press **T**, play a few notes, then press **T** again. Your phrase repeats every eight beats. Turn on **Solo** to hear your part on its own.
 3. Press **Shift + 3** to open the third planet’s settings. Use the arrow keys in the instrument menu to try another sound. **Esc** returns you to the key.
-4. For all eight keys, choose **After Midnight**. From Cassiopeia, press **←** to get there. The 32-beat part at 64 BPM comes back around in exactly 30 seconds.
+4. For all eight keys, choose **After Midnight** in **Sketches**. From Cassiopeia, press **←** to get there. The 32-beat part at 64 BPM comes back around in exactly 30 seconds.
 
 On a phone, use several fingers for a chord or slide along the row of keys. To edit a moving planet, open **Keys** in the top bar and tap the settings icon beside its name. On a computer, right-click its key below the sky.
 
@@ -234,7 +253,7 @@ Press **E** or open Echo from **Keys**. You need at least two audible planets. L
 
 Tap an empty spot on an orbit to add a bright point. Tap it again to remove it. Drag the planet to move the orbital pattern in time. The recorded notes stay put. In the planet’s settings, choose its instrument and adjust the pitch, level and number of beats per revolution.
 
-Try changing just one period in **Cassiopeia**. The six planets take 8, 12, 16, 16, 24 and 32 beats to complete a turn. They all return to their starting positions after 96 beats, or 80 seconds at 72 BPM. Change Atlas from 24 to 20 beats and the next full alignment takes **6 minutes 40 seconds**.
+Try changing just one period in the **Cassiopeia** sketch. The six planets take 8, 12, 16, 16, 24 and 32 beats to complete a turn. They all return to their starting positions after 96 beats, or 80 seconds at 72 BPM. Change Atlas from 24 to 20 beats and the next full alignment takes **6 minutes 40 seconds**.
 
 Press **O** for a top view. Edit notes directly on the circular orbits as the music plays. Press **O** again to tilt the system back. The stars button lets you choose the view, constellations and comet trails. You can also switch off the nebula, which changes color with the key. Videos and postcards keep your chosen view and effects.
 
@@ -266,7 +285,7 @@ The library can open system files and HTML postcards, including files from earli
 
 These earlier recordings and postcards use the original Russian interface.
 
-- **After Midnight** has a [playable postcard](examples/midnight.html), a [system file](examples/midnight.json) and a [30-second video with sound](examples/midnight.mp4).
+- The **After Midnight** sketch has a [playable postcard](examples/midnight.html), a [system file](examples/midnight.json) and a [30-second video with sound](examples/midnight.mp4).
 - **First Light** has a [first-release postcard](examples/first-light.html) and a [system file](examples/first-light.json).
 - The [keyboard demo](examples/keys.mp4) shows a live take and its first repeat. The [original Orbita video](examples/orbita.mp4) shows the first version of the instrument.
 - The [first standalone release](releases/orbita-1.0.html) is available separately. For the current English version, download [en/index.html](en/index.html).
@@ -295,7 +314,7 @@ python3 -B scripts/scenes.py --video
 ```
 
 - **Browser tests** use Python Playwright and Chromium in fresh offline profiles. They check autoplay, the queue, language switching, draft recovery, keyboard and touch input, the editor, Echo, file transfers and video decoding where the codecs are available. `tests/expression.py` checks individual note edits. Run `npm run check` for the build, Node tests and Chromium tests together.
-- **Full playback** is a separate real-time test in `tests/playthrough.py`. It compares every scheduled Web Audio onset in Night Line against the score through the return to track one. Pass `--program all` for Archive, `--program album` for Before Dawn or `--program windows` for Blue Windows. Add `--english` for the English edition or `--public` to compare the published build with the local file.
+- **Full playback** is a separate real-time test in `tests/playthrough.py`. It compares every scheduled Web Audio onset in Night Line against the score through the return to track one. Pass `--program classic` for Classics, `--program all` for Archive, `--program album` for Before Dawn or `--program windows` for Blue Windows. Add `--english` for the English edition or `--public` to compare the published build with the local file.
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
@@ -311,11 +330,11 @@ cp .scratch/record/night.m4a examples/night.m4a
 python3 -B scripts/album.py --night --english
 ```
 
-The English edition uses the verified Russian release in `examples`. The script writes `night-en.m4a` beside it and compares the audio, artwork and chapter timing across editions. For Blue Windows, replace `--night` with `--windows` and use `windows.m4a`. For Before Dawn, omit the album flag and use `dawn.m4a`.
+The English edition uses the verified Russian release in `examples`. The script writes `night-en.m4a` beside it and compares the audio, artwork and chapter timing across editions. For Classics, use `--classic` and `classic.m4a`. For Blue Windows, replace `--night` with `--windows` and use `windows.m4a`. For Before Dawn, omit the album flag and use `dawn.m4a`.
 
 ### How Orbita works
 
-- In the [source folder](src/), `night.js` holds the five Night Line scores. `arrange.js` assembles bars and places notes to the nearest 1/960 of a beat. `album.js` holds the earlier scores and brings the three albums together.
+- In the [source folder](src/), `night.js` holds the five Night Line scores and `standard.js` holds the eight arrangements in Classics. `arrange.js` assembles bars and places notes to the nearest 1/960 of a beat. `album.js` holds the earlier scores and brings the four albums together.
 - `src/radio.js` manages track order and duration. `src/listening.js` connects the queue to the player and system media controls. `src/covers.js` draws the cover art.
 - `src/score.js` turns orbits and recorded notes into events. For an initial offset **s**, period **p** and elapsed beats **b**, a planet’s position in turns is `((s + b) mod p) / p`. Musical timing determines the scale and periods.
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.

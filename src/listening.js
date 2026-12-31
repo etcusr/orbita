@@ -6,10 +6,11 @@
   const R=window.OrbitaRadio;
   const recordings={
     night:['examples/night.m4a','Орбита — Ночная линия.m4a','Скачать альбом «Ночная линия» с обложкой и главами'],
+    classic:['examples/classic.m4a','Орбита — Классика.m4a','Скачать альбом «Классика» с обложкой и главами'],
     album:['examples/dawn.m4a','Орбита — До рассвета.m4a','Скачать альбом «До рассвета» с обложкой и главами'],
     windows:['examples/windows.m4a','Орбита — Синие окна.m4a','Скачать альбом «Синие окна» с обложкой и главами']
   };
-  const catalogues={night:R.night,album:R.album,windows:R.windows,classic:R.classics};
+  const catalogues={night:R.night,album:R.album,windows:R.windows,classic:R.classics,sketches:R.sketches};
   const files=new Map();
   for(const [key,[url]] of Object.entries(recordings)) {
     let offset=0;
@@ -243,10 +244,11 @@
           <input type="text" id="q-url" readonly hidden aria-label="Ссылка">
           <div class="q-tabs choices">
             <button id="q-night" data-list="night">Ночная линия</button>
+            <button id="q-classic" data-list="classic">Классика</button>
             <button id="q-album" data-list="album">До рассвета</button>
             <button id="q-windows" data-list="windows">Синие окна</button>
             <button id="q-all" data-list="all" title="До рассвета и Синие окна">Архив</button>
-            <button id="q-classic" data-list="classic">Классика</button>
+            <button id="q-sketches" data-list="sketches">Эскизы</button>
             <button id="q-mine" data-list="mine">Мои системы</button>
             <button id="q-mix" data-list="mix" hidden>Мой список</button>
           </div>

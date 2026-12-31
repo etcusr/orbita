@@ -13,7 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / '.scratch' / 'record'
 RATE = 44100
 TAIL = 1.75  # Fade duration used by OrbitaAudio.render.
-RELEASES = {'night': ('Ночная линия', 5), 'dawn': ('До рассвета', 6), 'windows': ('Синие окна', 3)}
+RELEASES = {
+    'night': ('Ночная линия', 5),
+    'dawn': ('До рассвета', 6),
+    'windows': ('Синие окна', 3),
+    'classic': ('Классика', 8),
+}
 
 
 def record(folder, album='dawn'):
@@ -25,12 +30,16 @@ def record(folder, album='dawn'):
     with sync_playwright() as pw, pw.chromium.launch(**options) as browser:
         page = browser.new_page(offline=True)
         page.set_content('<!doctype html><meta charset="utf-8"><canvas width="512" height="512"></canvas>')
-        for name in ['assets/samples', 'src/score', 'src/arrange', 'src/night', 'src/album', 'src/synth', 'src/audio', 'src/covers']:
+        for name in ['assets/samples', 'src/score', 'src/arrange', 'src/night', 'src/standard',
+                     'src/album', 'src/synth', 'src/audio', 'src/covers']:
             page.add_script_tag(path=ROOT / (name + '.js'))
         collection = 'tracks' if album == 'dawn' else album
         title, count, cover = page.evaluate('''key => {
             const name = key === 'tracks' ? OrbitaAlbum.name : OrbitaAlbum[key+'Name'];
             const tracks = OrbitaAlbum[key];
+            // Classics uses the original sketch titles in order, starting with Cassiopeia.
+            if (key === 'classic' && tracks.some((t,i) => t.score.name !== OrbitaScore.presets[i]?.name))
+                throw Error('Unexpected chapter order for Classics');
             const canvas = document.querySelector('canvas');
             OrbitaCovers.draw(canvas, tracks[0].score);
             return [name, tracks.length, canvas.toDataURL('image/png').split(',')[1]];
@@ -281,12 +290,13 @@ def build(album='dawn'):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     select = parser.add_mutually_exclusive_group()
-    select.add_argument('--night', action='store_true', help='Use Night Line')
-    select.add_argument('--windows', action='store_true', help='Use Blue Windows instead of Before Dawn')
+    parser.set_defaults(album='dawn')
+    for key, name in [('night', 'Night Line'), ('windows', 'Blue Windows'), ('classic', 'Classics')]:
+        select.add_argument('--' + key, action='store_const', const=key, dest='album',
+                            help=f'Use {name} instead of Before Dawn')
     parser.add_argument('--english', action='store_true', help='Relabel examples/ALBUM.m4a as examples/ALBUM-en.m4a')
     args = parser.parse_args()
-    album = 'night' if args.night else 'windows' if args.windows else 'dawn'
     if args.english:
-        english(album)
+        english(args.album)
     else:
-        build(album)
+        build(args.album)

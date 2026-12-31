@@ -31,18 +31,21 @@ PROBE = """
 """
 REFERENCE = """source=>{
   const tracks=source==='all'?[...OrbitaAlbum.tracks,...OrbitaAlbum.windows]:
+    source==='sketches'?OrbitaRadio.sketches:
     source==='album'?OrbitaAlbum.tracks:OrbitaAlbum[source];
-  const events=[], titles=[];
+  const events=[], titles=[], durations=[];
   let start=0;
   for (const {score,beats} of tracks) {
     titles.push(score.name);
     for(const ev of OrbitaScore.events(score,0,beats)) events.push(start+ev.beat*60/score.bpm);
-    start+=beats*60/score.bpm;
+    durations.push(beats*60/score.bpm);
+    start+=durations.at(-1);
   }
   titles.push(titles[0]);
   // Include all notes on the returning downbeat, before any rolled chord.
   const first=OrbitaScore.events(tracks[0].score,0,.000001);
-  return {titles,events:events.concat(first.map(()=>start)),seconds:start};
+  if (!first.length) throw Error('Missing opening downbeat for '+source);
+  return {titles,durations,events:events.concat(first.map(()=>start)),seconds:start};
 }"""
 
 
@@ -63,7 +66,7 @@ def instrument(browser, english=False, public=False, program='night'):
         expected=page.evaluate(REFERENCE,program)
         print(uri,'·',round(expected['seconds'],3),'s',flush=True)
         for i,title in enumerate(expected['titles']):
-            end=monotonic()+105
+            end=monotonic()+15+(expected['durations'][i-1] if i else 0)
             while True:
                 assert not errors,errors
                 out=page.evaluate("""i=>{
@@ -94,7 +97,8 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--english',action='store_true')
     parser.add_argument('--public',action='store_true',help='Check the current release on GitHub Pages')
-    parser.add_argument('--program',choices=['night','all','album','windows'],default='night')
+    parser.add_argument('--program',choices=['night','all','album','windows','classic','sketches'],default='night')
+    args=parser.parse_args()
     with sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=no-user-gesture-required']) as b:
-            instrument(b,**vars(parser.parse_args()))
+            instrument(b,**vars(args))

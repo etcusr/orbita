@@ -101,3 +101,34 @@ test('Station artwork follows its unsigned seed including zero across names and 
     assert.equal(draw({name:'Сад',seed}),draw('Сад'));
   }
 });
+
+test('The two Classic editions share titles and keep distinct artwork and cache entries', () => {
+  const draw=renderer(), another=renderer();
+  const window={};
+  vm.compileFunction(source,['window','document'])(window,{createElement:surface});
+  const key=window.OrbitaCovers.key;
+  const editions=new Set();
+  for(const {name} of presets) {
+    const notes=[{id:0,beat:0},{id:4,beat:1.75}];
+    const original={name,loop:{notes}};
+    const shifted={name,loop:{notes:[...notes,{id:5,beat:2,shift:0}]}};
+    const held={name,loop:{notes:[{id:2,beat:0,gate:.25}]}};
+    const oldImage=draw(original), performance=draw(shifted);
+    assert.equal(key(original),key({name}));
+    assert.notEqual(key(original),key(held));
+    assert.equal(key(held),key(shifted));
+    assert.equal(draw({name}),oldImage);
+    assert.equal(draw(held),performance);
+    assert.notEqual(oldImage.signature,performance.signature);
+    assert.equal(another(held).signature,performance.signature);
+    assert.equal(another(original).signature,oldImage.signature);
+    editions.add(performance.signature);
+    editions.add(oldImage.signature);
+  }
+  assert.equal(editions.size,16);
+  for(const name of [tracks[0].score.name,'Собственная пьеса']) {
+    assert.equal(draw({name,loop:{notes:[{gate:.5}]}}),draw({name}));
+  }
+  const station={name:presets[0].name,loop:{notes:[{shift:0}]},seed:0};
+  assert.equal(draw(station),draw({name:'Radio',seed:0}));
+});

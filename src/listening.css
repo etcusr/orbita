@@ -57,8 +57,8 @@
 #q-repeat { margin-left:auto }
 .q-timeline { display:flex; gap:14px; align-items:center; font-variant-numeric:tabular-nums; color:#cfd4dd; font-size:.765rem; margin:-5px 0 1px }
 .q-timeline output { flex:none }
-#station .q-tabs { font-size:.74rem; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px }
-#station.picking .q-tabs { grid-template-columns:repeat(5,minmax(0,1fr)) }
+#station .q-tabs { font-size:.73rem; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }
+#station.picking .q-tabs { grid-template-columns:repeat(6,minmax(0,1fr)) }
 .q-tabs button { font-weight:600; padding:2px; min-width:0; white-space:normal; line-height:1.28 }
 #q-bar,#q-foot { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px 12px }
 #q-bar { margin-bottom:-11px; gap:0 2px; font-size:.79rem; min-width:0 }
@@ -108,7 +108,7 @@
 @keyframes loading { to { transform:rotate(360deg) } }
 #q-auto:first-of-type:not(:last-child) { margin-left:0 }
 #q-url { font-size:.8rem!important }
-#station:has(#q-mix:not([hidden])) .q-tabs { font-size:.7rem; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }
+#station:has(#q-mix:not([hidden])) .q-tabs { font-size:.69rem; grid-template-columns:repeat(8,minmax(0,1fr)); gap:3px }
 #q-place { grid-template-columns:repeat(2,1fr); margin-top:5px }
 #q-place button { min-height:34px }
 .picking :is(.q-top,.q-timeline) { display:none }
@@ -269,14 +269,13 @@
 }
 @media(max-width:495px),(min-width:550px) and (max-width:825px) and (max-height:510px) {
   #station .q-tabs { gap:3px }
-  #station:not(.picking) .q-tabs { grid-template-columns:repeat(6,minmax(0,1fr)) }
-  #station:not(.picking) .q-tabs button { grid-column:span 2; min-height:32px }
+  #station:not(.picking) .q-tabs { grid-template-columns:repeat(12,minmax(0,1fr)) }
+  #station:not(.picking) .q-tabs button { grid-column:span 4; min-height:32px }
+  #station:not(.picking) .q-tabs button:nth-child(-n+4) { grid-column:span 3 }
   #station:not(.picking):has(#q-mix:not([hidden])) .q-tabs { grid-template-columns:repeat(12,minmax(0,1fr)) }
   #station:not(.picking):has(#q-mix:not([hidden])) .q-tabs button { grid-column:span 3 }
-  #station:not(.picking):has(#q-mix:not([hidden])) .q-tabs button:nth-child(-n+3) { grid-column:span 4 }
   #station.picking .q-tabs { grid-template-columns:repeat(6,minmax(0,1fr)) }
   #station.picking .q-tabs button { grid-column:span 2; min-height:32px }
-  #station.picking .q-tabs :is(#q-mine,#q-classic) { grid-column:span 3 }
 }
 /* If tabs, controls or a private queue take another line, only the list
    should scroll. Keep the player and the bottom actions within reach. */

@@ -14,7 +14,7 @@ export function english(source) {
     .replace('content="ru_RU"','content="en_US"')
     .replace('property="og:url" content="https://etcusr.github.io/orbita/"','property="og:url" content="https://etcusr.github.io/orbita/en/"')
     .replace('examples/dawn.png','examples/dawn-en.png')
-    .replace(/examples\/(dawn|windows|night)\.m4a/g,'../examples/$1-en.m4a');
+    .replace(/examples\/(dawn|windows|night|classic)\.m4a/g,'../examples/$1-en.m4a');
 }
 export function languageLink(lang) {
   const [other,href,name]=lang==='ru'?['en','en/','English']:['ru','../','Русский'];

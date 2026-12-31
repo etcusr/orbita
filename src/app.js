@@ -59,7 +59,7 @@
   // restore that state, even when the page first opened on a shared track.
   function programLink(hash) {
     const valid=hash==='#radio'?radio.tune():
-      ['#night','#album','#windows','#all'].includes(hash)?radio.load(hash.slice(1)):
+      ['#night','#album','#windows','#classic','#sketches','#all'].includes(hash)?radio.load(hash.slice(1)):
       hash.startsWith('#mix=')?radio.openMix(hash.slice(5)):
       radio.link(hash.match(/^#track=([a-z0-9]{1,32})$/)?.[1]);
     if (valid) {
@@ -1030,29 +1030,47 @@
       notify('Система сохранена в коллекции');
     };
   }
-  function showLibrary(mine=library().length>0) {
+  function showLibrary(tab=library().length?true:'classic') {
     const saved=library();
-    const items=mine?saved:S.presets;
+    const mine=tab===true, classic=tab==='classic';
+    const items=mine?saved:classic?OrbitaRadio.classics.map(t=>t.score):S.presets;
     show('Коллекция',`
-      <div class="choices" style="grid-template-columns:1fr 1fr">
-        <button id="originals" aria-pressed="${!mine}">Встроенные</button>
+      <div class="choices" id="library-tabs">
+        <button id="arrangements" aria-pressed="${classic}">Классика</button>
+        <button id="originals" aria-pressed="${!mine&&!classic}">Эскизы</button>
         <button id="mine" aria-pressed="${mine}">Мои системы · ${saved.length}</button>
       </div>
       <div class="collection" id="list"></div>
       <button id="import" class="action">${icon('upload',18)}Открыть систему или открытку</button>
       <p class="error" id="import-error" hidden></p>`);
+    on('arrangements',()=>showLibrary('classic'));
     on('originals',()=>showLibrary(false));
     on('mine',()=>showLibrary(true));
     if (!items.length) $('list').innerHTML='<p>Ваша коллекция пока пуста. Настройте планеты и нажмите «Сохранить».</p>';
     for (const [i,s] of items.entries()) {
       const row=document.createElement('div');
       row.className='entry';
-      row.classList.toggle('current',mine?origin==='saved'&&score.name===s.name:origin==='preset'&&index===i);
+      row.classList.toggle('current',classic?listening()&&radio.current.id===OrbitaRadio.classics[i].id:
+        mine?origin==='saved'&&score.name===s.name:origin==='preset'&&index===i);
       row.innerHTML='<button><canvas aria-hidden="true" width="140" height="96"></canvas><span class="info"><b></b><small></small></span>'+icon('right',15)+'</button>';
       row.querySelector('b').textContent=s.name;
       row.querySelector('small').textContent=tonality(s)+'  ·  '+s.bpm+' BPM';
-      portrait(row.querySelector('canvas'),s.planets[(i+2)%s.planets.length].id);
-      row.firstChild.onclick=()=>openScore(s,mine?'saved':'preset',mine?index:i);
+      const art=row.querySelector('canvas');
+      if(classic){
+        art.width=art.height=120;
+        art.className='sleeve';
+        const track=OrbitaRadio.classics[i];
+        row.querySelector('small').textContent=duration(Math.round(OrbitaRadio.duration(track))).replace(/^0/,'')+'  ·  '+tonality(s)+'  ·  '+s.bpm+' BPM';
+        OrbitaCovers.draw(art,s);
+        row.firstChild.onclick=()=>{
+          dialog.close();
+          radio.load('classic');
+          listen(i,true);
+        };
+      } else {
+        portrait(art,s.planets[(i+2)%s.planets.length].id);
+        row.firstChild.onclick=()=>openScore(s,mine?'saved':'preset',mine?index:i);
+      }
       if (mine) {
         const remove=document.createElement('button');
         remove.className='square';

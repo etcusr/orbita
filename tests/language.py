@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from browser import ROOT, ERRORS, NETWORK, export, open_test, state
-from listening import NIGHT, NAMES, queue, seek
+from listening import CLASSIC, CLASSIC_NAMES, NIGHT, NAMES, SKETCHES, queue, seek, selected
 
 RU = 'https://orbita.test/'
 EN = RU + 'en/'
@@ -16,6 +16,7 @@ PUBLIC = 'https://etcusr.github.io/orbita/en/'
 FILES = {RU: ROOT / 'index.html', EN: ROOT / 'en/index.html'}
 ALBUM = ['Still Water', 'Paper Kite', 'Balcony on the Moon', 'Radio Beacon', 'Polar Night', 'Morning Tram']
 NIGHT_TITLES = ['Night Line', 'Sicilian Courtyard', 'Magnetic Wake', 'Snow on Glass', 'Rising Tide']
+CLASSIC_TITLES = ['Cassiopeia', 'Moon Garden', 'Perseids', 'Frost', 'Eclipse', 'Helios', 'First Light', 'After Midnight']
 CYRILLIC = re.compile(r'[\u0400-\u04ff]')
 LAYOUT = 'ФЫВАПРОЛ'
 
@@ -134,6 +135,79 @@ def night(browser):
     print('English first launch, Night Line downloads, locale change, shared track links and #night passed')
 
 
+def classic(browser):
+    with website(browser) as ctx:
+        saved = dict(source='classic', items=SKETCHES, index=7, position=32, paused=True, autoplay=True,
+                     repeat=True, active=True, mix=dict(items=['midnight', 'garden', 'midnight'], index=2))
+        ctx.add_init_script('if(!localStorage.length) localStorage.setItem("orbita.v1.queue",'
+                            + json.dumps(json.dumps(saved)) + ')')
+        page = open_test(ctx, EN)
+        migrated = dict(saved, source='sketches')
+        for destination in (EN, RU, EN):
+            if page.url != destination:
+                switch(page, destination)
+            assert queue(page) == migrated
+            names = CLASSIC_TITLES if destination == EN else CLASSIC_NAMES
+            expect(page.locator('#title')).to_have_text(names[7])
+            expect(page.locator('#clock')).to_have_text('00:30')
+            expect(page.locator('#play')).to_have_attribute('aria-label', 'Play' if destination == EN else 'Играть')
+        page.click('#queue-open')
+        expect(page.locator('#q-sketches')).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('#q-download')).to_be_hidden()
+        expect(page.locator('#q-items .q-row b')).to_have_text(CLASSIC_TITLES)
+        page.click('#q-link')
+        assert page.evaluate('window.copied') == PUBLIC + '#track=midnight'
+        english(page)
+        page.click('#q-classic')
+        expect(page.locator('#q-classic')).to_have_text('Classics')
+        expect(page.locator('#q-items .q-row b')).to_have_text(CLASSIC_TITLES)
+        expect(page.locator('#q-download')).to_be_visible()
+        expect(page.locator('#q-download')).to_have_attribute('href', '../examples/classic-en.m4a')
+        page.click('#q-prev')
+        selected(page, 'classic', CLASSIC, 7)
+        page.click('#q-link')
+        assert page.evaluate('window.copied') == PUBLIC + '#track=hour'
+        seek(page, 11, '#q-seek')
+        before = queue(page)
+        assert before['paused'] and before['position'] > 0 and before['mix'] == saved['mix']
+        english(page)
+        page.click('#dismiss')
+        switch(page, RU)
+        assert queue(page) == before
+        expect(page.locator('#title')).to_have_text(CLASSIC_NAMES[-1])
+        page.click('#queue-open')
+        expect(page.locator('#q-download')).to_have_attribute('href', 'examples/classic.m4a')
+        page.click('#dismiss')
+        switch(page, EN)
+        assert queue(page) == before
+        # Alternate between identically named recordings. The old public
+        # links must keep selecting sketches after the new album is opened.
+        for i, name in enumerate(CLASSIC_TITLES):
+            for source, items in [('sketches', SKETCHES), ('classic', CLASSIC)]:
+                page.goto(EN + '#track=' + items[i])
+                selected(page, source, items, i)
+                expect(page.locator('#title')).to_have_text(name)
+                english(page)
+        for source, items in [('sketches', SKETCHES), ('classic', CLASSIC)]:
+            page.goto(EN + '#' + source)
+            selected(page, source, items, 0)
+            expect(page.locator('#title')).to_have_text(CLASSIC_TITLES[0])
+        order = ['hour', 'midnight', 'hour']
+        page.goto(EN + '#mix=' + ','.join(order))
+        selected(page, 'shared', order, 0)
+        page.click('#queue-open')
+        page.click('#q-next')
+        selected(page, 'shared', order, 1)
+        page.click('#q-link')
+        assert page.evaluate('window.copied') == PUBLIC + '#track=midnight'
+        page.click('#q-edit')
+        page.click('#q-share-list')
+        assert page.evaluate('window.copied') == PUBLIC + '#mix=' + ','.join(order)
+        assert queue(page)['mix'] == saved['mix'] and state(page) is None
+        english(page)
+    print('Classics, original links, duplicate titles, both downloads and the saved sketch position passed')
+
+
 def album(browser):
     with website(browser) as ctx:
         page = open_test(ctx, EN + '#all')
@@ -168,7 +242,9 @@ def album(browser):
         english(page)
         page.click('#q-pick')
         page.click('#q-classic')
-        expect(page.locator('#q-items .q-row')).to_have_count(8)
+        expect(page.locator('#q-items .q-row b')).to_have_text(CLASSIC_TITLES)
+        page.click('#q-sketches')
+        expect(page.locator('#q-items .q-row b')).to_have_text(CLASSIC_TITLES)
         english(page)
         page.click('#dismiss')
         page.goto(EN + '#mix=beacon,polar,beacon')
@@ -477,6 +553,7 @@ if __name__ == '__main__':
     with TemporaryDirectory() as temp, sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio', '--autoplay-policy=no-user-gesture-required']) as browser:
             night(browser)
+            classic(browser)
             album(browser)
             windows(browser, Path(temp))
             language_changes(browser)

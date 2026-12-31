@@ -41,7 +41,9 @@ def files(ctx,lost=False):
         match=re.fullmatch(r'bytes=(\d+)-(\d*)',val or '')
         if not match:return route.fulfill(path=path,content_type='audio/mp4')
         a=int(match.group(1))
-        b=min(n-1,int(match.group(2) or n-1))
+        # Serve the beginning of a long album immediately. Sending a whole
+        # 20 MB file through the Playwright protocol delays even the headers.
+        b=min(n-1,int(match.group(2) or n-1),a+1048575)
         with path.open('rb') as f:
             f.seek(a)
             block=f.read(b-a+1)
@@ -103,6 +105,21 @@ def album(ctx,lang):
     p.tap('#q-windows')
     until(p,f'{MEDIA}.currentSrc.includes("windows")')
     started(p)
+    p.tap('#q-classic')
+    until(p,f'{MEDIA}.currentSrc.includes("classic")')
+    started(p)
+    assert ('classic-en.m4a' if lang else 'classic.m4a') in seen
+    meta=p.evaluate(f'[{MEDIA}.duration,{MEDIA}.currentSrc]')
+    assert abs(meta[0]-638.155)<.2 and 'classic' in meta[1],meta
+    p.tap('#q-item-7')
+    until(p,f'{MEDIA}.currentTime>=546.7 && {MEDIA}.currentTime<551')
+    started(p)
+    assert queue(p)['items'][7]=='hour' and queue(p)['index']==7
+    p.tap('#q-sketches')
+    until(p,f'{MEDIA}.currentSrc.startsWith("blob:")')
+    started(p)
+    assert queue(p)['items'][0]=='cassiopeia'
+    expect(p.locator('#q-download')).to_be_hidden()
     if lang:english(p)
     assert p.evaluate('webaudio')==0
     assert not ERRORS,ERRORS

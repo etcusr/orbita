@@ -4,9 +4,9 @@
    The accents, tiny timing offsets and the independent orbits are part of
    the performance. No recordings have to be fetched to play these pieces. */
 (function(root,factory){
-  if (typeof module!=='undefined') module.exports=factory(require('./score.js'),require('./night.js'));
-  else root.OrbitaAlbum=factory(root.OrbitaScore,root.OrbitaNight);
-})(globalThis,(S,night)=>{
+  if (typeof module!=='undefined') module.exports=factory(require('./score.js'),require('./night.js'),require('./standard.js'));
+  else root.OrbitaAlbum=factory(root.OrbitaScore,root.OrbitaNight,root.OrbitaStandard);
+})(globalThis,(S,night,classic)=>{
   'use strict';
   const P=0, H=1, G=2, C=3, M=4, F=5, B=6, V=7;
   // Piano, harp, glass, cello, marimba, flute, upright bass, vibraphone.
@@ -216,5 +216,6 @@
     '7 . 3- 2 . 6 . 7-',    '831 . . . . . . .'
   ]);
   const tracks=[water,kite,balcony,beacon,polar,tram];
-  return {night,nightName:'Ночная линия',name:'До рассвета',tracks,windowsName:'Синие окна',windows:[blue,roofs,lamps]};
+  return {night,nightName:'Ночная линия',name:'До рассвета',tracks,windowsName:'Синие окна',windows:[blue,roofs,lamps],
+    classic,classicName:'Классика'};
 });

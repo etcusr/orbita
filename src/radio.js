@@ -6,13 +6,13 @@
 })(globalThis,(S,album,C)=>{
   'use strict';
   const limit=32;
-  const classics=S.presets.map((score,i)=>({
+  const sketches=S.presets.map((score,i)=>({
     score,id:['cassiopeia','garden','perseids','frost','eclipse','helios','light','midnight'][i],
     beats:[96,72,96,48,72,96,72,64][i],
     colour:['#e9b879','#c7d994','#ddabd0','#84cff7','#ed8154','#f3ce88','#ffbbaf','#a996f2'][i]
   }));
   const sources=new Map([
-    ['night',album.night],['album',album.tracks],['classic',classics],['windows',album.windows]
+    ['night',album.night],['album',album.tracks],['classic',album.classic],['windows',album.windows],['sketches',sketches]
   ]);
   const builtins=new Map();
   for (const [source,tracks] of sources) {
@@ -78,7 +78,8 @@
   class Radio {
     static album=album.tracks;
     static night=album.night;
-    static classics=classics;
+    static classics=album.classic;
+    static sketches=sketches;
     static windows=sources.get('windows');
     static all=sources.get('all');
     static limit=limit;
@@ -87,7 +88,11 @@
     static unpack=unpack;
     constructor(state,taste) {
       this.taste=taste;
-      const key=state?.source;
+      // Old links, ratings and paused queues still refer to the short
+      // sketches. The new arrangements have their own eight permanent IDs.
+      const old=state?.source==='classic'&&Array.isArray(state.items)&&
+        state.items.slice(0,limit).some(id=>builtins.get(id)?.source==='sketches');
+      const key=old?'sketches':state?.source;
       const current=recover(state,sources.get(key));
       this.items=current?.items??album.tracks.slice();
       this.index=current?.index??0;
@@ -106,7 +111,8 @@
     get total(){return this.items.reduce((t,item)=>t+duration(item),0);}
     get hasMix(){return this.source==='mix'||!!this.savedMix;}
     get collection(){return this.source==='all'?builtins.get(this.current.id).source:this.source;}
-    get name(){return {wave:'Радио',liked:'Избранное',recent:'История',all:'Архив',night:album.nightName,album:album.name,classic:'Классика',windows:album.windowsName,mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
+    get name(){return {wave:'Радио',liked:'Избранное',recent:'История',all:'Архив',night:album.nightName,album:album.name,
+      classic:album.classicName,sketches:'Эскизы',windows:album.windowsName,mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
     get albumName(){return this.collection==='album'?album.name:this.collection==='windows'?album.windowsName:this.name;}
     serialize(active) {
       const state={source:this.source,items:pack(this.items),index:this.index,repeat:this.repeat,

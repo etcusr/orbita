@@ -8,7 +8,7 @@ import score from '../src/score.js';
 import Radio from '../src/radio.js';
 // Fail before touching a working instrument if a preset or a script is invalid.
 for (const piece of score.presets) score.validate(piece);
-for (const track of [...Radio.night,...Radio.album,...Radio.windows]) score.validate(track.score);
+for (const track of [...Radio.night,...Radio.album,...Radio.windows,...Radio.classics]) score.validate(track.score);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => readFile(join(root, file), 'utf8');
 const readData = async (file,type) => 'data:'+type+';base64,'+(await readFile(join(root,file))).toString('base64');
@@ -22,7 +22,7 @@ let [shell,styles,icon,samples,engine,controls,manrope,prata] = await Promise.al
   read('src/shell.html'), read('src/style.css'), readData('assets/orbita.svg','image/svg+xml'),
   read('assets/samples.js'),
   scripts(['src/icons','src/score','src/sun','src/nebula','src/planets','src/constellation','src/scene','src/galaxy','src/aurora','src/portrait','src/worlds','src/keys','src/synth','src/audio','src/transport']),
-  scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/arrange','src/night','src/album','src/composer','src/radio','src/taste','src/covers','src/listening','src/sounds','src/air','src/camera','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
+  scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/arrange','src/night','src/standard','src/album','src/composer','src/radio','src/taste','src/covers','src/listening','src/sounds','src/air','src/camera','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
 ]);
 styles+='\n'+await read('src/performance.css');
 styles+='\n'+await read('src/expression.css');
