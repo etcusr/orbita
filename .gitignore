@@ -1,5 +1,6 @@
 .originals/
 .scratch/
+releases/local/
 .impeccable.md
 .DS_Store
 __pycache__/

@@ -81,6 +81,7 @@
       </section>
       <div class="toolbar">
         <div class="tools-left">
+          <button id="instruments" class="with-icon pill" aria-label="Инструменты" title="Инструменты (I)" aria-keyshortcuts="I" aria-haspopup="dialog"><i data-icon="sounds" data-size="19"></i><span>Звуки</span></button>
           <button id="add" class="with-icon pill" aria-label="Добавить планету"><i data-icon="plus" data-size="19"></i><span>Планета</span></button>
           <button id="shuffle" class="square" title="Случайная система (R)" aria-label="Случайная система"><i data-icon="shuffle"></i></button>
         </div>
@@ -111,7 +112,7 @@
           <button class="square" id="silence" aria-label="Заглушить планету" title="Заглушить планету"></button>
           <button class="square" id="close-editor" aria-label="Закрыть настройки"><i data-icon="close" data-size="18"></i></button>
         </div>
-        <div class="row"><label for="voice">Инструмент</label><div class="select"><select id="voice"></select><i data-icon="down" data-size="15"></i></div></div>
+        <div class="row"><button id="voice-browser" title="Сравнить инструменты (I)" aria-haspopup="dialog">Инструмент<i data-icon="sounds" data-size="15"></i></button><div class="select"><select id="voice" aria-label="Инструмент"></select><i data-icon="down" data-size="15"></i></div></div>
         <div class="row">
           <label for="pitch">Нота</label>
           <div class="stepper">

@@ -14,6 +14,9 @@ takes = [
     ('glass', 1042.4, 0, 4.10),
     ('cello', 147.30, .234, 1.96),
     ('marimba', 262.30, .139, 2.04),
+    ('flute', 392.12, .025, 1.96),
+    ('bass', 98.72, .276, 2.45),
+    ('vibraphone', 294.00, .130, 3.80),
 ]
 bank = []
 for name, hz, start, end in takes:
@@ -24,6 +27,11 @@ for name, hz, start, end in takes:
         if sys.byteorder == 'big':
             raw.byteswap()
         mono = [(a+b)/2 for a, b in zip(raw[::2], raw[1::2])]
+        if name == 'vibraphone':
+            # Soften the rotor flutter on low notes. Half a rotation is
+            # 43 periods here, keeping the bar's fundamental in phase.
+            shift = round(43 * 48000 / hz)
+            mono = [.70*a + .30*b for a, b in zip(mono, mono[shift:])]
         gain = 30000/max(map(abs, mono))
         out = array('h', (round(x*gain*min(i/110, 1, (len(mono)-1-i)/12000)) for i, x in enumerate(mono)))
         if sys.byteorder == 'big':

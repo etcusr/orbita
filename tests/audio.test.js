@@ -101,13 +101,68 @@ function power(pcm, hz) {
 
 test('voice numbers in saved scores keep their sample assignments', () => {
   const names = Array.from(window.ORBIT_SAMPLES, take => take.name);
-  assert.deepEqual(names, ['felt', 'string', 'glass', 'cello', 'marimba']);
+  assert.deepEqual(names, ['felt', 'string', 'glass', 'cello', 'marimba', 'flute', 'bass', 'vibraphone']);
+});
+
+test('packed notes are bounded mono PCM16 takes with clean cuts and headroom', () => {
+  const maxSeconds = { flute: 2.5, bass: 2.75, vibraphone: 4 };
+  for (const { name, pcm, rate, hz } of window.ORBIT_SAMPLES) {
+    const bytes = Buffer.from(pcm, 'base64');
+    const frames = bytes.length / 2;
+    assert.equal(rate, 48000, name);
+    assert.ok(Number.isFinite(hz) && hz > 0, name + ' frequency');
+    const limit = rate * (maxSeconds[name] ?? 4.2);
+    assert.ok(Number.isInteger(frames) && frames >= rate && frames <= limit, name + ' duration');
+    assert.equal(bytes.readInt16LE(0), 0, name + ' first sample');
+    assert.equal(bytes.readInt16LE(bytes.length - 2), 0, name + ' last sample');
+    let peak = 0, jump = 0, tail = 0, previous = 0, flat = 0;
+    const edge = rate / 100; // Check the 10 ms around each cut, including the first attack.
+    for (let i = 0; i < frames; i++) {
+      const sample = bytes.readInt16LE(i * 2);
+      peak = Math.max(peak, Math.abs(sample));
+      if (i < edge) jump = Math.max(jump, Math.abs(sample - previous));
+      if (i >= frames - edge) tail = Math.max(tail, Math.abs(sample));
+      // Peak normalization alone can conceal a clipped source's flat tops.
+      flat = Math.abs(sample) > 20000 && sample === previous ? flat + 1 : 0;
+      if (flat >= 3) assert.fail(name + ' flat peak at frame ' + i);
+      previous = sample;
+    }
+    assert.ok(peak >= 24000 && peak <= 31000, name + ' peak ' + peak);
+    assert.ok(jump < 3200, name + ' attack discontinuity ' + jump);
+    assert.ok(tail < 256, name + ' tail peak ' + tail);
+  }
+});
+
+test('middle C stays in tune and at the calibrated level for each voice', async () => {
+  // Use a quiet, hard-right note so the WAV peak limiter cannot hide a gain change.
+  // Reference RMS in dBFS over the first 420 ms, before the export fade.
+  const targets = [-18, -20, -21, -24, -18, -23, -21, -21];
+  const hz = 440 * 2 ** ((60 - 69) / 12);
+  for (const [voice, { name }] of window.ORBIT_SAMPLES.entries()) {
+    const pcm = await render([{ ...note, voice, time: 0, velocity: .32 }], 1);
+    let energy = 0, peak = 0;
+    const frames = Math.round(.42 * rate);
+    for (let i = 0; i < rate; i++) {
+      const sample = pcm.readInt16LE(46 + i * 4);
+      peak = Math.max(peak, Math.abs(sample));
+      if (i < frames) energy += sample * sample;
+    }
+    const db = 10 * Math.log10(energy / frames / 32768 ** 2);
+    assert.ok(peak < 26000, name + ' unexpectedly loud peak ' + peak);
+    assert.ok(Math.abs(db - targets[voice]) < 3, name + ' RMS ' + db.toFixed(1) + ' dBFS');
+    // At middle C the analysis window can also distinguish a quarter of a semitone.
+    const nearby = Math.max(power(pcm, hz * 2 ** (1 / 48)), power(pcm, hz * 2 ** (-1 / 48)));
+    assert.ok(power(pcm, hz) > 4 * nearby, name + ' pitch');
+  }
 });
 
 test('each sampled instrument stays in tune across the playable registers', async () => {
   for (const voice of window.ORBIT_SAMPLES.keys()) {
     for (const midi of [36, 60, 83]) {
       const pcm = await render([{ ...note, voice, midi, time: 0 }], 1);
+      let peak = 0;
+      for (let i = 46; i < pcm.length; i += 4) peak = Math.max(peak, Math.abs(pcm.readInt16LE(i)));
+      assert.ok(peak > 0 && peak <= 29163, 'voice ' + voice + ', MIDI ' + midi + ', peak ' + peak);
       const hz = 440 * 2 ** ((midi - 69) / 12);
       const neighbor = Math.max(power(pcm, hz * 2 ** (1 / 12)), power(pcm, hz * 2 ** (-1 / 12)));
       assert.ok(power(pcm, hz) > neighbor * 10, 'voice ' + voice + ', MIDI ' + midi);

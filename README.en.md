@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 3.3
+# Orbita 3.4
 
 **[Listen to Before Dawn](https://etcusr.github.io/orbita/en/#album)** · [Download the album](https://etcusr.github.io/orbita/examples/dawn-en.m4a) · [Open the studio](https://etcusr.github.io/orbita/en/#studio) · [Watch a 15-second take](https://etcusr.github.io/orbita/examples/keys.mp4)
 
@@ -51,6 +51,18 @@ Opening a shared queue leaves **My mix** available. Editing that queue replaces 
 
 On a phone, use several fingers for a chord or slide along the row of keys. To edit a moving planet, open **Keys** in the top bar and tap the settings icon beside its name. On a computer, right-click its key below the sky.
 
+## Eight instruments
+
+[Open Sounds](https://etcusr.github.io/orbita/en/#sounds) or press **I**. Pick a planet with **1–8**, then use the arrow keys to hear how different instruments play the same note. On a touch screen, tap a planet and an instrument. The waveform beside each name comes from its recording.
+
+Try **flute**, **plucked upright bass** and **vibraphone** alongside piano, harp, glass bowl, cello and marimba. Press **Space** and switch ensembles while the music plays.
+
+- **Chamber** puts flute and harp above the low strings.
+- **Jazz** pairs vibraphone and upright bass with piano and marimba.
+- **Octet** gives each of the eight planets a different instrument.
+
+The current piece loops while the panel is open. Switch between **Original** and **My version** to compare. Press **Esc** to leave without changes. **Apply** brings the arrangement into the studio. A single **⌘/Ctrl + Z** undoes the whole change.
+
 ## Keyboard shortcuts
 
 In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter layouts use the same physical keys. The number row and numeric keypad work in every layout. Each system has one to eight planets. Check the labels below the sky for your current mapping.
@@ -61,6 +73,7 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | Shift + planet key | Open that planet’s settings |
 | Space | Play or pause |
 | Q | Open or close the queue |
+| I | Open or close the instrument panel |
 | O | Switch between the tilted and top views |
 | T | Start or end a take. Playback continues when you finish |
 | P | Enter notes and chords one step at a time |
@@ -114,7 +127,7 @@ Press **E** or open Echo from **Keys**. You need at least two audible planets. L
 
 ## Shape the accompaniment
 
-Tap an empty spot on an orbit to add a bright point. Tap it again to remove it. Dragging a planet around its orbit shifts all its hits together. In its settings, choose piano, harp, glass bowl, cello or marimba. Adjust the pitch, level and number of beats per revolution.
+Tap an empty spot on an orbit to add a bright point. Tap it again to remove it. Dragging a planet around its orbit shifts all its hits together. In the planet’s settings, choose its instrument and adjust the pitch, level and number of beats per revolution.
 
 Try changing just one period in **Cassiopeia**. The six planets take 8, 12, 16, 16, 24 and 32 beats to complete a turn. They all return to their starting positions after 96 beats, or 80 seconds at 72 BPM. Change Atlas from 24 to 20 beats and the next full alignment takes **6 minutes 40 seconds**.
 
@@ -182,7 +195,7 @@ python3 -B scripts/album.py --english
 - `src/album.js` stores the performances bar by bar. `src/radio.js` manages track order and duration. `src/listening.js` connects the queue to the player and system media controls. `src/covers.js` draws the cover art.
 - `src/score.js` turns orbits and recorded notes into events. For an initial offset **s**, period **p** and elapsed beats **b**, a planet’s position in turns is `((s + b) mod p) / p`. Musical timing determines the scale and periods.
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
-- `src/audio.js` tunes five samples and handles stereo placement, early reflections and reverb. The WAV renderer mixes the parts in advance and runs them through the same effects.
+- `src/audio.js` tunes eight samples and handles stereo placement, early reflections and reverb. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/app.js` connects them to undo history, the collection and the panels.
 - `src/sun.js`, `src/nebula.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, nebula, planet surfaces, rings, shadows and lines of light in Canvas 2D.
 - `src/export.js` coordinates exports. `src/card.js` builds postcards. `src/midi.js` writes tracks without a MIDI device. `src/movie.js`, `src/film.js` and `src/mux.js` assemble video frame by frame.

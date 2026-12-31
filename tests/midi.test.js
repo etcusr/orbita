@@ -163,6 +163,33 @@ test('classic browser script has the same API and byte output as Node', () => {
   assert.deepEqual([...context.window.OrbitaMidi.encode(...args)], [...encode(...args)]);
 });
 
+test('all eight instruments retain their GM program and gate on both orbit and loop tracks', () => {
+  const instruments = [
+    ['Piano', 0, 1.5], ['Harp', 46, 1], ['Glass', 98, 2],
+    ['Cello', 42, 1.75], ['Marimba', 12, .75], ['Flute', 73, 1.5],
+    ['Pizzicato bass', 32, .75], ['Vibraphone', 11, 2]
+  ];
+  for (const [voice, [name, program, gate]] of instruments.entries()) {
+    const piece = { ...score, planets: [planet(0, name, voice)] };
+    const events = [.125, 3, 3.25, 5.875].flatMap(beat =>
+      [false, true].map(loop => ({ ...note(0, beat), voice, loop })));
+    const { tracks, division } = decode(encode(piece, events, 6));
+    assert.equal(tracks.length, 3, name);
+    for (const track of tracks.slice(1)) {
+      assert.deepEqual(filter(track, 0xc0).map(e => [e.tick, ...e.data]), [[0, program]], name);
+      // The short gap forces a release before the next attack at the same
+      // tick. The last note must stop at the end of the export.
+      const strikes = track.filter(e => e.type === 0x90 || e.type === 0x80);
+      assert.deepEqual(strikes.map(e => [e.type, e.tick / division]), [
+        [0x90, .125], [0x80, .125 + gate],
+        [0x90, 3], [0x80, 3.25],
+        [0x90, 3.25], [0x80, 3.25 + gate],
+        [0x90, 5.875], [0x80, 6]
+      ], name);
+    }
+  }
+});
+
 test('loop lines are named, separately editable parts with the current instrument', () => {
   const piece = { ...S.clone(S.presets[0]), loop: S.createLoop() };
   const p = piece.planets[0];

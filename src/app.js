@@ -147,6 +147,26 @@
     }
   });
   sky.names=read('names',true)!==false;
+  const sounds=new OrbitaSounds({
+    clock,show,play,score:()=>score,layout:()=>keys.layout,
+    hit:p=>audition(p,true,true),muted:()=>!volume,mute:()=>$('mute').click(),
+    apply:mix=>edit(()=>score.planets.forEach((p,i)=>{p.voice=mix.planets[i].voice;})),
+    restore() {
+      if (clock.score!==score) clock.sync(score);
+      if (!listening()) return;
+      const length=radio.current.beats;
+      if (clock.beat>=length) clock.seek(clock.beat%length);
+      schedule();
+      saveRadio();
+      player.tick(true);
+      player.position();
+      invalidate();
+    }
+  });
+  function openSounds() {
+    if (roll.entering) roll.stepMode(false);
+    sounds.open(sky.selected??score.planets[0].id);
+  }
   const effects=[...$('lights-panel').querySelectorAll('[data-effect]')];
   function setView(view,instant=false) {
     sky.setView(view,instant);
@@ -180,6 +200,7 @@
     clock.pulses((id,live,age)=>{
       sky.flash(id,live,now-age);
       keys.flash(id,live);
+      sounds.flash(id);
     });
     const time=clock.seconds, beat=clock.beat;
     player.tick();
@@ -208,6 +229,7 @@
       $(id).innerHTML=icon(playing?'pause':'play',id==='play'?26:21);
     }
     player.state();
+    sounds.state();
     invalidate();
   }
   function play() {
@@ -220,7 +242,7 @@
   }
 
   function saveRadio() {
-    if (listening() && clock.score===score) radio.position=clock.beat;
+    if (listening() && (clock.score===score||sounds.active)) radio.position=clock.beat%radio.current.beats;
     return write('queue',radio.serialize(listening()));
   }
   function saveWork() {
@@ -261,6 +283,7 @@
   }
   function listen(i,autostart) {
     if (!radio.items[i]) return;
+    if (sounds.active) {sounds.discard();dialog.close();}
     stopRecording();
     closeEditor(); closeKey(); closeLights();
     if (roll.zoomed) roll.zoom(false);
@@ -280,7 +303,7 @@
     if (!listening()) return false;
     // The first edit takes a private copy out of the rotation. The program
     // and saved systems still have the original notes.
-    radio.position=clock.beat;
+    radio.position=clock.beat%radio.current.beats;
     clock.sequence(null);
     origin='studio';
     saveRadio();
@@ -662,6 +685,7 @@
   }
 
   function show(title,html) {
+    sounds.finish();
     stopRecording();
     closeKey();
     closeLights();
@@ -677,6 +701,7 @@
         <p><strong>Послушайте «До рассвета».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
         <p><strong>Играйте вместе.</strong> Нажимайте клавиши во время прослушивания. При записи или изменении нот переход к следующей пьесе отключится. Вернитесь к прослушиванию через «Очередь».</p>
         <p><strong>Сыграйте на клавиатуре.</strong> Нажмите цифру под нужной планетой или коснитесь её неподвижной клавиши. Можно нажать несколько сразу. Для настройки удерживайте Shift и нажмите цифру.</p>
+        <p><strong>Смените инструменты.</strong> Нажмите I, выберите планету цифрой и послушайте разные тембры с помощью стрелок. Попробуйте готовый состав. «Оригинал» вернёт исходное звучание для сравнения. Чтобы сохранить правки, нажмите «Применить».</p>
         <p><strong>Попробуйте «Эхо».</strong> Откройте «Клавиши» и запустите «Эхо». Повторяйте ноты в своём темпе. «На слух» скроет подсветку, а «В партию» добавит фразу к вашей записи.</p>
         <p><strong>Запишите партию.</strong> Нажмите «Запись» и играйте. По умолчанию фраза повторяется каждые восемь долей. «Стоп» завершает запись, пока музыка продолжает звучать. Ноты можно добавлять и убирать в сетке.</p>
         <p><strong>Сочиняйте без спешки.</strong> Нажмите P и сыграйте на клавишах. Когда отпустите все клавиши аккорда, курсор перейдёт к следующей ячейке. Стрелка вправо пропускает шаг. Пробел включит музыку.</p>
@@ -693,6 +718,7 @@
         <div>Открыть или закрыть очередь <kbd>Q</kbd></div>
         <div>Сыграть отдельную ноту <kbd>1 – 8</kbd></div>
         <div>Настроить планету <kbd>Shift + 1 – 8</kbd></div>
+        <div>Инструменты <kbd>I</kbd></div>
         <div>Сыграть в «Эхо» <kbd>E</kbd></div>
         <div>Начать и закончить запись <kbd>T</kbd></div>
         <div>Метроном для репетиции <kbd>B</kbd></div>
@@ -987,6 +1013,8 @@
   on('next',()=>stepSystem(1));
   on('shuffle',()=>openScore(S.generate(),'generated'));
   on('add',addPlanet);
+  on('instruments',openSounds);
+  on('voice-browser',openSounds);
   on('undo',()=>restore(undo,redo));
   on('redo',()=>restore(redo,undo));
   on('names',()=>{
@@ -1068,6 +1096,7 @@
   document.addEventListener('keydown',e=>{
     if (e.code==='Tab') tabbed=true;
     if (dialog.open) {
+      if (sounds.active) {sounds.keyboard(e,tabbed);return;}
       if (player.shown && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.target.matches('input[type=text],select')) {
         if (e.code==='KeyQ') {e.preventDefault();dialog.close();return;}
         if (e.code==='Space' && !e.target.matches('input[type=checkbox]') && !(tabbed&&e.target.matches('button,a'))) {
@@ -1128,6 +1157,7 @@
     }
     if (e.repeat || (control && tabbed)) return;
     if (e.code==='KeyQ') { player.open();return; }
+    if (e.code==='KeyI') { openSounds();return; }
     if (e.code==='KeyO') { $('overhead').click();return; }
     if (e.code==='KeyT') { toggleRecord();return; }
     if (e.code==='KeyP') { stepMode();return; }
@@ -1160,10 +1190,19 @@
     else if (e.code==='KeyR') $('shuffle').click();
     else if (e.key==='?') showHelp();
   });
+  function soundLink() {
+    if (location.hash!=='#sounds') return false;
+    try {history.replaceState(history.state,'',location.pathname+location.search);} catch {}
+    if (echo.active) echo.stop(false);
+    if (!sounds.active) openSounds();
+    return true;
+  }
   window.addEventListener('hashchange',()=>{
+    if (soundLink()) return;
     const work=location.hash==='#studio';
     clock.advance();
     if (!work&&!programLink(location.hash)) return;
+    if (sounds.active) sounds.discard();
     if (echo.active) echo.stop(false);
     if (dialog.open) dialog.close();
     if (work) {
@@ -1175,7 +1214,12 @@
       if (!live) {radio.paused=false; saveRadio(); autoPlay();}
     }
   });
-  window.addEventListener('pagehide',()=>{if (echo.active) echo.stop(false);clock.pause();saveRadio();});
+  window.addEventListener('pagehide',()=>{
+    if (echo.active) echo.stop(false);
+    if (sounds.active) {sounds.finish();dialog.close();}
+    clock.pause();
+    saveRadio();
+  });
   document.addEventListener('visibilitychange',()=>{
     if (document.hidden) {echo.suspend();saveRadio();}
     else invalidate();
@@ -1210,5 +1254,5 @@
     ready();
     setTimeout(stop,1800);
   }
-  autoPlay();
+  if (!soundLink()) autoPlay();
 })();

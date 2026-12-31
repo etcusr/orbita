@@ -11,7 +11,10 @@
     { onset: .012, level: .146, softenAbove: 54 }, // harp
     { onset: .021, level: .113 }, // glass
     { onset: .014, level: .085, softenAbove: 59 }, // cello
-    { onset: .008, level: .153, softenAbove: 62 }  // marimba
+    { onset: .008, level: .153, softenAbove: 62 }, // marimba
+    { onset: .016, level: .083, softenAbove: 64 }, // flute
+    { onset: .008, level: .142, softenAbove: 52 }, // upright bass, pizzicato
+    { onset: .010, level: .109, softenAbove: 64 }  // vibraphone
   ];
   const takes = [];
   const anchors = new Map();
@@ -354,6 +357,15 @@
   }
 
   window.OrbitaAudio = class OrbitaAudio {
+    // The instrument picker shows the relative attack and decay of each take.
+    static envelope(voice) {
+      const {data}=take(voice);
+      const bins=new Float32Array(44);
+      for (let i=0;i<data.length;i++) bins[Math.floor(i*bins.length/data.length)]+=data[i]*data[i];
+      const peak=Math.max(1,...bins);
+      return bins.map(x=>Math.pow(x/peak,.35));
+    }
+
     constructor() {
       this._volume = .75;
       this._space = .48;

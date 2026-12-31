@@ -4,9 +4,10 @@
 
   const PPQ = 960;
   const utf8 = new TextEncoder();
-  // Zero-based General MIDI programs: grand piano, harp, crystal, cello, marimba.
-  const programs = [0, 46, 98, 42, 12];
-  const gates = [1.5, 1, 2, 1.75, .75];
+  // Zero-based GM programs and note lengths in beats, in score voice order.
+  // Piano, harp, glass, cello, marimba, flute, acoustic bass, vibraphone.
+  const programs = [0, 46, 98, 42, 12, 73, 32, 11];
+  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2];
   const u16 = n => [n >>> 8, n & 255];
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 

@@ -92,7 +92,7 @@ test('reject malformed files, keep only the score fields and detach arrays',()=>
     {name:'a\tb'},{planets:[]},{planets:[p,p]}, {planets:Array(9).fill(p)}]) {
     assert.throws(()=>S.validate(!bad||!Object.keys(bad).length?bad:{...s,...bad}));
   }
-  for(const bad of [{period:0},{offset:p.period},{offset:NaN},{volume:Infinity},{voice:5},{id:-1},
+  for(const bad of [{period:0},{offset:p.period},{offset:NaN},{volume:Infinity},{voice:S.voices.length},{id:-1},
     {degree:15},{muted:0},{hits:[2,2]},{hits:[p.period]},{hits:[.25]}]) {
     assert.throws(()=>S.validate({...s,planets:[{...p,...bad}]}));
   }

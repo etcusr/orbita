@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const names = ['Ио', 'Рея', 'Лира', 'Мира', 'Атлас', 'Оберон', 'Веста', 'Эхо'];
-  const voices = ['Пианино', 'Арфа', 'Стекло', 'Виолончель', 'Маримба'];
+  const voices = ['Пианино', 'Арфа', 'Стекло', 'Виолончель', 'Маримба', 'Флейта', 'Контрабас', 'Вибрафон'];
   const notes = ['До', 'До♯', 'Ре', 'Ми♭', 'Ми', 'Фа', 'Фа♯', 'Соль', 'Ля♭', 'Ля', 'Си♭', 'Си'];
   const pitches = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const scales = [
@@ -239,7 +239,8 @@
         }
       }
       if (last) hits[0] = 0;
-      tracks.push([id, hits, degree, choose(i < 2 ? [0,1,2] : [0,1]), offset, period]);
+      const family=degree<0?[0,1,3,4,6]:degree<6?[0,0,1,3,4,7]:[0,1,2,4,5,7];
+      tracks.push([id,hits,degree,choose(family),offset,period]);
     }
     return preset(adjective + ' ' + noun, choose([54, 60, 64, 72, 80, 90, 100, 108]),
       choose([0, 2, 3, 5, 7, 9]), choose([0,1,2,3]), choose([44,55,66,77]), tracks);

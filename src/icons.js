@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   const paths = {
+    sounds:'M2 10v4m4-8v12m4-15v18m4-12v6m4-10v14m4-9v4',
     queue:'M3 5h18M3 11h10M3 17h7m9-7v7a3 2.5 0 1 1-3-2.5h3m0-4.5 3-1',
     repeat:'m15 2 3 3-3 3m3-3H7a4 4 0 0 0-4 4v3m6 10-3-3 3-3m-3 3h11a4 4 0 0 0 4-4v-3m-10-1 1.5-1.5v5',
     next:'M19 5v14M5 5l10 7L5 19z',

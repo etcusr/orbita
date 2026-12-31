@@ -211,7 +211,7 @@ def studio(page):
     page.keyboard.up('KeyF')
     page.keyboard.press('Shift+KeyS')
     expect(page.locator('#voice')).to_be_focused()
-    expect(page.locator('#voice option')).to_have_count(5)
+    expect(page.locator('#voice option')).to_have_count(8)
     page.select_option('#voice', '4')
     expect(page.locator('#voice option:checked')).to_have_text('Marimba')
     page.click('#steps button:first-child')
