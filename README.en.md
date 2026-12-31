@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.2
+# Orbita 4.2.1
 
 **[Fly through the galaxy](https://etcusr.github.io/orbita/en/#galaxy)** · [Northern lights](https://etcusr.github.io/orbita/en/#aurora) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all four scenes with sound · 27 s](https://etcusr.github.io/orbita/examples/voyage.mp4)
 
@@ -12,7 +12,9 @@ Orbita is a musical instrument shaped like a planetarium. Each planet plays a no
 
 On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If playback doesn’t start automatically, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
 
-**On iPhone and iPad**, tap **Unmute**. In the studio you can tap any key below the planets right away. Orbita never needs microphone access. If music doesn’t resume after a call, tap **Unmute** in the recovery prompt. On the website you can also open the album recording in your phone’s player from there.
+**In Safari**, tap **Unmute**. No microphone access is needed. Use the volume buttons on your iPhone or iPad. In the studio you can tap any key below the planets right away.
+
+Safari uses its built-in player to stream the album recording in M4A. For radio, personal pieces and offline listening, Orbita creates a WAV on your device. If playback is interrupted, tap **Unmute** again. The recovery prompt and the queue (**Q**) let you switch between the browser player and live synthesis.
 
 [![Night Line playing in Orbita. Eight planets and their keys light up with the music.](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#night)
 
@@ -38,7 +40,7 @@ Postcards and videos keep the selected view. Choose **Export → Video → All f
 [Radio](https://etcusr.github.io/orbita/en/#radio) writes music 24 bars at a time in six styles. Try [Amber Echo](https://etcusr.github.io/orbita/en/#track=r100000000402983250f3) for mellow electric piano, or [Moonlit Journey](https://etcusr.github.io/orbita/en/#track=r10009txt5a12l75492q5) for harp and vibraphone. A shared track link gives everyone the same opening piece. Each listener gets a different station after that.
 
 - Press **Y** or tap the antenna, choose a style and select **Start radio**. Changing the style during playback affects the next piece. **New station** changes the music immediately.
-- Use the **heart** or **N** to save any piece to Favourites, including album tracks. Use **minus** or **Shift + N** to hear less like it. Press again to undo a rating. **→** skips without rating.
+- Tap the **heart** or press **N** to save a favourite. Tap **minus** or press **Shift + N** to play the next piece immediately and hear less like the one you skipped. Undo a negative rating under **Less like this** in Radio settings. **→** skips without rating.
 - **More like this** builds a station around one piece. Radio considers the rhythm and intervals of the opening phrases, the lead instrument, tempo and mode. Dismiss the title to go back to all your ratings. After your first like, use the slider to decide how often Radio should explore ideas independently of your favourites.
 - Open **Q** to copy a track link without your preferences. Editing the running order turns that part of the stream into a regular queue. You can edit and export the notes as you would with an album track.
 
@@ -143,7 +145,7 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | Space | Play or pause |
 | Q | Open or close the queue |
 | Y | Open or close Radio |
-| N / Shift + N | Like / Less like this |
+| N / Shift + N | Like / Skip and play less like this |
 | C in the queue | Enlarge the artwork or return to the list |
 | C outside the queue | Open or close Scenes |
 | X / Shift + X | Go to the next or previous scene |
@@ -310,6 +312,7 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/radio.js` manages track order and duration. `src/listening.js` connects the queue to the player and system media controls. `src/covers.js` draws the cover art.
 - `src/score.js` turns orbits and recorded notes into events. For an initial offset **s**, period **p** and elapsed beats **b**, a planet’s position in turns is `((s + b) mod p) / p`. Musical timing determines the scale and periods.
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
+- `src/media.js` keeps animation in sync with Safari’s media player. `tests/media.py` checks album chapters, radio without Web Audio, network failure and recovery after a system pause.
 - `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates the pad, synth bass, pulse lead and eight drum sounds. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and the six ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
 - `src/sun.js`, `src/nebula.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, nebula, planet surfaces, rings, shadows and lines of light in Canvas 2D.

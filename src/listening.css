@@ -95,7 +95,17 @@
 .q-timer svg { position:absolute; left:5px; pointer-events:none }
 .q-timer select { min-height:36px; border:none; padding:4px 5px 4px 27px; background:none }
 #q-foot .action { min-height:34px; padding:0 11px; font-weight:580; border-radius:8px }
-#q-auto { margin-left:auto }
+#q-auto,#q-route { margin-left:auto }
+#q-route { display:flex; align-items:center; gap:5px; cursor:pointer }
+#q-route input { accent-color:var(--gold); width:17px; height:17px; margin:0 }
+#sound-switch { min-height:40px }
+.starting #play { position:relative }
+.starting #play svg { opacity:.45 }
+.starting #play::after {
+  content:""; position:absolute; width:24px; height:24px; border-radius:50%;
+  border:2px solid #17110b42; border-top-color:#17110b; animation:loading 1s linear infinite
+}
+@keyframes loading { to { transform:rotate(360deg) } }
 #q-auto:first-of-type:not(:last-child) { margin-left:0 }
 #q-url { font-size:.8rem!important }
 #station:has(#q-mix:not([hidden])) .q-tabs { font-size:.7rem; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }

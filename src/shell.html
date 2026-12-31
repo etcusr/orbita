@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src 'self' blob:; font-src data:; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#090c12">
   <meta name="description" content="Музыкальный планетарий с радио, четырьмя анимированными сценами и 16 инструментами. Подыграйте клавишами 1–8 и запишите свою мелодию.">
   <meta property="og:type" content="website">
@@ -75,7 +75,7 @@
           <output id="song-time" for="seek" aria-live="off"></output>
           <button id="repeat" class="square" title="Повторять текущую пьесу" aria-label="Повторять текущую пьесу" aria-pressed="false"><i data-icon="repeat" data-size="17"></i></button>
           <button id="like" class="square like" aria-keyshortcuts="N" title="Нравится (N)" aria-label="Нравится" aria-pressed="false"><i data-icon="heart" data-size="18"></i></button>
-          <button id="less" class="square less" aria-keyshortcuts="Shift+N" title="Меньше похожих (Shift + N)" aria-label="Меньше похожих" aria-pressed="false"><i data-icon="less" data-size="17"></i></button>
+          <button id="less" class="square less" aria-keyshortcuts="Shift+N" title="Пропустить и реже играть похожие (Shift + N)" aria-label="Пропустить и реже играть похожие" aria-pressed="false"><i data-icon="less" data-size="17"></i></button>
         </div>
       </section>
       <div id="viewfinder">
@@ -274,6 +274,7 @@
       <p id="sound-problem" role="status"></p>
       <div>
         <button id="sound-retry" class="primary"><i data-icon="speaker" data-size="16"></i>Включить звук</button>
+        <button id="sound-switch" class="action"></button>
         <a id="sound-file" hidden>Открыть M4A</a>
       </div>
     </div>

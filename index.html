@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; media-src 'self' blob:; font-src data:; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#090c12">
   <meta name="description" content="Музыкальный планетарий с радио, четырьмя анимированными сценами и 16 инструментами. Подыграйте клавишами 1–8 и запишите свою мелодию.">
   <meta property="og:type" content="website">
@@ -1184,7 +1184,17 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 .q-timer svg { position:absolute; left:5px; pointer-events:none }
 .q-timer select { min-height:36px; border:none; padding:4px 5px 4px 27px; background:none }
 #q-foot .action { min-height:34px; padding:0 11px; font-weight:580; border-radius:8px }
-#q-auto { margin-left:auto }
+#q-auto,#q-route { margin-left:auto }
+#q-route { display:flex; align-items:center; gap:5px; cursor:pointer }
+#q-route input { accent-color:var(--gold); width:17px; height:17px; margin:0 }
+#sound-switch { min-height:40px }
+.starting #play { position:relative }
+.starting #play svg { opacity:.45 }
+.starting #play::after {
+  content:""; position:absolute; width:24px; height:24px; border-radius:50%;
+  border:2px solid #17110b42; border-top-color:#17110b; animation:loading 1s linear infinite
+}
+@keyframes loading { to { transform:rotate(360deg) } }
 #q-auto:first-of-type:not(:last-child) { margin-left:0 }
 #q-url { font-size:.8rem!important }
 #station:has(#q-mix:not([hidden])) .q-tabs { font-size:.7rem; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px }
@@ -2245,7 +2255,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <output id="song-time" for="seek" aria-live="off"></output>
           <button id="repeat" class="square" title="Повторять текущую пьесу" aria-label="Повторять текущую пьесу" aria-pressed="false"><i data-icon="repeat" data-size="17"></i></button>
           <button id="like" class="square like" aria-keyshortcuts="N" title="Нравится (N)" aria-label="Нравится" aria-pressed="false"><i data-icon="heart" data-size="18"></i></button>
-          <button id="less" class="square less" aria-keyshortcuts="Shift+N" title="Меньше похожих (Shift + N)" aria-label="Меньше похожих" aria-pressed="false"><i data-icon="less" data-size="17"></i></button>
+          <button id="less" class="square less" aria-keyshortcuts="Shift+N" title="Пропустить и реже играть похожие (Shift + N)" aria-label="Пропустить и реже играть похожие" aria-pressed="false"><i data-icon="less" data-size="17"></i></button>
         </div>
       </section>
       <div id="viewfinder">
@@ -2444,6 +2454,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <p id="sound-problem" role="status"></p>
       <div>
         <button id="sound-retry" class="primary"><i data-icon="speaker" data-size="16"></i>Включить звук</button>
+        <button id="sound-switch" class="action"></button>
         <a id="sound-file" hidden>Открыть M4A</a>
       </div>
     </div>
@@ -7465,10 +7476,18 @@ void main(){
   const halls = new Map();
   const waves = new Map();
   const electronic=voice=>voice>=12;
+  // The media player must work even when creating an AudioContext fails.
+  // Its samples are simple arrays. Never pass those to a live source node.
+  const memory={
+    createBuffer(channels,length,sampleRate) {
+      let samples;
+      return {sampleRate,copyToChannel(data){samples=data;},getChannelData(){return samples;}};
+    }
+  };
 
   function synth(ctx,voice,midi) {
     const key=window.OrbitaSynth.zone(voice,midi);
-    const id=voice+'/'+key;
+    const id=(ctx===memory?'pcm/':'')+voice+'/'+key;
     if (anchors.has(id)) return anchors.get(id);
     const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key);
     const buffer=ctx.createBuffer(1,data.length,rate);
@@ -7536,7 +7555,7 @@ void main(){
   }
 
   function anchor(ctx, voice, octave) {
-    const key = voice + '/' + octave;
+    const key = (ctx===memory?'pcm/':'') + voice + '/' + octave;
     if (anchors.has(key)) return anchors.get(key);
     const source = take(voice);
     const factor = 2 ** octave;
@@ -7847,6 +7866,10 @@ void main(){
   window.OrbitaAudio = class OrbitaAudio {
     static tapFirst=ios;
     static get supported() {return !!liveContext();}
+    static sample(event) {
+      const {buffer,speed,gain,pan}=parameters(memory,event);
+      return {samples:buffer.getChannelData(0),rate:buffer.sampleRate*speed,gain,pan,...envelope(event)};
+    }
     // The instrument picker shows the relative attack and decay of each take.
     static envelope(voice) {
       if (waves.has(voice)) return waves.get(voice);
@@ -7958,7 +7981,7 @@ void main(){
     // may report "interrupted" after the lock screen, or even "running"
     // with an audio clock that has stopped advancing.
     monitor(clock,fail) {
-      if (!ios||!clock.playing||document.hidden||this.recovering) return;
+      if (!ios||clock.media||!clock.playing||document.hidden||this.recovering) return;
       const ctx=this.ctx, now=performance.now();
       if (!ctx) return;
       if (ctx.state==='running') {
@@ -8351,6 +8374,302 @@ void main(){
 
 </script>
   <script id="controls">
+/* Playback independent of a live AudioContext. On Safari the same media
+   element follows the queue, including radio pieces composed on the device.
+   The studio and the live keys continue to use the low-latency instrument. */
+(function(root){
+  'use strict';
+  const S=OrbitaScore;
+  const rate=22050;
+  const tau=Math.PI*2;
+  const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+
+  // Generate a playable file synchronously in the gesture. No microphone,
+  // server, autoplay trick, live context or OfflineAudioContext is needed.
+  // Cache a key's resampling in this mix, with a bound for large scores.
+  function recording(events,seconds,space) {
+    if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
+    const size=Math.round(seconds*rate);
+    const bytes=new ArrayBuffer(44+size*4);
+    const dv=new DataView(bytes);
+    const tag=(i,s)=>{for(let j=0;j<s.length;j++)dv.setUint8(i+j,s.charCodeAt(j));};
+    const int=(i,n)=>dv.setUint32(i,n,true);
+    const word=(i,n)=>dv.setUint16(i,n,true);
+    tag(0,'RIFF');int(4,bytes.byteLength-8);tag(8,'WAVE');tag(12,'fmt ');int(16,16);
+    word(20,1);word(22,2);int(24,rate);int(28,4*rate);word(32,4);word(34,16);
+    tag(36,'data');int(40,4*size);
+    const left=new Float32Array(size),right=new Float32Array(size);
+    const keys=new Map();
+    for(const ev of events) {
+      if(!(ev.velocity>0&&ev.time>=0&&ev.time<seconds)) continue;
+      const {gain,pan,samples,rate:original,hold,release}=OrbitaAudio.sample(ev);
+      const begin=Math.round(ev.time*rate),ratio=original/rate;
+      const key=ev.voice*256+ev.midi+(ev.velocity>=.68&&ev.voice>=16?128:0);
+      let mono=keys.get(key);
+      if(!mono) {
+        const length=Math.min(Math.floor((samples.length-1)/ratio),size,rate*12);
+        mono=new Float32Array(length);
+        for(let i=0;i<length;i++){
+          const x=i*ratio, j=x|0;
+          mono[i]=samples[j]+(samples[j+1]-samples[j])*(x-j);
+        }
+        if(keys.size>=64) keys.delete(keys.keys().next().value);
+        keys.set(key,mono);
+      }
+      const gate=Math.round(hold*rate);
+      const last=Math.min(size-begin,mono.length,gate+Math.round(7*release*rate));
+      const damp=Math.exp(-1/(release*rate));
+      const l=gain*Math.cos((pan+1)*tau/8),r=gain*Math.sin((pan+1)*tau/8);
+      let weight=1;
+      for(let j=0;j<last;j++){
+        if(j>=gate) weight*=damp;
+        const x=mono[j]*weight;
+        left[begin+j]+=l*x;
+        right[begin+j]+=r*x;
+      }
+    }
+    // Four unequal delay lines diffuse the room without a convolution bus.
+    const a=new Float32Array(1279),b=new Float32Array(1867);
+    const c=new Float32Array(2357),d=new Float32Array(2953);
+    const wet=clamp(space,0,1)*.39;
+    const tail=Math.min(.18*size,rate*.12);
+    let low=0,l=0,r=0,level=.36;
+    for(let i=0,k=44;i<size;i++,k+=4){
+      const x=left[i],y=right[i];
+      const p=i%a.length,q=i%b.length,u=i%c.length,v=i%d.length;
+      const aa=a[p],bb=b[q],cc=c[u],dd=d[v];
+      const sum=(x+y)*.5;
+      low+=.032*(sum-low);
+      const input=sum-low;
+      a[p]=input+.28*(aa-bb+cc-dd);
+      b[q]=input+.26*(aa+bb-cc-dd);
+      c[u]=input+.27*(aa-bb-cc+dd);
+      d[v]=input+.24*(aa+bb+cc+dd);
+      l+=.54*(aa+cc-l);
+      r+=.54*(bb+dd-r);
+      const vl=x+wet*l,vr=y+wet*r;
+      level=Math.max(.31,Math.abs(vl),Math.abs(vr),level*.99981);
+      const gain=Math.min(1,(size-1-i)/tail)*29500/(.14+level);
+      dv.setInt16(k,vl*gain,true);
+      dv.setInt16(k+2,vr*gain,true);
+    }
+    return new Blob([bytes],{type:'audio/wav'});
+  }
+
+  class Player extends OrbitaTransport {
+    static apple=apple;
+    static recording=recording;
+    constructor(engine,onState,onError,options) {
+      super(engine,onState,onError);
+      this.options=options;
+      this.prefer=options.prefer??apple;
+      this.localOnly=false;
+      this.gain=.75;
+    }
+    get seconds(){
+      if(!this.media) return super.seconds;
+      const m=this.media;
+      if(!m.positioned||this.pending) return this.baseSeconds;
+      return clamp(this.element.currentTime-m.offset,0,m.seconds);
+    }
+    get beat(){return this.media?this.seconds*this.rate:super.beat;}
+    get available(){return !!this.plan&&!!this.options.current();}
+    get native(){return this.prefer&&this.available&&!this.metronome;}
+    get interruptedAtStart(){
+      if(!apple||!this.playing||document.hidden)return false;
+      const elapsed=this.media?this.seconds-this.baseSeconds:this.engine.now()-this.startTime;
+      return elapsed<.2;
+    }
+    device() {
+      if(!this.element){
+        const el=this.element=document.createElement('audio');
+        el.id='orbita-media';
+        el.preload='auto';
+        el.playsInline=true;
+        el.hidden=true;
+        document.body.append(el);
+        el.onpause=()=>{
+          // Pause notifications from an earlier src can arrive after play().
+          const m=this.media;
+          if(!m||!this.playing||!el.paused||el.ended||el.error)return;
+          if(this.seconds>=m.seconds-.001)this.advance();
+          else {
+            const early=this.interruptedAtStart;
+            this.pause();
+            this.options.paused?.();
+            if(early)this.onError({player:true,early});
+          }
+        };
+        el.onended=()=>{if(this.media&&el.ended)this.advance();};
+        el.ontimeupdate=()=>this.media&&this.advance();
+        el.onloadedmetadata=()=>this.position();
+      }
+      return this.element;
+    }
+    setVolume(value) {
+      this.gain=value;
+      if(this.element) {
+        this.element.muted=value===0;
+        try {this.element.volume=value;} catch {}
+      }
+    }
+    file(track,events,seconds) {
+      // Only a published catalogue entry may resolve to an online recording.
+      if(!this.localOnly&&track.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false) {
+        const release=this.options.file?.(track);
+        if(release)return release;
+      }
+      if(this.cached?.track!==track) {
+        const data=recording(events,seconds,track.score.space/100);
+        this.drop();
+        this.cached={track,url:URL.createObjectURL(data)};
+      }
+      return {url:this.cached.url,offset:0};
+    }
+    drop() {
+      if(this.cached)URL.revokeObjectURL(this.cached.url);
+      this.cached=null;
+    }
+    position(){
+      const el=this.element,m=this.media;
+      if(!m||m.positioned||!el.readyState)return;
+      const at=m.offset+this.baseSeconds;
+      if(Math.abs(el.currentTime-at)>.025)el.currentTime=at;
+      m.positioned=true;
+    }
+    play() {
+      if(this.playing||this.pending)return;
+      if(!this.native)return super.play();
+      return this.start();
+    }
+    async start(){
+      const el=this.device();
+      const track=this.options.current(),score=this.score;
+      const seconds=track.beats/this.rate;
+      const events=S.events(score,0,track.beats).map(n=>({...n,time:n.beat/this.rate}));
+      const m=this.media={track,seconds,events,index:0,offset:0};
+      this.pending=true;
+      const fail=err=>{
+        if(this.media!==m)return;
+        const local=m.url?.startsWith('blob:');
+        this.halt();
+        if(!local&&err.name!=='NotAllowedError'&&m.url&&!document.hidden) {
+          this.localOnly=true;
+          return this.start();
+        }
+        this.options.paused?.();
+        this.onState();
+        this.onError(Object.assign(new Error(err.message),{name:err.name,player:true}));
+      };
+      try {
+        try {
+          if(navigator.audioSession) navigator.audioSession.type='playback';
+        } catch {}
+        const source=this.file(track,events,seconds);
+        m.url=source.url;
+        m.offset=source.offset;
+        if(!this.cached?.url||m.url!==this.cached.url)this.drop();
+        el.onerror=()=>{if(el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
+        if(el.getAttribute('src')!==m.url||el.error)el.src=m.url;
+        this.setVolume(this.gain);
+        this.position();
+        // Keep this call in the same click or key event, even on a cold load.
+        const first=el.play();
+        this.onState();
+        m.timer=setTimeout(()=>fail(new DOMException('No media response','TimeoutError')),8500);
+        await first;
+        if(this.media!==m)return;
+        clearTimeout(m.timer);
+        this.position();
+        this.pending=false;
+        this.playing=true;
+        this.engine.onReady?.();
+        this.onState();
+      } catch(err) {fail(err);}
+    }
+    halt(continuous=false) {
+      const m=this.media;
+      if(!m)return;
+      this.baseSeconds=this.seconds;
+      this.baseBeat=this.baseSeconds*this.rate;
+      this.cursor=this.baseBeat;
+      this.media=null;
+      this.epoch++;
+      this.pending=this.playing=false;
+      clearTimeout(m.timer);
+      this.element.onerror=null;
+      if(!continuous)this.element.pause();
+    }
+    pause() {
+      if(!this.media)return super.pause();
+      this.halt();
+      this.onState();
+    }
+    advance(now) {
+      const m=this.media;
+      if(!m)return super.advance(now);
+      if(!this.playing||this.advancing||!this.plan)return false;
+      const el=this.element;
+      if(!el.ended&&this.seconds<m.seconds-.0005)return false;
+      const plan=this.plan;
+      const next=this.options.file?.(plan.next);
+      const end=m.offset+m.seconds;
+      const continuous=next&&next.url===m.url&&Math.abs(next.offset-end)<.01&&!el.ended;
+      const drift=continuous?Math.max(0,el.currentTime-end):0;
+      this.halt(continuous);
+      this.plan=null;
+      this.advancing=true;
+      this.score=plan.score;
+      this.rate=plan.rate;
+      this.baseSeconds=drift;
+      this.cursor=this.baseBeat=drift*this.rate;
+      this.engine.space(this.score.space/100);
+      try {plan.onAdvance?.(plan.next);}
+      finally {this.advancing=false;}
+      this.play();
+      return true;
+    }
+    sync(score,restart=false) {
+      if(this.media)this.halt();
+      super.sync(score,restart);
+    }
+    setMetronome(on) {
+      const transfer=on&&this.media;
+      if(transfer)this.halt();
+      super.setMetronome(on);
+      if(transfer)super.play();
+    }
+    sequence(beats,next,onAdvance) {
+      // On the first edit hand the exact beat over to the live instrument.
+      const transfer=this.media&&beats===null;
+      if(transfer)this.halt();
+      super.sequence(beats,next,onAdvance);
+      if(transfer)super.play();
+    }
+    seek(beat) {
+      if(!this.media)return super.seek(beat);
+      if(!Number.isFinite(beat))return;
+      this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
+      this.media.index=0;
+      this.media.positioned=false;
+      this.position();
+    }
+    pump() {if(!this.media)super.pump();}
+    reserve() {if(!this.media)super.reserve();}
+    pulses(onNote) {
+      if(!this.media)return super.pulses(onNote);
+      if(!this.playing||this.advance())return;
+      const m=this.media,when=this.seconds;
+      while(m.index<m.events.length&&m.events[m.index].time<=when) {
+        const e=m.events[m.index++];
+        if(when-e.time<.25)onNote(e.id,!!e.loop,(when-e.time)*1000,e);
+      }
+    }
+  }
+  root.OrbitaPlayer=Player;
+})(window);
+
 // Standard MIDI File, format 1. No browser MIDI device or permission is needed.
 (() => {
   'use strict';
@@ -13733,6 +14052,14 @@ void main(){
     windows:['examples/windows.m4a','Орбита — Синие окна.m4a','Скачать альбом «Синие окна» с обложкой и главами']
   };
   const catalogues={night:R.night,album:R.album,windows:R.windows,classic:R.classics};
+  const files=new Map();
+  for(const [key,[url]] of Object.entries(recordings)) {
+    let offset=0;
+    for(const track of catalogues[key]) {
+      files.set(track.id,{url,offset});
+      offset+=R.duration(track);
+    }
+  }
   const pad=n=>String(n).padStart(2,'0');
   const mmss=t=>Math.floor(t/60)+':'+pad(Math.floor(t%60));
   const labels=(el,text)=>{ el.title=text; el.setAttribute('aria-label',text); };
@@ -13776,6 +14103,7 @@ void main(){
   }
 
   class Listening {
+    static file(track){return files.get(track?.id);}
     constructor({radio,clock,active,show,play,pause,seek,listen,persist,reschedule,library,score,draft,studio,notify}) {
       Object.assign(this,{radio,clock,active,show,play,pause,seek,listen,persist,reschedule,library,score,draft,studio,notify});
       this.beat=-1;
@@ -13993,6 +14321,7 @@ void main(){
             <button id="q-add" class="action" hidden>${icon('plus',17)}В очередь</button>
             <button id="q-draft" class="action" hidden>${icon('edit',16)}К черновику</button>
             <label id="q-auto"><input type="checkbox" id="autoplay">Автозапуск</label>
+            <label id="q-route" hidden><input type="checkbox" id="native-player">Плеер браузера</label>
             <label class="q-timer">${icon('timer',17)}<select id="q-timer" aria-label="Таймер сна">
               <option value="0">Таймер сна</option>
               <option value="10">10 минут</option><option value="20">20 минут</option>
@@ -14061,6 +14390,11 @@ void main(){
       $('q-file-open').onclick=()=>$('q-file').click();
       $('q-file').onchange=e=>this.import(e.target);
       $('autoplay').checked=this.radio.autoplay;
+      const apple=OrbitaPlayer.apple||this.clock.prefer;
+      $('q-auto').hidden=apple;
+      $('q-route').hidden=!apple;
+      $('native-player').checked=this.clock.prefer;
+      $('native-player').onchange=e=>this.clock.options.switch(e.target.checked);
       $('autoplay').onchange=e=>{
         this.radio.autoplay=e.target.checked;
         this.radio.paused=!this.radio.autoplay;
@@ -14576,8 +14910,8 @@ void main(){
   window.OrbitaSounds=Sounds;
 })();
 
-/* The radio runs on the same transport as the albums. Reactions change only
-   unplayed tracks. Listening history and preferences never leave this page. */
+/* Radio and albums share one transport. Skipping keeps the advertised next
+   track. The rest of the broadcast reflects the new rating. */
 (function(){
   'use strict';
   const $=id=>document.getElementById(id);
@@ -14592,6 +14926,7 @@ void main(){
   };
   const rooms=['Все стили',...C.rooms.map(r=>r.name)];
   const like='Нравится', less='Меньше похожих', similar='Ещё похожие';
+  const reject='Пропустить и реже играть похожие';
 
   class Air {
     constructor(actions) {
@@ -14630,9 +14965,21 @@ void main(){
       this.clock.advance();
       const t=item||this.current;
       if (!t) return;
-      const before=this.taste.value(t);
-      const value=sign===before?0:sign;
-      if (!this.taste.rate(t,value)) return this.message('Не удалось сохранить оценку. Освободите место в избранном.');
+      const skip=sign===-1&&!item&&this.active()&&this.radio.length>1;
+      const value=!skip&&sign===this.taste.value(t)?0:sign;
+      const saved=this.taste.rate(t,value);
+      if (!saved) {
+        if (skip) this.listen(this.radio.upcoming(),true);
+        return this.message('Не удалось сохранить оценку. Освободите место в избранном.');
+      }
+      if (skip) {
+        const r=this.radio;
+        const next=r.upcoming();
+        if (this.wave) r.items.length=next+1;
+        this.listen(next,true);
+        this.store('Будем реже играть похожую музыку');
+        return;
+      }
       this.reshape(!value?'Оценка снята':value>0?'В избранном':'Будем реже играть похожую музыку');
     }
     begin(item) {
@@ -14665,7 +15012,13 @@ void main(){
       const now=this.active()?t.value(r.current):0;
       pressed($('like'),now===1);
       pressed($('less'),now===-1);
+      this.lessLabel($('less'));
       if (this.shown) this.paint();
+    }
+    lessLabel(button) {
+      const name=this.active()&&this.radio.length>1?reject:less;
+      button.setAttribute('aria-label',name);
+      button.title=name+' (Shift + N)';
     }
     open(){
       this.tab='dial';
@@ -14722,7 +15075,7 @@ void main(){
         </section>
         <section id="air-settings" hidden>
           <h3>Как работает радио</h3>
-          <p>Радио сочиняет новые мелодии прямо здесь. Оно сравнивает темп, лад, тембр, ритм и ход мелодии. Сердце добавляет пьесу в избранное. Минус уменьшает вероятность похожих пьес. Повторное нажатие снимает оценку.</p>
+          <p>Радио сравнивает темп, лад, тембр, ритм и ход мелодии. Сердце добавляет пьесу в избранное. Минус сразу включает следующую пьесу и делает похожие мелодии менее вероятными. Снять оценку можно в разделе «Меньше похожих».</p>
           <p>Оценки и история хранятся в этом браузере. В файле будут и ноты ваших собственных пьес, если вы их оценили.</p>
           <div class="air-actions">
             <button class="action" id="air-out">${icon('download',16)}Скачать оценки</button>
@@ -14813,6 +15166,7 @@ void main(){
       $('air-like').disabled=$('air-less').disabled=!now;
       pressed($('air-like'),v===1);
       pressed($('air-less'),v===-1);
+      this.lessLabel($('air-less'));
       $('air-liked').querySelector('small').textContent=t.likes.length||'';
       for (const id of ['dial','liked','recent','prefs']) pressed($('air-'+id),this.tab===id||this.tab==='rejected'&&id==='prefs');
       $('air-station').hidden=!dial;
@@ -15271,20 +15625,50 @@ void main(){
     const box=$('sound-recovery');
     const blocked=error?.name==='NotAllowedError';
     const supported=OrbitaAudio.supported;
-    $('sound-problem').textContent=!supported?'В этом браузере нет поддержки Web Audio.':
+    $('sound-problem').textContent=error?.early?'Safari прервал звук при запуске. Нажмите «Включить звук» ещё раз или смените плеер.':
+      error?.player?'Нажмите «Включить звук», чтобы снова запустить плеер.':
+      !supported?'В этом браузере нет поддержки Web Audio.':
       blocked?'Нажмите «Включить звук», чтобы начать воспроизведение.':
       'Не удалось запустить звук. Попробуйте ещё раз.'+(error?.name?' · '+error.name:'');
-    $('sound-retry').hidden=!supported;
-    const release={night:'examples/night.m4a',album:'examples/dawn.m4a',windows:'examples/windows.m4a'}[radio.collection];
-    $('sound-file').hidden=!listening()||!release||!/^https?:$/.test(location.protocol);
-    if (!$('sound-file').hidden) $('sound-file').href=release;
+    $('sound-retry').hidden=!supported&&!listening();
+    $('sound-switch').hidden=!listening()||clock.prefer&&!supported;
+    $('sound-switch').textContent=clock.prefer?'Включить синтез':'Плеер браузера';
+    const local=clock.cached?.track===radio.current?clock.cached.url:null;
+    const album=/^https?:$/.test(location.protocol)?OrbitaListening.file(radio.current)?.url:null;
+    const release=album||local;
+    $('sound-file').hidden=!listening()||!release;
+    if (!$('sound-file').hidden) {
+      $('sound-file').href=release;
+      $('sound-file').textContent=album?'Открыть M4A':'Открыть WAV';
+    }
     (dialog.open?dialog:$('app')).append(box);
     box.hidden=false;
   }
   const audio=new OrbitaAudio();
-  const clock=new OrbitaTransport(audio,updatePlayer,soundError);
+  const requested=new URLSearchParams(location.search).get('audio');
+  const clock=new OrbitaPlayer(audio,updatePlayer,soundError,{
+    prefer:requested==='live'?false:requested==='player'||!OrbitaAudio.supported||
+      read('mediaPlayer',OrbitaPlayer.apple)===true,
+    current:()=>listening()?radio.current:null,
+    file:track=>OrbitaListening.file(track?.id?track:radio.items[track?.index]),
+    paused(){ if(listening()){radio.paused=true;saveRadio();} },
+    switch(prefer,retry=false) {
+      const running=retry||clock.playing||clock.pending;
+      hideSoundError();
+      if(clock.playing||clock.pending)clock.pause();
+      if(retry)audio.reset();
+      clock.prefer=prefer;
+      clock.localOnly=false;
+      write('mediaPlayer',prefer);
+      if($('native-player'))$('native-player').checked=prefer;
+      if(!volume&&retry)updateVolume(previousVolume);
+      if(running)play();
+      else updatePlayer();
+    }
+  });
+  on('sound-switch',()=>clock.options.switch(!clock.prefer,true));
   const soundPrompt=$('listen-start').querySelector('span');
-  if (OrbitaAudio.tapFirst) {
+  if (OrbitaPlayer.apple||clock.prefer) {
     soundPrompt.textContent='Включить звук';
     $('listen-start').classList.add('tap-first');
     $('listen-start').addEventListener('click',()=>{
@@ -15334,8 +15718,11 @@ void main(){
     library,score:()=>score,draft:()=>lastWork,studio:openWork,notify,
     pause:()=>{
       wasPlaying=false;
+      const early=listening()&&clock.interruptedAtStart;
+      const native=!!clock.media;
       if (clock.playing||clock.pending) play();
       else if (listening()) { radio.paused=true; saveRadio(); }
+      if(early)soundError({early,player:native});
     }
   });
   let wasPlaying=false;
@@ -15454,6 +15841,9 @@ void main(){
   }
   function updatePlayer() {
     const playing=clock.playing;
+    document.body.classList.toggle('starting',clock.pending);
+    $('play').setAttribute('aria-busy',String(clock.pending));
+    $('play').dataset.output=clock.media||clock.native?'media':'live';
     if (!playing) stopRecording();
     for (const id of ['play','compact-play']) {
       const text=playing?'Пауза':'Играть';
@@ -15660,6 +16050,7 @@ void main(){
     $('echo-volume').innerHTML=icon(v?'speaker':'mute',20);
     label($('echo-volume'),$('mute').getAttribute('aria-label'),$('mute').title);
     audio.volume(v/100);
+    clock.setVolume(v/100);
     write('volume',v);
     if (echo.active) paintEcho();
   }
@@ -15713,7 +16104,7 @@ void main(){
     updateKey();
     historyState();
     sky.load(score);
-    audio.prepare(score);
+    if(!listening()||!clock.prefer) audio.prepare(score);
     if (!advanced) clock.sync(score,reset);
     schedule();
     if (reset) sky.clear();
@@ -15943,7 +16334,7 @@ void main(){
       <div class="instructions">
         <p><strong>Смените сцену.</strong> Нажмите C, чтобы выбрать вид, или X, чтобы перейти к следующему. Ведите камеру мышью или пальцем. Колесо и щипок меняют масштаб. Коснитесь неба, чтобы сыграть ноту. В крупном плане клавиши 1–8 выбирают планету и сразу играют. Клавиши [ и ] меняют планету без звука.</p>
         <p><strong>Послушайте «Ночную линию».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
-        <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Shift + N просит реже играть похожую музыку. Просто пропустить можно стрелкой вправо.</p>
+        <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Минус или Shift + N сразу включает следующую и просит реже играть похожую музыку. Стрелка вправо пропускает пьесу без оценки.</p>
         <p><strong>Продолжите тему.</strong> В радио нажмите «Ещё похожие» рядом с любой пьесой. Новые мелодии унаследуют часть её ритма, настроение и тембры. В настройках радио можно перенести оценки и историю в файл.</p>
         <p><strong>Загляните в архив.</strong> В очереди есть ещё два альбома. «До рассвета» начинается с фортепиано и арфы, а в «Синих окнах» звучат вибрафон, флейта и контрабас.</p>
         <p><strong>Рассмотрите обложку.</strong> Откройте очередь и нажмите на рисунок рядом с названием или клавишу C. Стрелки переключают пьесы. Кнопка PNG сохранит рисунок.</p>
@@ -16276,7 +16667,11 @@ void main(){
   on('exit-focus',toggleFocus);
   on('compact-play',play);
   on('play',play);
-  on('reset',()=>{stopRecording();clock.sync(score,true);schedule();sky.clear();player.tick(true);player.position();invalidate();});
+  on('reset',()=>{
+    stopRecording();
+    if(clock.media)return seek(0);
+    clock.sync(score,true);schedule();sky.clear();player.tick(true);player.position();invalidate();
+  });
   on('mute',()=>updateVolume(volume?0:previousVolume));
   $('volume').oninput=e=>updateVolume(Number(e.target.value));
   slider('bpm',v=>{ score.bpm=v; $('bpm-value').innerHTML=v+' <small>BPM</small>'; });
@@ -16501,7 +16896,7 @@ void main(){
   // Start only if the browser itself starts the audio context. A blocked
   // context stays ready for Play or Space, never for an unrelated click.
   function autoPlay() {
-    if (!listening()||radio.paused||!radio.autoplay||!volume||!OrbitaAudio.supported||OrbitaAudio.tapFirst||document.hidden) return;
+    if (!listening()||radio.paused||!radio.autoplay||!volume||!OrbitaAudio.supported||OrbitaPlayer.apple||clock.prefer||document.hidden) return;
     try { audio.setup(); } catch { return; }
     const ctx=audio.ctx;
     const stop=()=>{

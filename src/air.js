@@ -1,5 +1,5 @@
-/* The radio runs on the same transport as the albums. Reactions change only
-   unplayed tracks. Listening history and preferences never leave this page. */
+/* Radio and albums share one transport. Skipping keeps the advertised next
+   track. The rest of the broadcast reflects the new rating. */
 (function(){
   'use strict';
   const $=id=>document.getElementById(id);
@@ -14,6 +14,7 @@
   };
   const rooms=['Все стили',...C.rooms.map(r=>r.name)];
   const like='Нравится', less='Меньше похожих', similar='Ещё похожие';
+  const reject='Пропустить и реже играть похожие';
 
   class Air {
     constructor(actions) {
@@ -52,9 +53,21 @@
       this.clock.advance();
       const t=item||this.current;
       if (!t) return;
-      const before=this.taste.value(t);
-      const value=sign===before?0:sign;
-      if (!this.taste.rate(t,value)) return this.message('Не удалось сохранить оценку. Освободите место в избранном.');
+      const skip=sign===-1&&!item&&this.active()&&this.radio.length>1;
+      const value=!skip&&sign===this.taste.value(t)?0:sign;
+      const saved=this.taste.rate(t,value);
+      if (!saved) {
+        if (skip) this.listen(this.radio.upcoming(),true);
+        return this.message('Не удалось сохранить оценку. Освободите место в избранном.');
+      }
+      if (skip) {
+        const r=this.radio;
+        const next=r.upcoming();
+        if (this.wave) r.items.length=next+1;
+        this.listen(next,true);
+        this.store('Будем реже играть похожую музыку');
+        return;
+      }
       this.reshape(!value?'Оценка снята':value>0?'В избранном':'Будем реже играть похожую музыку');
     }
     begin(item) {
@@ -87,7 +100,13 @@
       const now=this.active()?t.value(r.current):0;
       pressed($('like'),now===1);
       pressed($('less'),now===-1);
+      this.lessLabel($('less'));
       if (this.shown) this.paint();
+    }
+    lessLabel(button) {
+      const name=this.active()&&this.radio.length>1?reject:less;
+      button.setAttribute('aria-label',name);
+      button.title=name+' (Shift + N)';
     }
     open(){
       this.tab='dial';
@@ -144,7 +163,7 @@
         </section>
         <section id="air-settings" hidden>
           <h3>Как работает радио</h3>
-          <p>Радио сочиняет новые мелодии прямо здесь. Оно сравнивает темп, лад, тембр, ритм и ход мелодии. Сердце добавляет пьесу в избранное. Минус уменьшает вероятность похожих пьес. Повторное нажатие снимает оценку.</p>
+          <p>Радио сравнивает темп, лад, тембр, ритм и ход мелодии. Сердце добавляет пьесу в избранное. Минус сразу включает следующую пьесу и делает похожие мелодии менее вероятными. Снять оценку можно в разделе «Меньше похожих».</p>
           <p>Оценки и история хранятся в этом браузере. В файле будут и ноты ваших собственных пьес, если вы их оценили.</p>
           <div class="air-actions">
             <button class="action" id="air-out">${icon('download',16)}Скачать оценки</button>
@@ -235,6 +254,7 @@
       $('air-like').disabled=$('air-less').disabled=!now;
       pressed($('air-like'),v===1);
       pressed($('air-less'),v===-1);
+      this.lessLabel($('air-less'));
       $('air-liked').querySelector('small').textContent=t.likes.length||'';
       for (const id of ['dial','liked','recent','prefs']) pressed($('air-'+id),this.tab===id||this.tab==='rejected'&&id==='prefs');
       $('air-station').hidden=!dial;

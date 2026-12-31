@@ -66,10 +66,18 @@
   const halls = new Map();
   const waves = new Map();
   const electronic=voice=>voice>=12;
+  // The media player must work even when creating an AudioContext fails.
+  // Its samples are simple arrays. Never pass those to a live source node.
+  const memory={
+    createBuffer(channels,length,sampleRate) {
+      let samples;
+      return {sampleRate,copyToChannel(data){samples=data;},getChannelData(){return samples;}};
+    }
+  };
 
   function synth(ctx,voice,midi) {
     const key=window.OrbitaSynth.zone(voice,midi);
-    const id=voice+'/'+key;
+    const id=(ctx===memory?'pcm/':'')+voice+'/'+key;
     if (anchors.has(id)) return anchors.get(id);
     const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key);
     const buffer=ctx.createBuffer(1,data.length,rate);
@@ -137,7 +145,7 @@
   }
 
   function anchor(ctx, voice, octave) {
-    const key = voice + '/' + octave;
+    const key = (ctx===memory?'pcm/':'') + voice + '/' + octave;
     if (anchors.has(key)) return anchors.get(key);
     const source = take(voice);
     const factor = 2 ** octave;
@@ -448,6 +456,10 @@
   window.OrbitaAudio = class OrbitaAudio {
     static tapFirst=ios;
     static get supported() {return !!liveContext();}
+    static sample(event) {
+      const {buffer,speed,gain,pan}=parameters(memory,event);
+      return {samples:buffer.getChannelData(0),rate:buffer.sampleRate*speed,gain,pan,...envelope(event)};
+    }
     // The instrument picker shows the relative attack and decay of each take.
     static envelope(voice) {
       if (waves.has(voice)) return waves.get(voice);
@@ -559,7 +571,7 @@
     // may report "interrupted" after the lock screen, or even "running"
     // with an audio clock that has stopped advancing.
     monitor(clock,fail) {
-      if (!ios||!clock.playing||document.hidden||this.recovering) return;
+      if (!ios||clock.media||!clock.playing||document.hidden||this.recovering) return;
       const ctx=this.ctx, now=performance.now();
       if (!ctx) return;
       if (ctx.state==='running') {

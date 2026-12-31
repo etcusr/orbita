@@ -739,5 +739,14 @@
   "Следующая сцена (X)": "Next scene (X)",
   "Все четыре сцены": "All four scenes",
   "Музыкальный планетарий с радио, четырьмя анимированными сценами и 16 инструментами. Подыграйте клавишами 1–8 и запишите свою мелодию.": "A musical planetarium with personal radio, four animated scenes and 16 instruments. Play along on keys 1–8 and record your own melody.",
-  "Летите сквозь галактику под музыку вашего радио. Выбирайте планеты, играйте и снимайте клипы под полярным сиянием.": "Fly through the galaxy to your own radio station. Pick a planet, play along and make a music video under the northern lights."
+  "Летите сквозь галактику под музыку вашего радио. Выбирайте планеты, играйте и снимайте клипы под полярным сиянием.": "Fly through the galaxy to your own radio station. Pick a planet, play along and make a music video under the northern lights.",
+  "Нажмите «Включить звук», чтобы снова запустить плеер.": "Tap Unmute to start the player again.",
+  "Включить синтез": "Use live sound",
+  "Плеер браузера": "Browser player",
+  "Safari прервал звук при запуске. Нажмите «Включить звук» ещё раз или смените плеер.": "Safari interrupted audio during startup. Tap Unmute again or switch players.",
+  "Открыть WAV": "Open WAV",
+  "Пропустить и реже играть похожие": "Skip and play less like this",
+  "Пропустить и реже играть похожие (Shift + N)": "Skip and play less like this (Shift + N)",
+  "Радио сравнивает темп, лад, тембр, ритм и ход мелодии. Сердце добавляет пьесу в избранное. Минус сразу включает следующую пьесу и делает похожие мелодии менее вероятными. Снять оценку можно в разделе «Меньше похожих».": "Radio compares tempo, mode, tone, rhythm and melodic shape. Tap the heart to save a favourite. The minus skips to the next piece and makes similar music less likely. You can undo it under Less like this.",
+  "Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Минус или Shift + N сразу включает следующую и просит реже играть похожую музыку. Стрелка вправо пропускает пьесу без оценки.": "Press Y and choose a style. Radio writes music on your device. Tap the heart or press N to save a favourite. Tap minus or press Shift + N to play the next piece and hear less like this one. The right arrow skips without rating."
 }

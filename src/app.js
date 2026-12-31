@@ -100,20 +100,50 @@
     const box=$('sound-recovery');
     const blocked=error?.name==='NotAllowedError';
     const supported=OrbitaAudio.supported;
-    $('sound-problem').textContent=!supported?'В этом браузере нет поддержки Web Audio.':
+    $('sound-problem').textContent=error?.early?'Safari прервал звук при запуске. Нажмите «Включить звук» ещё раз или смените плеер.':
+      error?.player?'Нажмите «Включить звук», чтобы снова запустить плеер.':
+      !supported?'В этом браузере нет поддержки Web Audio.':
       blocked?'Нажмите «Включить звук», чтобы начать воспроизведение.':
       'Не удалось запустить звук. Попробуйте ещё раз.'+(error?.name?' · '+error.name:'');
-    $('sound-retry').hidden=!supported;
-    const release={night:'examples/night.m4a',album:'examples/dawn.m4a',windows:'examples/windows.m4a'}[radio.collection];
-    $('sound-file').hidden=!listening()||!release||!/^https?:$/.test(location.protocol);
-    if (!$('sound-file').hidden) $('sound-file').href=release;
+    $('sound-retry').hidden=!supported&&!listening();
+    $('sound-switch').hidden=!listening()||clock.prefer&&!supported;
+    $('sound-switch').textContent=clock.prefer?'Включить синтез':'Плеер браузера';
+    const local=clock.cached?.track===radio.current?clock.cached.url:null;
+    const album=/^https?:$/.test(location.protocol)?OrbitaListening.file(radio.current)?.url:null;
+    const release=album||local;
+    $('sound-file').hidden=!listening()||!release;
+    if (!$('sound-file').hidden) {
+      $('sound-file').href=release;
+      $('sound-file').textContent=album?'Открыть M4A':'Открыть WAV';
+    }
     (dialog.open?dialog:$('app')).append(box);
     box.hidden=false;
   }
   const audio=new OrbitaAudio();
-  const clock=new OrbitaTransport(audio,updatePlayer,soundError);
+  const requested=new URLSearchParams(location.search).get('audio');
+  const clock=new OrbitaPlayer(audio,updatePlayer,soundError,{
+    prefer:requested==='live'?false:requested==='player'||!OrbitaAudio.supported||
+      read('mediaPlayer',OrbitaPlayer.apple)===true,
+    current:()=>listening()?radio.current:null,
+    file:track=>OrbitaListening.file(track?.id?track:radio.items[track?.index]),
+    paused(){ if(listening()){radio.paused=true;saveRadio();} },
+    switch(prefer,retry=false) {
+      const running=retry||clock.playing||clock.pending;
+      hideSoundError();
+      if(clock.playing||clock.pending)clock.pause();
+      if(retry)audio.reset();
+      clock.prefer=prefer;
+      clock.localOnly=false;
+      write('mediaPlayer',prefer);
+      if($('native-player'))$('native-player').checked=prefer;
+      if(!volume&&retry)updateVolume(previousVolume);
+      if(running)play();
+      else updatePlayer();
+    }
+  });
+  on('sound-switch',()=>clock.options.switch(!clock.prefer,true));
   const soundPrompt=$('listen-start').querySelector('span');
-  if (OrbitaAudio.tapFirst) {
+  if (OrbitaPlayer.apple||clock.prefer) {
     soundPrompt.textContent='Включить звук';
     $('listen-start').classList.add('tap-first');
     $('listen-start').addEventListener('click',()=>{
@@ -163,8 +193,11 @@
     library,score:()=>score,draft:()=>lastWork,studio:openWork,notify,
     pause:()=>{
       wasPlaying=false;
+      const early=listening()&&clock.interruptedAtStart;
+      const native=!!clock.media;
       if (clock.playing||clock.pending) play();
       else if (listening()) { radio.paused=true; saveRadio(); }
+      if(early)soundError({early,player:native});
     }
   });
   let wasPlaying=false;
@@ -283,6 +316,9 @@
   }
   function updatePlayer() {
     const playing=clock.playing;
+    document.body.classList.toggle('starting',clock.pending);
+    $('play').setAttribute('aria-busy',String(clock.pending));
+    $('play').dataset.output=clock.media||clock.native?'media':'live';
     if (!playing) stopRecording();
     for (const id of ['play','compact-play']) {
       const text=playing?'Пауза':'Играть';
@@ -489,6 +525,7 @@
     $('echo-volume').innerHTML=icon(v?'speaker':'mute',20);
     label($('echo-volume'),$('mute').getAttribute('aria-label'),$('mute').title);
     audio.volume(v/100);
+    clock.setVolume(v/100);
     write('volume',v);
     if (echo.active) paintEcho();
   }
@@ -542,7 +579,7 @@
     updateKey();
     historyState();
     sky.load(score);
-    audio.prepare(score);
+    if(!listening()||!clock.prefer) audio.prepare(score);
     if (!advanced) clock.sync(score,reset);
     schedule();
     if (reset) sky.clear();
@@ -772,7 +809,7 @@
       <div class="instructions">
         <p><strong>Смените сцену.</strong> Нажмите C, чтобы выбрать вид, или X, чтобы перейти к следующему. Ведите камеру мышью или пальцем. Колесо и щипок меняют масштаб. Коснитесь неба, чтобы сыграть ноту. В крупном плане клавиши 1–8 выбирают планету и сразу играют. Клавиши [ и ] меняют планету без звука.</p>
         <p><strong>Послушайте «Ночную линию».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
-        <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Shift + N просит реже играть похожую музыку. Просто пропустить можно стрелкой вправо.</p>
+        <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Минус или Shift + N сразу включает следующую и просит реже играть похожую музыку. Стрелка вправо пропускает пьесу без оценки.</p>
         <p><strong>Продолжите тему.</strong> В радио нажмите «Ещё похожие» рядом с любой пьесой. Новые мелодии унаследуют часть её ритма, настроение и тембры. В настройках радио можно перенести оценки и историю в файл.</p>
         <p><strong>Загляните в архив.</strong> В очереди есть ещё два альбома. «До рассвета» начинается с фортепиано и арфы, а в «Синих окнах» звучат вибрафон, флейта и контрабас.</p>
         <p><strong>Рассмотрите обложку.</strong> Откройте очередь и нажмите на рисунок рядом с названием или клавишу C. Стрелки переключают пьесы. Кнопка PNG сохранит рисунок.</p>
@@ -1105,7 +1142,11 @@
   on('exit-focus',toggleFocus);
   on('compact-play',play);
   on('play',play);
-  on('reset',()=>{stopRecording();clock.sync(score,true);schedule();sky.clear();player.tick(true);player.position();invalidate();});
+  on('reset',()=>{
+    stopRecording();
+    if(clock.media)return seek(0);
+    clock.sync(score,true);schedule();sky.clear();player.tick(true);player.position();invalidate();
+  });
   on('mute',()=>updateVolume(volume?0:previousVolume));
   $('volume').oninput=e=>updateVolume(Number(e.target.value));
   slider('bpm',v=>{ score.bpm=v; $('bpm-value').innerHTML=v+' <small>BPM</small>'; });
@@ -1330,7 +1371,7 @@
   // Start only if the browser itself starts the audio context. A blocked
   // context stays ready for Play or Space, never for an unrelated click.
   function autoPlay() {
-    if (!listening()||radio.paused||!radio.autoplay||!volume||!OrbitaAudio.supported||OrbitaAudio.tapFirst||document.hidden) return;
+    if (!listening()||radio.paused||!radio.autoplay||!volume||!OrbitaAudio.supported||OrbitaPlayer.apple||clock.prefer||document.hidden) return;
     try { audio.setup(); } catch { return; }
     const ctx=audio.ctx;
     const stop=()=>{

@@ -30,6 +30,7 @@ styles+='\n'+await read('src/listening.css');
 styles+='\n'+await read('src/sounds.css');
 styles+='\n'+await read('src/air.css');
 styles+='\n'+await read('src/camera.css');
+controls=(await read('src/media.js'))+'\n'+controls;
 const scenes=['orbits','galaxy','planet','aurora'];
 const previews=Object.fromEntries(await Promise.all(scenes.map(async name=>
   [name,await readData('assets/scenes/'+name+'.webp','image/webp')])));

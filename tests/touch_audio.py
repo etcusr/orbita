@@ -56,7 +56,7 @@ def main():
                 p=ctx.new_page()
                 p.on('pageerror',lambda e: errors.append(str(e)))
                 p.add_init_script('('+PROBE+')()')
-                p.goto((ROOT/('en' if en else '')/'index.html').as_uri()+'#night')
+                p.goto((ROOT/('en' if en else '')/'index.html').as_uri()+'?audio=live#night')
                 p.set_default_timeout(6500)
                 p.wait_for_timeout(250)
                 btn=p.locator('#listen-start')

@@ -1,0 +1,295 @@
+/* Playback independent of a live AudioContext. On Safari the same media
+   element follows the queue, including radio pieces composed on the device.
+   The studio and the live keys continue to use the low-latency instrument. */
+(function(root){
+  'use strict';
+  const S=OrbitaScore;
+  const rate=22050;
+  const tau=Math.PI*2;
+  const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+
+  // Generate a playable file synchronously in the gesture. No microphone,
+  // server, autoplay trick, live context or OfflineAudioContext is needed.
+  // Cache a key's resampling in this mix, with a bound for large scores.
+  function recording(events,seconds,space) {
+    if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
+    const size=Math.round(seconds*rate);
+    const bytes=new ArrayBuffer(44+size*4);
+    const dv=new DataView(bytes);
+    const tag=(i,s)=>{for(let j=0;j<s.length;j++)dv.setUint8(i+j,s.charCodeAt(j));};
+    const int=(i,n)=>dv.setUint32(i,n,true);
+    const word=(i,n)=>dv.setUint16(i,n,true);
+    tag(0,'RIFF');int(4,bytes.byteLength-8);tag(8,'WAVE');tag(12,'fmt ');int(16,16);
+    word(20,1);word(22,2);int(24,rate);int(28,4*rate);word(32,4);word(34,16);
+    tag(36,'data');int(40,4*size);
+    const left=new Float32Array(size),right=new Float32Array(size);
+    const keys=new Map();
+    for(const ev of events) {
+      if(!(ev.velocity>0&&ev.time>=0&&ev.time<seconds)) continue;
+      const {gain,pan,samples,rate:original,hold,release}=OrbitaAudio.sample(ev);
+      const begin=Math.round(ev.time*rate),ratio=original/rate;
+      const key=ev.voice*256+ev.midi+(ev.velocity>=.68&&ev.voice>=16?128:0);
+      let mono=keys.get(key);
+      if(!mono) {
+        const length=Math.min(Math.floor((samples.length-1)/ratio),size,rate*12);
+        mono=new Float32Array(length);
+        for(let i=0;i<length;i++){
+          const x=i*ratio, j=x|0;
+          mono[i]=samples[j]+(samples[j+1]-samples[j])*(x-j);
+        }
+        if(keys.size>=64) keys.delete(keys.keys().next().value);
+        keys.set(key,mono);
+      }
+      const gate=Math.round(hold*rate);
+      const last=Math.min(size-begin,mono.length,gate+Math.round(7*release*rate));
+      const damp=Math.exp(-1/(release*rate));
+      const l=gain*Math.cos((pan+1)*tau/8),r=gain*Math.sin((pan+1)*tau/8);
+      let weight=1;
+      for(let j=0;j<last;j++){
+        if(j>=gate) weight*=damp;
+        const x=mono[j]*weight;
+        left[begin+j]+=l*x;
+        right[begin+j]+=r*x;
+      }
+    }
+    // Four unequal delay lines diffuse the room without a convolution bus.
+    const a=new Float32Array(1279),b=new Float32Array(1867);
+    const c=new Float32Array(2357),d=new Float32Array(2953);
+    const wet=clamp(space,0,1)*.39;
+    const tail=Math.min(.18*size,rate*.12);
+    let low=0,l=0,r=0,level=.36;
+    for(let i=0,k=44;i<size;i++,k+=4){
+      const x=left[i],y=right[i];
+      const p=i%a.length,q=i%b.length,u=i%c.length,v=i%d.length;
+      const aa=a[p],bb=b[q],cc=c[u],dd=d[v];
+      const sum=(x+y)*.5;
+      low+=.032*(sum-low);
+      const input=sum-low;
+      a[p]=input+.28*(aa-bb+cc-dd);
+      b[q]=input+.26*(aa+bb-cc-dd);
+      c[u]=input+.27*(aa-bb-cc+dd);
+      d[v]=input+.24*(aa+bb+cc+dd);
+      l+=.54*(aa+cc-l);
+      r+=.54*(bb+dd-r);
+      const vl=x+wet*l,vr=y+wet*r;
+      level=Math.max(.31,Math.abs(vl),Math.abs(vr),level*.99981);
+      const gain=Math.min(1,(size-1-i)/tail)*29500/(.14+level);
+      dv.setInt16(k,vl*gain,true);
+      dv.setInt16(k+2,vr*gain,true);
+    }
+    return new Blob([bytes],{type:'audio/wav'});
+  }
+
+  class Player extends OrbitaTransport {
+    static apple=apple;
+    static recording=recording;
+    constructor(engine,onState,onError,options) {
+      super(engine,onState,onError);
+      this.options=options;
+      this.prefer=options.prefer??apple;
+      this.localOnly=false;
+      this.gain=.75;
+    }
+    get seconds(){
+      if(!this.media) return super.seconds;
+      const m=this.media;
+      if(!m.positioned||this.pending) return this.baseSeconds;
+      return clamp(this.element.currentTime-m.offset,0,m.seconds);
+    }
+    get beat(){return this.media?this.seconds*this.rate:super.beat;}
+    get available(){return !!this.plan&&!!this.options.current();}
+    get native(){return this.prefer&&this.available&&!this.metronome;}
+    get interruptedAtStart(){
+      if(!apple||!this.playing||document.hidden)return false;
+      const elapsed=this.media?this.seconds-this.baseSeconds:this.engine.now()-this.startTime;
+      return elapsed<.2;
+    }
+    device() {
+      if(!this.element){
+        const el=this.element=document.createElement('audio');
+        el.id='orbita-media';
+        el.preload='auto';
+        el.playsInline=true;
+        el.hidden=true;
+        document.body.append(el);
+        el.onpause=()=>{
+          // Pause notifications from an earlier src can arrive after play().
+          const m=this.media;
+          if(!m||!this.playing||!el.paused||el.ended||el.error)return;
+          if(this.seconds>=m.seconds-.001)this.advance();
+          else {
+            const early=this.interruptedAtStart;
+            this.pause();
+            this.options.paused?.();
+            if(early)this.onError({player:true,early});
+          }
+        };
+        el.onended=()=>{if(this.media&&el.ended)this.advance();};
+        el.ontimeupdate=()=>this.media&&this.advance();
+        el.onloadedmetadata=()=>this.position();
+      }
+      return this.element;
+    }
+    setVolume(value) {
+      this.gain=value;
+      if(this.element) {
+        this.element.muted=value===0;
+        try {this.element.volume=value;} catch {}
+      }
+    }
+    file(track,events,seconds) {
+      // Only a published catalogue entry may resolve to an online recording.
+      if(!this.localOnly&&track.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false) {
+        const release=this.options.file?.(track);
+        if(release)return release;
+      }
+      if(this.cached?.track!==track) {
+        const data=recording(events,seconds,track.score.space/100);
+        this.drop();
+        this.cached={track,url:URL.createObjectURL(data)};
+      }
+      return {url:this.cached.url,offset:0};
+    }
+    drop() {
+      if(this.cached)URL.revokeObjectURL(this.cached.url);
+      this.cached=null;
+    }
+    position(){
+      const el=this.element,m=this.media;
+      if(!m||m.positioned||!el.readyState)return;
+      const at=m.offset+this.baseSeconds;
+      if(Math.abs(el.currentTime-at)>.025)el.currentTime=at;
+      m.positioned=true;
+    }
+    play() {
+      if(this.playing||this.pending)return;
+      if(!this.native)return super.play();
+      return this.start();
+    }
+    async start(){
+      const el=this.device();
+      const track=this.options.current(),score=this.score;
+      const seconds=track.beats/this.rate;
+      const events=S.events(score,0,track.beats).map(n=>({...n,time:n.beat/this.rate}));
+      const m=this.media={track,seconds,events,index:0,offset:0};
+      this.pending=true;
+      const fail=err=>{
+        if(this.media!==m)return;
+        const local=m.url?.startsWith('blob:');
+        this.halt();
+        if(!local&&err.name!=='NotAllowedError'&&m.url&&!document.hidden) {
+          this.localOnly=true;
+          return this.start();
+        }
+        this.options.paused?.();
+        this.onState();
+        this.onError(Object.assign(new Error(err.message),{name:err.name,player:true}));
+      };
+      try {
+        try {
+          if(navigator.audioSession) navigator.audioSession.type='playback';
+        } catch {}
+        const source=this.file(track,events,seconds);
+        m.url=source.url;
+        m.offset=source.offset;
+        if(!this.cached?.url||m.url!==this.cached.url)this.drop();
+        el.onerror=()=>{if(el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
+        if(el.getAttribute('src')!==m.url||el.error)el.src=m.url;
+        this.setVolume(this.gain);
+        this.position();
+        // Keep this call in the same click or key event, even on a cold load.
+        const first=el.play();
+        this.onState();
+        m.timer=setTimeout(()=>fail(new DOMException('No media response','TimeoutError')),8500);
+        await first;
+        if(this.media!==m)return;
+        clearTimeout(m.timer);
+        this.position();
+        this.pending=false;
+        this.playing=true;
+        this.engine.onReady?.();
+        this.onState();
+      } catch(err) {fail(err);}
+    }
+    halt(continuous=false) {
+      const m=this.media;
+      if(!m)return;
+      this.baseSeconds=this.seconds;
+      this.baseBeat=this.baseSeconds*this.rate;
+      this.cursor=this.baseBeat;
+      this.media=null;
+      this.epoch++;
+      this.pending=this.playing=false;
+      clearTimeout(m.timer);
+      this.element.onerror=null;
+      if(!continuous)this.element.pause();
+    }
+    pause() {
+      if(!this.media)return super.pause();
+      this.halt();
+      this.onState();
+    }
+    advance(now) {
+      const m=this.media;
+      if(!m)return super.advance(now);
+      if(!this.playing||this.advancing||!this.plan)return false;
+      const el=this.element;
+      if(!el.ended&&this.seconds<m.seconds-.0005)return false;
+      const plan=this.plan;
+      const next=this.options.file?.(plan.next);
+      const end=m.offset+m.seconds;
+      const continuous=next&&next.url===m.url&&Math.abs(next.offset-end)<.01&&!el.ended;
+      const drift=continuous?Math.max(0,el.currentTime-end):0;
+      this.halt(continuous);
+      this.plan=null;
+      this.advancing=true;
+      this.score=plan.score;
+      this.rate=plan.rate;
+      this.baseSeconds=drift;
+      this.cursor=this.baseBeat=drift*this.rate;
+      this.engine.space(this.score.space/100);
+      try {plan.onAdvance?.(plan.next);}
+      finally {this.advancing=false;}
+      this.play();
+      return true;
+    }
+    sync(score,restart=false) {
+      if(this.media)this.halt();
+      super.sync(score,restart);
+    }
+    setMetronome(on) {
+      const transfer=on&&this.media;
+      if(transfer)this.halt();
+      super.setMetronome(on);
+      if(transfer)super.play();
+    }
+    sequence(beats,next,onAdvance) {
+      // On the first edit hand the exact beat over to the live instrument.
+      const transfer=this.media&&beats===null;
+      if(transfer)this.halt();
+      super.sequence(beats,next,onAdvance);
+      if(transfer)super.play();
+    }
+    seek(beat) {
+      if(!this.media)return super.seek(beat);
+      if(!Number.isFinite(beat))return;
+      this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
+      this.media.index=0;
+      this.media.positioned=false;
+      this.position();
+    }
+    pump() {if(!this.media)super.pump();}
+    reserve() {if(!this.media)super.reserve();}
+    pulses(onNote) {
+      if(!this.media)return super.pulses(onNote);
+      if(!this.playing||this.advance())return;
+      const m=this.media,when=this.seconds;
+      while(m.index<m.events.length&&m.events[m.index].time<=when) {
+        const e=m.events[m.index++];
+        if(when-e.time<.25)onNote(e.id,!!e.loop,(when-e.time)*1000,e);
+      }
+    }
+  }
+  root.OrbitaPlayer=Player;
+})(window);

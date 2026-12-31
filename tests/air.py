@@ -44,10 +44,18 @@ def station(b):
         assert taste(p)['ratings']==[['transit',1]]
         p.keyboard.press('Shift+n')
         check(p,'like',False)
-        check(p,'less')
+        check(p,'less',False)
+        assert queue(p)['index']==1
         assert taste(p)['ratings']==[['transit',-1]]
-        p.keyboard.press('Shift+n')
+        p.click('#radio-open')
+        p.click('#air-prefs')
+        p.click('#air-rejected')
+        p.click('#air-vote-0')
+        assert queue(p)['index']==1
         assert taste(p)['ratings']==[]
+        p.click('#dismiss')
+        p.keyboard.press('ArrowLeft')
+        assert current(p)=='transit'
         p.click('#like')
         p.keyboard.press('y')
         check(p,'air-like')
@@ -72,7 +80,13 @@ def station(b):
         p.keyboard.press('ArrowRight')
         next_song=current(p)
         assert next_song!=song and taste(p)['history'][:2]==[next_song,song]
+        preview=queue(p)['items'][2]
         p.click('#air-less')
+        assert current(p)==preview
+        assert dict(taste(p)['ratings'])[next_song]==-1
+        check(p,'less',False)
+        p.click('#air-prev')
+        assert current(p)==next_song
         check(p,'less')
         expect(p.locator('#air-similar')).to_be_disabled()
         p.click('#air-prev')
@@ -122,6 +136,8 @@ def backup(b):
         p.tap('#air-like')
         p.tap('#air-next')
         p.tap('#air-less')
+        p.tap('#air-prev')
+        check(p,'air-less')
         p.tap('#air-prefs')
         saved=taste(p)
         with p.expect_download() as save:

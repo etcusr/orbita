@@ -142,6 +142,19 @@ def check_vote(page,key,sign):
     current=now(initial)
     page.keyboard.press(key)
     changed=queue(page)
+    if sign<0:
+        target=after(initial)
+        assert now(changed)==target and changed['position']<1,changed
+        assert set(changed['items'][changed['index']+1:]).isdisjoint(initial['items'])
+        assert dict(read(page,'taste')['ratings'])[current]==sign
+        verify(page,target)
+        start=page.evaluate('seam.clock.startTime')
+        assert start<at
+        chord(page,target,start)
+        page.evaluate('seam.ctx.resume()')
+        wait_until(page,'seam.ctx.currentTime>seam.boundary+.04')
+        assert page.evaluate('seam.pending.every(n=>n.stop<=n.at)')
+        return
     assert now(changed)==current and changed['position']==initial['position']
     assert set(changed['items'][changed['index']+1:]).isdisjoint(initial['items'])
     assert dict(read(page,'taste')['ratings'])[current]==sign

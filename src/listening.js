@@ -10,6 +10,14 @@
     windows:['examples/windows.m4a','Орбита — Синие окна.m4a','Скачать альбом «Синие окна» с обложкой и главами']
   };
   const catalogues={night:R.night,album:R.album,windows:R.windows,classic:R.classics};
+  const files=new Map();
+  for(const [key,[url]] of Object.entries(recordings)) {
+    let offset=0;
+    for(const track of catalogues[key]) {
+      files.set(track.id,{url,offset});
+      offset+=R.duration(track);
+    }
+  }
   const pad=n=>String(n).padStart(2,'0');
   const mmss=t=>Math.floor(t/60)+':'+pad(Math.floor(t%60));
   const labels=(el,text)=>{ el.title=text; el.setAttribute('aria-label',text); };
@@ -53,6 +61,7 @@
   }
 
   class Listening {
+    static file(track){return files.get(track?.id);}
     constructor({radio,clock,active,show,play,pause,seek,listen,persist,reschedule,library,score,draft,studio,notify}) {
       Object.assign(this,{radio,clock,active,show,play,pause,seek,listen,persist,reschedule,library,score,draft,studio,notify});
       this.beat=-1;
@@ -270,6 +279,7 @@
             <button id="q-add" class="action" hidden>${icon('plus',17)}В очередь</button>
             <button id="q-draft" class="action" hidden>${icon('edit',16)}К черновику</button>
             <label id="q-auto"><input type="checkbox" id="autoplay">Автозапуск</label>
+            <label id="q-route" hidden><input type="checkbox" id="native-player">Плеер браузера</label>
             <label class="q-timer">${icon('timer',17)}<select id="q-timer" aria-label="Таймер сна">
               <option value="0">Таймер сна</option>
               <option value="10">10 минут</option><option value="20">20 минут</option>
@@ -338,6 +348,11 @@
       $('q-file-open').onclick=()=>$('q-file').click();
       $('q-file').onchange=e=>this.import(e.target);
       $('autoplay').checked=this.radio.autoplay;
+      const apple=OrbitaPlayer.apple||this.clock.prefer;
+      $('q-auto').hidden=apple;
+      $('q-route').hidden=!apple;
+      $('native-player').checked=this.clock.prefer;
+      $('native-player').onchange=e=>this.clock.options.switch(e.target.checked);
       $('autoplay').onchange=e=>{
         this.radio.autoplay=e.target.checked;
         this.radio.paused=!this.radio.autoplay;
