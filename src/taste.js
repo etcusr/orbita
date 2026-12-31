@@ -14,7 +14,15 @@
   const identity=t=>t?.id||JSON.stringify(S.validate(t.score));
   const pack=t=>t.id||{score:S.clone(t.score)};
   const same=(a,b)=>a===b||identity(a)===identity(b);
-  const playable=new Set(C.rooms.flatMap(r=>r.voices));
+  // A cello can carry the tune in Eclipse even though it is normally a
+  // backing part. The r1 arranger already has a separate low lead register.
+  const playable=new Set([3,...C.rooms.flatMap(r=>r.voices)]);
+  function roomFor(meter,bpm,lead) {
+    if (meter===3) return 4;
+    if (lead===19) return 1;
+    if (bpm<=122&&(lead===17||lead===16&&bpm>=93)) return 2;
+    return bpm>=108?3:bpm<=75?1:lead===9?2:[4,11,5,18].includes(lead)?5:0;
+  }
   function features(track) {
     const direct=C.read(track.id);
     if (direct) return direct;
@@ -29,8 +37,8 @@
     }).sort((a,b)=>b.weight-a.weight);
     const chosen=leadTracks[0];
     const solo=chosen&&chosen.notes.length>2&&chosen.weight>0&&new Set(chosen.notes.map(e=>e.midi)).size>1;
-    const lead=playable.has(chosen?.voice)?chosen.voice:8;
-    const room=rooms[track.id]??(m===3?4:s.bpm>=108?3:s.bpm<=75?1:lead===9?2:[4,11,5].includes(lead)?5:0);
+    const lead=chosen?.weight>0&&playable.has(chosen.voice)?chosen.voice:8;
+    const room=rooms[track.id]??roomFor(m,s.bpm,lead);
     const melody=solo?chosen.notes:all.filter(e=>e.midi>=54);
     const start=melody.length?Math.floor(melody[0].beat/m)*m:0;
     let rhythm=0;
@@ -76,9 +84,15 @@
   // (tonic, chords, answers, orchestration and dynamics) remain free.
   function vary(base,anchor,rng,close) {
     const lock=close?.91:.64;
-    if (rng()<lock) base.lead=anchor.lead;
-    if (rng()<lock) base.scale=anchor.scale;
-    if (rng()<lock) base.bpm=S.clamp(anchor.bpm+rng.int(-8,8),48,148);
+    // A listener can take a favourite's phrasing into another style. Keep
+    // that room's tempo and instrumentation when the original would not fit.
+    const sameRoom=base.room===anchor.room, group=C.rooms[base.room];
+    if (rng()<lock&&(sameRoom||group.voices.includes(anchor.lead))) base.lead=anchor.lead;
+    if (rng()<lock&&(sameRoom||group.modes.includes(anchor.scale))) base.scale=anchor.scale;
+    if (rng()<lock) {
+      const bpm=anchor.bpm+rng.int(-8,8);
+      if (sameRoom||bpm>=group.bpm[0]&&bpm<=group.bpm[1]) base.bpm=S.clamp(bpm,48,148);
+    }
     if (rng()<.35) base.key=anchor.key;
     if (rng()<.43) base.changes=anchor.changes;
     if (rng()<.53) base.groove=anchor.groove;
@@ -160,10 +174,14 @@
       const anchor=explicit||(!likes.length||rng()<this.discovery/100?null:rng.pick(likes));
       const reference=anchor&&features(anchor);
       const seen=[...upcoming,...this.recent];
-      const previous=seen.filter(t=>C.read(t.id)).slice(0,4).map(features);
+      const skip=new Set(seen.map(t=>t.id));
+      const previous=[...skip].map(C.read).filter(Boolean).slice(0,4);
+      // Gradually favour an answering instrument during a run of solos.
+      // A focused station still keeps the rhythm and character of its source.
+      let run=0;
+      while (run<previous.length&&previous[run].lead===previous[0].lead) run++;
       const name=t=>{const p=C.read(t.id);return p?C.title(p.seed):t.score.name;};
       const names=new Set(seen.map(name));
-      const skip=new Set(seen.map(t=>t.id));
       if (explicit) {skip.add(explicit.id);names.add(name(explicit));}
       let best,score=-Infinity;
       for(let i=0;i<36;i++) {
@@ -176,6 +194,7 @@
         const pull=reference?similarity(p,reference):0;
         const avoid=neg.reduce((n,x)=>Math.max(n,similarity(p,x)),0);
         let value=pull*(explicit?1.64:1)-Math.max(0,avoid-.34)*1.62+rng()*.27;
+        if (run>=2&&p.lead===previous[0].lead) value-=.025*run*run;
         previous.forEach((prev,j)=>{
           const repeat=(prev.room===p.room&&this.room===-1?(reference?.10:.52):0)+
             (p.lead===prev.lead?.12:0)+(prev.changes===p.changes?.24:0)+

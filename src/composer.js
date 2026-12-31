@@ -7,12 +7,12 @@
 })(globalThis,(S,A)=>{
   'use strict';
   const rooms=[
-    {name:'После дождя',colour:'#e29a76',bpm:[77,96],voices:[8,8,7,0,11],modes:[0,0,1,2]},
-    {name:'Невесомость',colour:'#95bbe9',bpm:[57,79],voices:[5,7,8,2,0],modes:[1,3,0,1]},
-    {name:'Джаз-клуб',colour:'#eccb72',bpm:[93,122],voices:[9,7,9,8,5],modes:[1,2,1,0]},
-    {name:'Неон',colour:'#cb9edb',bpm:[108,133],voices:[14,8,14,4,0],modes:[0,2,0,1]},
-    {name:'Вальс',colour:'#deafaf',bpm:[66,94],voices:[10,0,5,9,10],modes:[0,1,0,3]},
-    {name:'Острова',colour:'#8fd6bb',bpm:[81,103],voices:[11,5,4,8,7],modes:[1,2,3,1]}
+    {name:'После дождя',colour:'#e29a76',bpm:[77,96],voices:[8,8,7,0,11,16,18],modes:[0,0,1,2]},
+    {name:'Невесомость',colour:'#95bbe9',bpm:[57,79],voices:[5,7,8,2,0,19],modes:[1,3,0,1]},
+    {name:'Джаз-клуб',colour:'#eccb72',bpm:[93,122],voices:[9,7,9,8,5,16,17,17],modes:[1,2,1,0]},
+    {name:'Неон',colour:'#cb9edb',bpm:[108,133],voices:[14,8,14,4,0,17],modes:[0,2,0,1]},
+    {name:'Вальс',colour:'#deafaf',bpm:[66,94],voices:[10,0,5,9,10,19,18],modes:[0,1,0,3]},
+    {name:'Острова',colour:'#8fd6bb',bpm:[81,103],voices:[11,5,4,8,7,16,18,18],modes:[1,2,3,1]}
   ];
   const adjectives=['Янтарное','Дальнее','Полярное','Медное','Последнее','Синее','Лунное','Тихое',
     'Летнее','Серебряное','Первое','Скрытое','Лёгкое','Алое','Дневное','Бумажное','Лиловое',
@@ -41,7 +41,7 @@
   }
   const limits={
     seed:[0,4294967295,7],room:[0,5,1],key:[0,11,1],scale:[0,3,1],bpm:[48,148,2],
-    lead:[0,14,1],changes:[0,7,1],rhythm:[1,255,2],shape:[0,124,2],groove:[0,5,1]
+    lead:[0,19,1],changes:[0,7,1],rhythm:[1,255,2],shape:[0,124,2],groove:[0,5,1]
   };
   const idFor=p=>'r1'+Object.entries(limits).map(([field,[,,digits]])=>
     p[field].toString(36).padStart(digits,'0')).join('');
@@ -54,7 +54,8 @@
       p[field]=n;
       i+=digits;
     }
-    if (p.room===4 && p.rhythm>63) return null;
+    // The single base-36 lead digit has space for g..j. Keep f for drums.
+    if (p.lead===15 || p.room===4 && p.rhythm>63) return null;
     return p;
   }
   function fresh(seed,room) {
@@ -73,7 +74,15 @@
   const fold=(n,lo)=>lo+S.mod(n-lo,12);
   const close=(n,target)=>fold(n,target-6);
   const bits=(m,size)=>Array.from({length:size},(_,i)=>i).filter(i=>(m>>>i)&1);
-  const leadLevel=[88,48,57,79,64,90,58,78,94,84,67,62,70,53,78];
+  const leadLevel=[88,48,57,79,64,90,58,78,94,84,67,62,70,53,78,0,86,81,84,87];
+  // Only new lead codes opt into these registers and articulations. A saved
+  // r1 performance always keeps its original players and random draw order.
+  const solos={
+    16:{shift:-3,on:.94,off:.88,accent: 1,seconds:2.40}, // rounded brass
+    17:{shift:-7,on:.84,off:.78,accent: 9,seconds:2.12}, // accented upbeats
+    18:{shift:-5,on:.93,off:.58,accent:-4,seconds:1.75}, // damped upstrokes
+    19:{shift: 6,on:.80,off:.69,accent:-1,seconds:1.60}  // space for the bell
+  };
   const inRange=(n,lo,hi)=>{
     while (n<lo) n+=12;
     while (n>hi) n-=12;
@@ -85,15 +94,19 @@
     const {seed,room,key,scale,bpm,lead,rhythm,changes,shape,groove}=p;
     const rng=random(seed^0x39a712be), meter=room===4?3:4, width=meter*2;
     const minorKey=scale===0||scale===2, dance=room===3, jazz=room===2, air=room===1, waltz=room===4, island=room===5;
-    const level=leadLevel[lead], second=rng.pick([[11,7,4],[2,11,1],[7,4,8],[4,8,11],[0,2,8],[11,7,8]][room].filter(v=>v!==lead));
+    const solo=solos[lead], shift=solo?.shift??0;
+    const level=leadLevel[lead]+(dance&&lead===17?7:0);
+    const second=rng.pick([[11,7,4],[2,11,1],[7,4,8],[4,8,11],[0,2,8],[11,7,8]][room].filter(v=>v!==lead));
     const kit=!air&&!waltz;
     const players=[
-      [lead,9,level],[second,11,Math.round(leadLevel[second]*.72)],[jazz?8:12,4,jazz?47:41],
+      [lead,9+Math.round(shift*7/12),level],[second,11,Math.round(leadLevel[second]*.72)],[jazz?8:12,4,jazz?47:41],
       [waltz?0:dance?12:8,2,46],[island?1:dance?4:waltz?1:8,0,island||waltz?27:dance?34:49],
       [air||waltz?3:jazz||island?6:13,-7,air?43:waltz?52:58],
       ...(kit?[[15,7,dance?75:jazz?49:island?38:61,36],[15,6,dance?36:jazz?32:island?26:36,dance?39:42]]:
         [[waltz?8:1,-3,waltz?42:25],[2,14,35]])
     ];
+    if (solo && (jazz||island) && lead!==18) players[4]=[18,0,jazz?47:39];
+    if (lead===19 && (air||waltz)) players[7]=[5,14,42];
     const a=new A({id,name:title(seed),bpm,colour:rooms[room].colour,key,scale,space:[30,57,19,24,46,38][room]+rng.int(-4,4),
       bars:24,meter,players});
     a.score.seed=seed;
@@ -107,13 +120,13 @@
     const reply=bits(rng.pick(masks[room]),width);
     const motion=Array.from({length:3},(_,i)=>Math.floor(shape/5**i)%5-2);
     const direction=[rng.pick([-1,1]),rng.pick([1,1,2,-1]),rng.pick([-1,-2,1])];
-    const start=rng.pick([64,66,67,68,71]);
+    const start=rng.pick([64,66,67,68,71])+shift;
     const answer=rng.pick([1,-1,2,-2]);
     const exchange=rng.pick([2,4,5]);
     const variation=bits(rng.pick(masks[room]),width);
     const turnaround=rng.pick([0,2,4]);
     const rise=rng.pick([1,3,4,6]);
-    let last=fold(degree(rng.pick([0,2,4])),60);
+    let last=fold(degree(rng.pick([0,2,4])),60+shift);
     const motifs=[];
     const bassStarts=[34,35,37,32,36,35];
     const plan=[];
@@ -157,11 +170,11 @@
         const steps=bridge?direction:motion;
         const step=(bar%2&&j===0?answer:steps[j%3])||((bar+j)%2?1:-1);
         let target=last+[0,2,4][Math.abs(step)]*Math.sign(step)+(bridge?1:0);
-        if (!j&&bar===0) target=bridge?71:start;
+        if (!j&&bar===0) target=bridge?71+shift:start;
         if (i===4&&!j) target=start+rise;
         if (i===21&&!j) target=close(tone(r+turnaround),start+3);
-        if (target<60) target+=6;
-        if (target>75) target-=7;
+        if (target<60+shift) target+=6;
+        if (target>75+shift) target-=7;
         const chord=accent?tones:[...tones,tone(r+1),tone(r+3),tone(r+5)];
         const options=chord.map(n=>close(n,target)).sort((x,y)=>
           (Math.abs(x-target)+(x===last?3:0))-(Math.abs(y-target)+(y===last?3:0)));
@@ -171,22 +184,29 @@
           midi=chord.map(n=>close(n,aim)).sort((x,y)=>Math.abs(x-aim)-Math.abs(y-aim))[0];
         }
         if (lift&&bar<3&&motifs[bar]?.[j]!==undefined) midi=motifs[bar][j];
-        if (end) midi=fold(tone(0),59);
-        midi=inRange(midi,lead===3||lead===6?48:59,lead===3||lead===6?65:lead===9?73:77);
+        if (end) midi=fold(tone(0),59+shift);
+        midi=inRange(midi,lead===3||lead===6?48:59+shift,lead===3||lead===6?65:lead===9?73:77+shift);
         last=midi;
         main.push(midi);
         const length=(slots[j+1]??(gap?width-2:width))-slot;
-        const duration=end?meter*.78:Math.max(.19,.5*length*(waltz||air?.95:jazz?.73:.84)-(slot%2?swing:0));
-        const v=(j===0?91:slot%2?70:82)+(lift?5:bridge&&lead===10?-13:bridge?-5:0)+rng.int(-4,4);
+        let duration=end?meter*.78:Math.max(.19,.5*length*(waltz||air?.95:jazz?.73:.84)-(slot%2?swing:0));
+        let v=(j===0?91:slot%2?70:82)+(lift?5:bridge&&lead===10?-13:bridge?-5:0)+rng.int(-4,4);
+        if (solo&&!handoff) {
+          const span=pulse(slot+length)-pulse(slot);
+          const gate=gap&&j===slots.length-1 ? .67 : slot%2?solo.off:solo.on;
+          duration=Math.min(solo.seconds*bpm/60,end?duration:span*gate);
+          if (slot%2) v+=solo.accent;
+        }
         a.at(handoff?1:0,pulse(slot)+(slot===0?0: .007+rng()*.012),midi,handoff?v*1.17:v,duration);
       }
       if (i<8) motifs.push(main);
       const weight=sparse?.78:lift?1:.9;
       const add=(line,at,key,v,g)=>a.at(line,t+at,key,v*weight,g);
       if (gap) {
-        const midline=fold(tone(r+2),60);
         const row=handoff?0:1;
-        const pitch=close(tone(r+(bar===3?4:0)),midline+answer);
+        const midline=fold(tone(r+2),60+(handoff?shift:0));
+        const answerPitch=close(tone(r+(bar===3?4:0)),midline+answer);
+        const pitch=solo&&handoff?inRange(answerPitch,59+shift,77+shift):answerPitch;
         if ((bar===7&&air)||(bar===1&&waltz)) add(row,meter-1,midline,80,.92);
         else {
           add(row,meter-1,midline,78,.47);
@@ -265,7 +285,8 @@
   // the same register can swamp a quiet flute or glass note.
   function spread(s,plan) {
     const key=n=>S.sounding(s,s.planets[n.id],n);
-    const meter=s.meter;
+    const meter=s.meter, solo=solos[s.planets[0].voice];
+    let previous;
     const bars=plan.map(()=>[]);
     for (const n of s.loop.notes) {
       if (s.planets[n.id].voice!==15) bars[Math.floor(n.beat/meter)].push(n);
@@ -276,19 +297,33 @@
       const placed=notes.filter(n=>n.id===5);
       const others=notes.filter(n=>n.id!==5).sort((a,b)=>a.id-b.id);
       for (const n of others) {
-        const pitch=key(n),player=s.planets[n.id];
+        // Keep the same pitch class in a nearby octave on quick changes
+        // of register. A rest leaves room for a wider leap.
+        if (solo&&n.id===0) {
+          if (previous&&n.beat-previous.beat<2) {
+            const x=key(n), leap=x-key(previous), near=x-Math.sign(leap)*12;
+            if (Math.abs(leap)>8 && near>=59+solo.shift && near<=77+solo.shift) n.shift+=near-x;
+          }
+          previous=n;
+        }
+        const pitch=key(n), player=s.planets[n.id];
         const overlap=placed.filter(v=>v.beat<n.beat+n.gate&&v.beat+v.gate>n.beat);
         const clash=x=>overlap.some(v=>{
           const d=Math.abs(x-key(v));
           if (!d) return Math.abs(v.beat-n.beat)<Math.max(.045,.045*s.bpm/60)&&s.planets[v.id].voice===player.voice;
-          const lowSecond=d===2&&Math.min(x,key(v))<53;
-          if (d!==1&&d!==13&&!lowSecond) return false;
+          let limit;
+          if (d===1) limit=.26;
+          else if (d===13) limit=.42;
+          else if (d===2&&Math.min(x,key(v))<53) limit=.75;
+          else if (solo&&d===11&&Math.min(x,key(v))<48) limit=1.5;
+          else if (solo&&d===25) limit=.8;
+          else return false;
           const length=Math.min(v.beat+v.gate,n.beat+n.gate)-Math.max(v.beat,n.beat);
-          return length*60/s.bpm>(d===1?.26:lowSecond?.75:.42);
+          return length*60/s.bpm>limit;
         });
         if (clash(pitch)) {
           const bassLead=[3,6,13].includes(player.voice);
-          const pool=n.id!==0?pitches:triad.map(k=>fold(tone(k),bassLead?52:60));
+          const pool=n.id!==0?pitches:triad.map(k=>fold(tone(k),bassLead?52:60+(solo?.shift??0)));
           const choices=pool.filter(x=>!clash(x));
           const cost=x=>Math.abs(pitch-x)+(overlap.some(v=>key(v)===x)?6:0);
           choices.sort((x,y)=>cost(x)-cost(y));

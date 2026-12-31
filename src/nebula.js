@@ -18,7 +18,7 @@
   let density,pending;
   const cache=new Map();
   function cloud() {
-    const field=new Uint8ClampedArray(width*height*2);
+    const field=new Uint8ClampedArray(width*height*5);
     const rand=OrbitaSun.rng(80222);
     const noise=new Float32Array(65536);
     for(let i=0;i<noise.length;i++)noise[i]=rand();
@@ -43,21 +43,48 @@
     return until=>{
       while(row<height){
         const j=row++;
-        for(let i=0,k=j*width*2;i<width;i++,k+=2){
+        for(let i=0,k=j*width*5;i<width;i++,k+=5){
           const x=(i/width-.5)*2, y=(j/height-.5)*2;
           const falloff=clamp((1-y*y)*3.3)*clamp((1-x*x)*4);
           const u=x*3.4, v=y*1.93;
           const f=turbulence(u+2,v);
           const g=turbulence(u+1.86*f,v+1.4*f+65);
-          const z=y+x*.77+f*.42+g*.35-.065;
-          const core=Math.exp(-z*z*5.2);
-          const knot=Math.exp(-((x-.51)**2*6+(y+.27)**2*3))+.74*Math.exp(-((x+.61)**2*11+(y-.61)**2*4));
-          const d=clamp(.275+f*.82+g*1.75);
-          const mist=(.23+.6*d+.63*d*d)*core*(.25+knot);
-          const filament=clamp(1-10*Math.abs(.13+g+f*.34))*(.36+.7*sample(u*14,v*15));
-          const lane=1-.91*Math.exp(-((z-.16)**2)*96)*clamp(.79-g*2);
-          field[k]=255*falloff*lane*(mist+.18*filament*core+.06*rand()*core);
-          field[k+1]=255*clamp(.32+f*.9+g*.54-x*.66-y*.22);
+          // Both skies share the expensive turbulence field. Preserve the
+          // subdued two-channel backdrop used by the close-up camera.
+          const scatter=rand();
+          {
+            const z=y+x*.77+f*.42+g*.35-.065;
+            const core=Math.exp(-z*z*5.2);
+            const knot=Math.exp(-((x-.51)**2*6+(y+.27)**2*3))+.74*Math.exp(-((x+.61)**2*11+(y-.61)**2*4));
+            const d=clamp(.275+f*.82+g*1.75);
+            const mist=(.23+.6*d+.63*d*d)*core*(.25+knot);
+            const filament=clamp(1-10*Math.abs(.13+g+f*.34))*(.36+.7*sample(u*14,v*15));
+            const lane=1-.91*Math.exp(-((z-.16)**2)*96)*clamp(.79-g*2);
+            field[k+3]=255*falloff*lane*(mist+.18*filament*core+.06*scatter*core);
+            field[k+4]=255*clamp(.32+f*.9+g*.54-x*.66-y*.22);
+          }
+          // Emission clouds follow the diagonal band of the Milky Way.
+          // Their backlit edges border much darker lanes of cool dust.
+          const z=y+x*.75+f*.73+g*.31-.06;
+          const fine=sample(u*34+g*6,v*27+f*3)-.5;
+          const core=Math.exp(-z*z*5.7);
+          const outer=Math.exp(-((x-.56)**2*7+(y+.39)**2*2.7))+
+            .91*Math.exp(-((x+.62)**2*9+(y-.53)**2*3.1));
+          if(core*falloff<.004)continue;
+          const gas=clamp(.49+.87*g+1.15*f+.1*fine);
+          const billow=.19+.56*gas+.43*gas*gas;
+          const warped=z+.35*g+.051*fine;
+          const dust=1-.89*Math.exp(-((warped+.04)**2)*51)*clamp(.8-1.7*g);
+          const curls=Math.abs(g+.13+f*.48+.035*fine);
+          const rim=clamp(1-14*curls);
+          const backlight=Math.exp(-((warped-.16)**2)*72)*(.4+.76*gas);
+          const clouds=falloff*(.17+.84*outer)*core;
+          const grain=(scatter-.5)*.145+.28*fine;
+          const mist=(.74*billow*dust+.26*backlight+grain)*clouds;
+          const tracery=(rim*rim+.32*backlight)*clouds*(.94+.37*fine);
+          field[k]=255*(1-Math.exp(-1.48*(mist+.46*tracery)));
+          field[k+1]=255*clamp(.43+f*.83+g*.44-x*.88-y*.19);
+          field[k+2]=255*tracery;
         }
         if(until&&performance.now()>=until)break;
       }
@@ -84,43 +111,45 @@
     if(!density&&root.requestIdleCallback) root.requestIdleCallback(warm,{timeout:160});
     else warm();
   },160);
-  function sheet(key) {
-    if (cache.has(key)) return cache.get(key);
+  function sheet(key,orbits) {
+    const id=key+(orbits?palettes.length:0);
+    if(cache.has(id))return cache.get(id);
     if(!density)develop();
     const layer=document.createElement('canvas');
     layer.width=width; layer.height=height;
     const c=layer.getContext('2d');
-    const [main,edge]=palettes[key];
+    const [main,edge]=orbits&&key===6?['#fb6f8e','#5795ff']:palettes[key];
     const colors=Array.from({length:256},(_,i)=>[0,1,2].map(n=>
       (channel(main,n)*(1-i/255)+channel(edge,n)*i/255)));
     const image=c.createImageData(width,height), pixels=image.data;
-    for(let i=0,j=0;i<density.length;i+=2,j+=4) {
+    for(let i=orbits?0:3,j=0;i<density.length;i+=5,j+=4) {
       const d=density[i]/255;
       const rgb=colors[density[i+1]];
-      const hot=Math.max(0,d-.61)**2*248;
-      for (let k=0;k<3;k++) pixels[j+k]=rgb[k]*(.57+.43*d)+hot;
-      pixels[j+3]=d*99;
+      const hot=orbits?Math.max(0,d-.49)**2*196+density[i+2]*.34:Math.max(0,d-.61)**2*248;
+      const gain=orbits ? .53+.58*d : .57+.43*d;
+      for(let k=0;k<3;k++)pixels[j+k]=rgb[k]*gain+hot;
+      pixels[j+3]=d*(orbits?151:99);
     }
     c.putImageData(image,0,0);
     if(cache.size>=3) cache.delete(cache.keys().next().value);
-    cache.set(key,layer);
+    cache.set(id,layer);
     return layer;
   }
-  function stars(ctx,w,h,key) {
+  function stars(ctx,w,h,key,orbits) {
     const rand=OrbitaSun.rng(8502+key*109);
     const colors=['#d0e7ff','#f2dbc5','#a0d4f5',palettes[key][0],'#fff4db'];
     const size=Math.max(.65,Math.min(1.6,w/1200,h/560));
-    const count=Math.floor(Math.min(4900,w*h*.0038));
+    const count=Math.floor(orbits?Math.min(6800,w*h*.0054):Math.min(4900,w*h*.0038));
     for(let i=0;i<count;i++) {
       const x=rand()*w, y=rand()*h;
       const power=rand()**11;
-      const r=(.25+power*.65)*size;
+      const r=(orbits ? .27+power*.8 : .25+power*.65)*size;
       const tint=colors[i%colors.length];
-      ctx.globalAlpha=.14+.46*power+rand()*.36;
+      ctx.globalAlpha=orbits ? .16+.44*power+rand()*.4 : .14+.46*power+rand()*.36;
       ctx.fillStyle=tint;
       ctx.fillRect(x,y,r*1.32,r*1.32);
       if (i%137!==12 || x<w*.3 && y<h*.24) continue;
-      const length=(.48+rand()**3)*size;
+      const length=((orbits ? .56 : .48)+rand()**3)*size;
       const g=ctx.createRadialGradient(x,y,0,x,y,10*length);
       g.addColorStop(0,'#ffffff');
       g.addColorStop(.14,tint+'77');
@@ -133,16 +162,29 @@
       ctx.fillRect(x-.28,y-4*length,.56,length*8);
       ctx.fillRect(x-3*length,y-.23,6*length,.46);
     }
+    if(!orbits)return;
+    // Young clusters in front of the gas share the same parallax.
+    const stars=Math.min(1900,Math.round(w*h*.002));
+    for(let i=0;i<stars;i++){
+      const sign=i%2?1:-1;
+      const t=rand()+rand()+rand()-1.5;
+      const x=w*(.5+sign*.297+t*.12);
+      const y=h*(.5-sign*.223-t*.074+.13*(rand()+rand()+rand()-1.5));
+      const d=(.38+.94*rand()**9)*size;
+      ctx.fillStyle=colors[i%colors.length];
+      ctx.globalAlpha=.24+.52*rand();
+      ctx.fillRect(x,y,d,d);
+    }
   }
-  function draw(ctx,w,h,key) {
+  function draw(ctx,w,h,key,orbits=false) {
     ctx.save();
     ctx.globalCompositeOperation='lighter';
     ctx.save();
     if (key%3===1) {ctx.translate(w,0);ctx.scale(-1,1);}
     if (key%3===0) {ctx.translate(w,h);ctx.scale(-1,-1);}
-    ctx.drawImage(sheet(key),0,0,w,h);
+    ctx.drawImage(sheet(key,orbits),0,0,w,h);
     ctx.restore();
-    stars(ctx,w,h,key);
+    stars(ctx,w,h,key,orbits);
     ctx.restore();
   }
   root.OrbitaNebula={draw,palette};

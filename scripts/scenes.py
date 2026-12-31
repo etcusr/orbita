@@ -60,9 +60,43 @@ CREATE = r"""async () => {
 }"""
 
 
-def generate(folder, video):
+def screens(browser, folder):
+    """Capture both editions while the keys and the orbital trails are lit."""
+    def wait_for_time(page, seconds):
+        page.evaluate('''seconds => new Promise((ok,fail)=>{
+            const start=performance.now();
+            const el=document.getElementById('seek');
+            function check(){
+                if(el.valueAsNumber>=seconds)ok();
+                else if(performance.now()-start>12000)fail(Error('No playback'));
+                else requestAnimationFrame(check);
+            }
+            check();
+        })''',seconds)
+
+    for locale, name in [('', 'dawn.png'), ('en', 'dawn-en.png')]:
+        p = browser.new_page(offline=True, viewport=dict(width=1280, height=720))
+        p.goto((ROOT/locale/'index.html').as_uri()+'#night')
+        p.evaluate('document.fonts.ready')
+        if p.is_visible('#listen-start'):
+            p.click('#listen-start')
+        p.mouse.move(1,1)
+        wait_for_time(p,.3)
+        p.evaluate('''() => {
+            const el=document.getElementById('seek');
+            el.value=11.6;
+            el.dispatchEvent(new Event('input'));
+        }''')
+        wait_for_time(p,12.35)
+        p.screenshot(path=str(folder/name))
+        p.close()
+
+
+def generate(folder, video, screen=False):
     folder.mkdir(exist_ok=True,parents=True)
     with sync_playwright() as pw, pw.chromium.launch(args=['--mute-audio']) as browser:
+        if screen:
+            return screens(browser, folder)
         p = browser.new_page(offline=True)
         p.set_default_timeout(120000)
         p.on('console', lambda message: print(message.text[:160], flush=True))
@@ -86,6 +120,8 @@ def generate(folder, video):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path, nargs='?', default=ROOT/'.scratch'/'scenes')
-    parser.add_argument('--video', action='store_true')
+    kind=parser.add_mutually_exclusive_group()
+    kind.add_argument('--video', action='store_true')
+    kind.add_argument('--screen', action='store_true')
     args=parser.parse_args()
-    generate(args.folder,args.video)
+    generate(args.folder,args.video,args.screen)

@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.4
+# Orbita 4.5
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
@@ -30,8 +30,8 @@ During playback the camera follows the musical phrases. [Fly through the galaxy 
 
 Press **C** or open **Scenes** above the keys. **To music** typically changes the view every 10–24 seconds. Choose **More often**, **Less often**, **Per track**, or turn off **Auto scenes** to keep your favourite view. Seeking, pausing and editing in the studio won’t trigger a series of transitions. Orbita saves camera preferences separately from your scores in this browser.
 
-- On the [orbits](https://etcusr.github.io/orbita/en/#orbits), glints mark where the next notes will sound. Drag a planet around its ring to shift the rhythm.
-- In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and watch planets pass between the spiral arms. Tap the sky to play. From left to right, the sky follows the keys below it.
+- On the [orbits](https://etcusr.github.io/orbita/en/#orbits), glints mark where the next notes will sound. Each strike sends a flare towards the planet that played it. Play softly to see shorter arcs on the Sun. Drag a planet around its ring to shift the rhythm.
+- In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and fly between clouds of glowing gas. The nearest filaments sweep past the camera while the spiral arms stay in the distance. Tap the sky to play. From left to right, the sky follows the keys below it.
 - The [planet close-up](https://etcusr.github.io/orbita/en/#planet=5) opens on the rings of Atlas. Drag sideways to spin the globe or vertically to move the light. Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
 - Under the [northern lights](https://etcusr.github.io/orbita/en/#aurora), a village lights up on the far shore of a mountain lake. Each part illuminates a different stretch of sky. Drag along the shore to shift the view.
 
@@ -42,6 +42,8 @@ Postcards and videos keep the selected view. Choose **Export → Video → All f
 ## Radio
 
 [Radio](https://etcusr.github.io/orbita/en/#radio) writes music 24 bars at a time in six styles. Try [Amber Echo](https://etcusr.github.io/orbita/en/#track=r100000000402983250f3) for mellow electric piano, or [Moonlit Journey](https://etcusr.github.io/orbita/en/#track=r10009txt5a12l75492q5) for harp and vibraphone. A shared track link gives everyone the same opening piece. Each listener gets a different station after that.
+
+Try [four soloists in a row](https://etcusr.github.io/orbita/en/#mix=r100022yg0202cg02d2q3,r10000aln22033h02y145,r10001llw5a12fi72b1m2,r10000tl31001tj0152g5). Listen to the flugelhorn on [Copper Sky](https://etcusr.github.io/orbita/en/#track=r100022yg0202cg02d2q3), tenor sax on [Midnight Current](https://etcusr.github.io/orbita/en/#track=r10000aln22033h02y145), nylon guitar on [Amber Summer](https://etcusr.github.io/orbita/en/#track=r10001llw5a12fi72b1m2) and celesta on [Starlit Feather](https://etcusr.github.io/orbita/en/#track=r10000tl31001tj0152g5). For a new piece with a similar sound, open **Y → More like this**.
 
 - Press **Y** or tap the antenna, choose a style and select **Start radio**. Changing the style during playback affects the next piece. **New station** changes the music immediately.
 - Tap the **heart** or press **N** to save a favourite. Tap **minus** or press **Shift + N** to play the next piece immediately and hear less like the one you skipped. Undo a negative rating under **Less like this** in Radio settings. **→** skips without rating.
@@ -318,7 +320,7 @@ python3 -B scripts/scenes.py --video
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
-- `scripts/scenes.py` renders four WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 27-second film. The default destination is `.scratch/scenes`.
+- `scripts/scenes.py` renders four WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 27-second film or `--screen` for both player screenshots. The default destination is `.scratch/scenes`.
 
 ### Render the albums
 
