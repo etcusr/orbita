@@ -6,7 +6,9 @@
 
 Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each has a fixed key beneath the sky. Play along with an album, record a part of your own or take any of the 14 pieces apart note by note.
 
-On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If your browser needs permission to play audio, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
+On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If playback doesn’t start automatically, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
+
+**On iPhone and iPad**, tap **Unmute**. In the studio you can tap any key below the planets right away. Orbita never needs microphone access. If music doesn’t resume after a call, tap **Unmute** in the recovery prompt. On the website you can also open the album recording in your phone’s player from there.
 
 [![Night Line playing in Orbita. Eight planets and their keys light up with the music.](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#night)
 

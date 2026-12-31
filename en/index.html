@@ -1510,6 +1510,25 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   .q-row small { font-size:.66rem }
 }
 
+/* WebKit starts the device from an explicit tap. A failed/interrupted
+   session has an actionable control, even inside another modal. */
+#listen-start.tap-first { min-height:34px; padding:0 10px; white-space:nowrap; border-radius:20px; color:var(--ink); background:var(--gold) }
+#sound-recovery {
+  position:absolute; bottom:max(22px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  z-index:12; width:min(390px,calc(100% - 24px)); padding:17px; border-radius:17px;
+  background:#161e2b; border:1px solid #efcc9475; box-shadow:0 6px 45px #000b; font-size:.875rem
+}
+#sound-recovery p { padding-right:27px; color:#f6eadb; overflow-wrap:anywhere; margin:0 0 12px }
+#sound-recovery>div { display:flex; gap:9px 16px; flex-wrap:wrap; align-items:center }
+#sound-recovery a { color:var(--gold); padding-block:5px }
+#sound-retry { font-size:.875rem; min-height:42px; padding-inline:15px; gap:7px }
+#sound-dismiss { position:absolute; top:4px; right:3px; width:38px; height:38px }
+#dialog>#sound-recovery { position:sticky; transform:none; margin:12px auto 0; bottom:0; width:100% }
+@media (min-width:550px) and (max-width:730px) and (max-height:510px) {
+  #listen-start.tap-first { padding:0; color:var(--gold); background:none }
+}
+#listen-start, #sound-retry, #play { touch-action:manipulation }
+
 /* A single place to compare the sound of one planet or a complete ensemble. */
 .toolbar #instruments {
   min-height:40px; padding:0 15px; gap:7px; color:#f2ddba; border-color:#eed19d59;
@@ -1959,7 +1978,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </div>
         </div>
         <div id="track-line" hidden>
-          <button id="listen-start" class="with-icon" title="Listen (Space)"><i data-icon="play" data-size="12"></i>Listen</button>
+          <button id="listen-start" class="with-icon" title="Listen (Space)"><i data-icon="play" data-size="12"></i><span>Listen</span></button>
           <div class="wave">
             <canvas width="600" height="48" aria-hidden="true"></canvas>
             <canvas width="600" height="48" aria-hidden="true"></canvas>
@@ -2144,6 +2163,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <button id="exit-focus" class="square" title="Show controls (F)" aria-label="Show controls"><i data-icon="shrink"></i></button>
     </div>
     <div id="notice" role="status" hidden></div>
+    <div id="sound-recovery" hidden>
+      <button id="sound-dismiss" class="square" aria-label="Close"><i data-icon="close" data-size="16"></i></button>
+      <p id="sound-problem" role="status"></p>
+      <div>
+        <button id="sound-retry" class="primary"><i data-icon="speaker" data-size="16"></i>Unmute</button>
+        <a id="sound-file" hidden>Open M4A</a>
+      </div>
+    </div>
   </div>
   <dialog id="dialog" class="panel" aria-labelledby="dialog-title">
     <div class="panel-title"><h2 id="dialog-title"></h2><button class="square" id="dismiss" aria-label="Close"><i data-icon="close"></i></button></div>
@@ -4349,6 +4376,46 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
   const EXPORT_RATE = 44100;
   const MAX_VOICES = 56;
+  const ios=typeof navigator!=='undefined'&&(/iP(hone|ad|od)/.test(navigator.userAgent)||
+    navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const liveContext=()=>window.AudioContext||window.webkitAudioContext;
+
+  // On iOS a finger can reach the keyboard before WebKit has delivered
+  // the user activation. Resume this pending request on pointer-up too.
+  // Never start music from an unrelated tap or ask for recording access.
+  function resume(ctx) {
+    if (ctx.state==='running') return Promise.resolve();
+    return new Promise((resolve,reject)=>{
+      let done=false;
+      const gestures=['touchend','pointerup','click','keydown'];
+      const finish=err=>{
+        if (done) return;
+        done=true;
+        clearTimeout(timeout);
+        for(const type of gestures) window.removeEventListener(type,activate,true);
+        ctx.removeEventListener('statechange',changed);
+        err?reject(err):resolve();
+      };
+      const changed=()=>{
+        if(ctx.state==='running') finish();
+        if(ctx.state==='closed') finish(new DOMException('Context closed','InvalidStateError'));
+      };
+      const failed=err=>{
+        if(ctx.state==='running') return finish();
+        if (ios&&err?.name==='NotAllowedError') return;
+        finish(err);
+      };
+      const activate=()=>{
+        if (done) return;
+        try { Promise.resolve(ctx.resume()).then(changed,failed); }
+        catch(err) { failed(err); }
+      };
+      const timeout=setTimeout(()=>finish(new DOMException('Audio not started','NotAllowedError')),2200);
+      for (const type of gestures) window.addEventListener(type,activate,{capture:true,passive:true});
+      ctx.addEventListener('statechange',changed);
+      activate();
+    });
+  }
   // Seconds of attack to retain when pitching down, and early RMS level.
   const voicing = [
     { onset: .006, level: .156 }, // felt piano
@@ -4597,9 +4664,13 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     source.playbackRate.value = speed;
     const level = ctx.createGain();
     level.gain.value = gain;
-    const stereo = ctx.createStereoPanner();
-    stereo.pan.value = pan;
-    source.connect(level).connect(stereo).connect(bus.input);
+    source.connect(level);
+    if (ctx.createStereoPanner) {
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = pan;
+      level.connect(stereo);
+      stereo.connect(bus.input);
+    } else level.connect(bus.input);
 
     const start = Math.max(at, ctx.currentTime);
     const note = { source, level, start, end: start + buffer.duration / speed, cutoff: Infinity };
@@ -4746,6 +4817,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   }
 
   window.OrbitaAudio = class OrbitaAudio {
+    static tapFirst=ios;
+    static get supported() {return !!liveContext();}
     // The instrument picker shows the relative attack and decay of each take.
     static envelope(voice) {
       if (waves.has(voice)) return waves.get(voice);
@@ -4765,16 +4838,47 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
 
     setup() {
       if (!this.ctx || this.ctx.state === 'closed') {
-        this.ctx = new AudioContext({ latencyHint: 'interactive' });
-        this.out = output(this.ctx, this._volume);
+        const Context=liveContext();
+        if (!Context) throw new DOMException('Web Audio','NotSupportedError');
+        let ctx;
+        try { ctx=new Context({ latencyHint: 'interactive' }); }
+        catch { ctx=new Context(); }
+        try { this.out=output(ctx,this._volume); }
+        catch {
+          // A basic path is preferable to a failed launch on WebKit builds
+          // that lack one of the mastering nodes.
+          const gain=ctx.createGain();
+          gain.gain.value=this._volume;
+          gain.connect(ctx.destination);
+          this.out={input:gain,volume:gain.gain};
+        }
+        this.ctx = ctx;
         this.bus = null;
       }
+    }
+    reset() {
+      this.preparing=(this.preparing||0)+1;
+      this.lastDeviceTime=undefined;
+      this.recovering=null;
+      const ctx=this.ctx;
+      this.ctx=this.out=this.bus=this.launch=null;
+      try { if(ctx?.state!=='closed') ctx?.close()?.catch(()=>{}); } catch {}
+    }
+    route() {
+      if (this.bus) return this.bus;
+      try { this.bus=instrument(this.ctx,this.out.input,this._space); }
+      catch {
+        const gate=this.ctx.createGain();
+        gate.connect(this.out.input);
+        this.bus={input:gate,gate,ambience(){},notes:new Set(),pending:new Set()};
+      }
+      return this.bus;
     }
 
     // Prime the native device and the few pitch buffers needed by the keys
     // after first paint. Keep the clock suspended until a user gesture.
     prepare(score) {
-      if (!globalThis.AudioContext) return;
+      if (!liveContext()) return;
       const generation=this.preparing=(this.preparing||0)+1;
       const idle=fn=>globalThis.requestIdleCallback?requestIdleCallback(fn):setTimeout(fn,24);
       const remaining=score.planets.map(p=>OrbitaScore.note(score,p,0));
@@ -4782,6 +4886,12 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
         if (generation!==this.preparing || document.hidden) return;
         try {
           if (!this.ctx || this.ctx.state==='closed') {
+            if (ios) {
+              const {voice}=remaining.shift();
+              if (!electronic(voice)) take(voice);
+              if (remaining.length) idle(warm);
+              return;
+            }
             this.setup();
             this.ctx.suspend().catch(()=>{});
             return idle(warm);
@@ -4795,13 +4905,55 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     }
 
     async unlock() {
+      // Create and resume the device in the original event, before awaiting
+      // anything. A playback session never requires a microphone prompt.
+      if (ios) try {
+        if (navigator.audioSession&&navigator.audioSession.type!=='playback')
+          navigator.audioSession.type='playback';
+      } catch { /* Optional on older systems. */ }
       this.setup();
-      const ready = this.ctx.state==='running'?null:this.ctx.resume();
-      this.bus ??= instrument(this.ctx, this.out.input, this._space);
-      if (ready) await ready;
+      const ctx=this.ctx;
+      if (ctx.state!=='running') {
+        const ready=this.launch??=resume(ctx);
+        try { await ready; }
+        finally { if (this.launch===ready) this.launch=null; }
+      }
+      if (ctx!==this.ctx) throw Object.assign(new Error('Audio replaced'),{superseded:true});
+      if (ctx.state!=='running') throw new DOMException('Audio interrupted','AbortError');
+      this.route();
+      this.onReady?.();
     }
 
     now() { return this.ctx?.currentTime ?? 0; }
+
+    // Called by the animation frame only while a score is playing. WebKit
+    // may report "interrupted" after the lock screen, or even "running"
+    // with an audio clock that has stopped advancing.
+    monitor(clock,fail) {
+      if (!ios||!clock.playing||document.hidden||this.recovering) return;
+      const ctx=this.ctx, now=performance.now();
+      if (!ctx) return;
+      if (ctx.state==='running') {
+        if (ctx.currentTime!==this.lastDeviceTime) {
+          this.lastDeviceTime=ctx.currentTime;
+          this.advancedAt=now;
+        }
+        if (now-this.advancedAt<1800) return;
+      }
+      const stop=err=>{
+        if (ctx!==this.ctx||!clock.playing||document.hidden) return;
+        clock.pause();
+        fail(err);
+      };
+      if (ctx.state==='running'||ctx.state==='closed') {
+        stop(new DOMException('Clock stopped','InvalidStateError'));
+        return;
+      }
+      this.recovering=ctx;
+      this.unlock().catch(stop).finally(()=>{
+        if(this.recovering===ctx) this.recovering=null;
+      });
+    }
 
     volume(value) {
       this._volume = clamp(value);
@@ -4815,8 +4967,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
 
     play(event, whenSeconds = this.now()) {
       if (!this.ctx) return;
-      this.bus ??= instrument(this.ctx, this.out.input, this._space);
-      return trigger(this.ctx, this.bus, event, whenSeconds);
+      return trigger(this.ctx, this.route(), event, whenSeconds);
     }
 
     // Monitoring only. A 36 ms metronome tick goes through the master gain
@@ -4927,12 +5078,18 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       if (!this.playing) return;
       const now=this.engine.now();
       const plan=this.plan;
-      this.fill(this,now,plan?.beats??Infinity);
-      if (plan && this.cursor>=plan.beats) {
-        // The next downbeat belongs to the new score, even if a background
-        // timer only wakes up a second later. Keep its own tempo and cursor.
-        plan.startTime=timeAt(this,plan.beats);
-        this.fill(plan,now,plan.next.beats??Infinity);
+      try {
+        this.fill(this,now,plan?.beats??Infinity);
+        if (plan && this.cursor>=plan.beats) {
+          // The next downbeat belongs to the new score, even if a background
+          // timer only wakes up a second later. Keep its own tempo and cursor.
+          plan.startTime=timeAt(this,plan.beats);
+          this.fill(plan,now,plan.next.beats??Infinity);
+        }
+      } catch (error) {
+        this.pause();
+        this.onError(error);
+        return;
       }
       while (this.queue[0]?.when<now-.3) this.queue.shift();
     }
@@ -6830,7 +6987,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     $('title').textContent=score.name;
     $('message').textContent=card.message;
     const audio=new OrbitaAudio();
-    const clock=new OrbitaTransport(audio,state,()=>{ $('play-label').textContent='Audio unavailable'; });
+    const retry=()=>{ audio.reset();$('play-label').textContent='Unmute'; };
+    const clock=new OrbitaTransport(audio,state,retry);
     let raf=0;
     function invalidate() {
       if (!raf) raf=requestAnimationFrame(draw);
@@ -6843,7 +7001,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
         audio.play(OrbitaScore.note(score,p,clock.beat));
         sky.flash(p.id,true);
         keys.flash(p.id,true);
-      } catch { $('play-label').textContent='Audio unavailable'; }
+      } catch { if(!clock.playing) retry(); }
     }
     const sky=new OrbitaSky($('field'),{
       readOnly:true, invalidate, choose:id=>hit(score.planets.find(p=>p.id===id)),
@@ -6854,6 +7012,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     sky.setView(card.view,true);
     function draw(now) {
       raf=0;
+      audio.monitor(clock,retry);
       clock.pulses((id,live,age)=>{
         sky.flash(id,live,now-age);
         keys.flash(id,live);
@@ -6863,7 +7022,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     }
     function state() {
       $('play-icon').innerHTML=icon(clock.playing?'pause':'play',22);
-      $('play-label').textContent=clock.playing?'Pause':clock.seconds?'Resume':'Listen';
+      $('play-label').textContent=clock.playing?'Pause':clock.seconds?'Resume':
+        OrbitaAudio.tapFirst&&!audio.ctx?'Unmute':'Listen';
       invalidate();
     }
     $('listen-card').onclick=()=>clock.playing||clock.pending?clock.pause():clock.play();
@@ -10602,11 +10762,51 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     toastTimer=setTimeout(()=>$('notice').hidden=true,2900);
   }
   function soundError(error) {
-    console.error(error);
-    notify('Audio is unavailable. Check your browser’s autoplay settings.');
+    if (error?.superseded) return;
+    console.warn('Orbita · audio',error);
+    const box=$('sound-recovery');
+    const blocked=error?.name==='NotAllowedError';
+    const supported=OrbitaAudio.supported;
+    $('sound-problem').textContent=!supported?'This browser does not support Web Audio.':
+      blocked?'Tap Unmute to start listening.':
+      'Audio did not start. Try again.'+(error?.name?' · '+error.name:'');
+    $('sound-retry').hidden=!supported;
+    const release={night:'../examples/night-en.m4a',album:'../examples/dawn-en.m4a',windows:'../examples/windows-en.m4a'}[radio.collection];
+    $('sound-file').hidden=!listening()||!release||!/^https?:$/.test(location.protocol);
+    if (!$('sound-file').hidden) $('sound-file').href=release;
+    (dialog.open?dialog:$('app')).append(box);
+    box.hidden=false;
   }
   const audio=new OrbitaAudio();
   const clock=new OrbitaTransport(audio,updatePlayer,soundError);
+  const soundPrompt=$('listen-start').querySelector('span');
+  if (OrbitaAudio.tapFirst) {
+    soundPrompt.textContent='Unmute';
+    $('listen-start').classList.add('tap-first');
+    $('listen-start').addEventListener('click',()=>{
+      if (!volume&&$('listen-start').classList.contains('tap-first')) updateVolume(previousVolume);
+    },true);
+  }
+  const hideSoundError=()=>$('sound-recovery').hidden=true;
+  audio.onReady=()=>{
+    hideSoundError();
+    if ($('listen-start').classList.contains('tap-first')) {
+      soundPrompt.textContent='Listen';
+      $('listen-start').classList.remove('tap-first');
+    }
+  };
+  on('sound-dismiss',hideSoundError);
+  dialog.addEventListener('close',()=>{
+    if ($('sound-recovery').parentElement===dialog) $('app').append($('sound-recovery'));
+  });
+  on('sound-retry',()=>{
+    hideSoundError();
+    if (clock.playing||clock.pending) clock.pause();
+    audio.reset();
+    if (!volume) updateVolume(previousVolume);
+    if (echo.active) echo.replay();
+    else play();
+  });
   const keys=new OrbitaKeys($('pads'),{
     layout:read('keyboard',0), hit:perform, release:()=>roll.commitStep(),
     point(id) {
@@ -10712,6 +10912,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   }
   function frame(now) {
     raf=0;
+    audio.monitor(clock,soundError);
     echo.tick();
     clock.pulses((id,live,age)=>{
       sky.flash(id,live,now-age);
@@ -10751,6 +10952,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   function play() {
     if (roll.entering) roll.stepMode(false);
     const pause=clock.pending||clock.playing;
+    if (!pause&&!$('sound-recovery').hidden) {audio.reset();hideSoundError();}
     if (listening()) radio.paused=pause;
     if (pause) clock.pause();
     else clock.play();
@@ -11768,7 +11970,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   // Start only if the browser itself starts the audio context. A blocked
   // context stays ready for Play or Space, never for an unrelated click.
   function autoPlay() {
-    if (!listening()||radio.paused||!radio.autoplay||!volume||!window.AudioContext||document.hidden) return;
+    if (!listening()||radio.paused||!radio.autoplay||!volume||!OrbitaAudio.supported||OrbitaAudio.tapFirst||document.hidden) return;
     try { audio.setup(); } catch { return; }
     const ctx=audio.ctx;
     const stop=()=>{

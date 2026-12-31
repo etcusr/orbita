@@ -425,3 +425,22 @@
   .q-row b { font-size:.76rem }
   .q-row small { font-size:.66rem }
 }
+
+/* WebKit starts the device from an explicit tap. A failed/interrupted
+   session has an actionable control, even inside another modal. */
+#listen-start.tap-first { min-height:34px; padding:0 10px; white-space:nowrap; border-radius:20px; color:var(--ink); background:var(--gold) }
+#sound-recovery {
+  position:absolute; bottom:max(22px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  z-index:12; width:min(390px,calc(100% - 24px)); padding:17px; border-radius:17px;
+  background:#161e2b; border:1px solid #efcc9475; box-shadow:0 6px 45px #000b; font-size:.875rem
+}
+#sound-recovery p { padding-right:27px; color:#f6eadb; overflow-wrap:anywhere; margin:0 0 12px }
+#sound-recovery>div { display:flex; gap:9px 16px; flex-wrap:wrap; align-items:center }
+#sound-recovery a { color:var(--gold); padding-block:5px }
+#sound-retry { font-size:.875rem; min-height:42px; padding-inline:15px; gap:7px }
+#sound-dismiss { position:absolute; top:4px; right:3px; width:38px; height:38px }
+#dialog>#sound-recovery { position:sticky; transform:none; margin:12px auto 0; bottom:0; width:100% }
+@media (min-width:550px) and (max-width:730px) and (max-height:510px) {
+  #listen-start.tap-first { padding:0; color:var(--gold); background:none }
+}
+#listen-start, #sound-retry, #play { touch-action:manipulation }

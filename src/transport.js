@@ -57,12 +57,18 @@
       if (!this.playing) return;
       const now=this.engine.now();
       const plan=this.plan;
-      this.fill(this,now,plan?.beats??Infinity);
-      if (plan && this.cursor>=plan.beats) {
-        // The next downbeat belongs to the new score, even if a background
-        // timer only wakes up a second later. Keep its own tempo and cursor.
-        plan.startTime=timeAt(this,plan.beats);
-        this.fill(plan,now,plan.next.beats??Infinity);
+      try {
+        this.fill(this,now,plan?.beats??Infinity);
+        if (plan && this.cursor>=plan.beats) {
+          // The next downbeat belongs to the new score, even if a background
+          // timer only wakes up a second later. Keep its own tempo and cursor.
+          plan.startTime=timeAt(this,plan.beats);
+          this.fill(plan,now,plan.next.beats??Infinity);
+        }
+      } catch (error) {
+        this.pause();
+        this.onError(error);
+        return;
       }
       while (this.queue[0]?.when<now-.3) this.queue.shift();
     }

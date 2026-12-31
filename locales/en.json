@@ -574,5 +574,9 @@
   "Удалить ноту": "Delete note",
   "Удалить ноту (Delete)": "Delete note (Delete)",
   "В крупной сетке запятая и точка выбирают ноты. Alt и стрелки вверх или вниз меняют высоту, влево или вправо меняют длину. Скобки [ и ] меняют силу. Ctrl или ⌘ и D дублируют ноту.": "In the expanded grid, use comma and period to move between notes. Alt with up or down changes pitch, Alt with left or right changes length. Use [ and ] to adjust velocity and Ctrl or ⌘ + D to duplicate a note.",
-  "Откр.": "Open"
+  "Откр.": "Open",
+  "Не удалось запустить звук. Попробуйте ещё раз.": "Audio did not start. Try again.",
+  "Нажмите «Включить звук», чтобы начать воспроизведение.": "Tap Unmute to start listening.",
+  "В этом браузере нет поддержки Web Audio.": "This browser does not support Web Audio.",
+  "Открыть M4A": "Open M4A"
 }

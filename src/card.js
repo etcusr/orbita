@@ -10,7 +10,8 @@
     $('title').textContent=score.name;
     $('message').textContent=card.message;
     const audio=new OrbitaAudio();
-    const clock=new OrbitaTransport(audio,state,()=>{ $('play-label').textContent='Звук недоступен'; });
+    const retry=()=>{ audio.reset();$('play-label').textContent='Включить звук'; };
+    const clock=new OrbitaTransport(audio,state,retry);
     let raf=0;
     function invalidate() {
       if (!raf) raf=requestAnimationFrame(draw);
@@ -23,7 +24,7 @@
         audio.play(OrbitaScore.note(score,p,clock.beat));
         sky.flash(p.id,true);
         keys.flash(p.id,true);
-      } catch { $('play-label').textContent='Звук недоступен'; }
+      } catch { if(!clock.playing) retry(); }
     }
     const sky=new OrbitaSky($('field'),{
       readOnly:true, invalidate, choose:id=>hit(score.planets.find(p=>p.id===id)),
@@ -34,6 +35,7 @@
     sky.setView(card.view,true);
     function draw(now) {
       raf=0;
+      audio.monitor(clock,retry);
       clock.pulses((id,live,age)=>{
         sky.flash(id,live,now-age);
         keys.flash(id,live);
@@ -43,7 +45,8 @@
     }
     function state() {
       $('play-icon').innerHTML=icon(clock.playing?'pause':'play',22);
-      $('play-label').textContent=clock.playing?'Пауза':clock.seconds?'Продолжить':'Слушать';
+      $('play-label').textContent=clock.playing?'Пауза':clock.seconds?'Продолжить':
+        OrbitaAudio.tapFirst&&!audio.ctx?'Включить звук':'Слушать';
       invalidate();
     }
     $('listen-card').onclick=()=>clock.playing||clock.pending?clock.pause():clock.play();

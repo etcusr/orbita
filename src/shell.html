@@ -65,7 +65,7 @@
           </div>
         </div>
         <div id="track-line" hidden>
-          <button id="listen-start" class="with-icon" title="Слушать (пробел)"><i data-icon="play" data-size="12"></i>Слушать</button>
+          <button id="listen-start" class="with-icon" title="Слушать (пробел)"><i data-icon="play" data-size="12"></i><span>Слушать</span></button>
           <div class="wave">
             <canvas width="600" height="48" aria-hidden="true"></canvas>
             <canvas width="600" height="48" aria-hidden="true"></canvas>
@@ -250,6 +250,14 @@
       <button id="exit-focus" class="square" title="Показать интерфейс (F)" aria-label="Показать интерфейс"><i data-icon="shrink"></i></button>
     </div>
     <div id="notice" role="status" hidden></div>
+    <div id="sound-recovery" hidden>
+      <button id="sound-dismiss" class="square" aria-label="Закрыть"><i data-icon="close" data-size="16"></i></button>
+      <p id="sound-problem" role="status"></p>
+      <div>
+        <button id="sound-retry" class="primary"><i data-icon="speaker" data-size="16"></i>Включить звук</button>
+        <a id="sound-file" hidden>Открыть M4A</a>
+      </div>
+    </div>
   </div>
   <dialog id="dialog" class="panel" aria-labelledby="dialog-title">
     <div class="panel-title"><h2 id="dialog-title"></h2><button class="square" id="dismiss" aria-label="Закрыть"><i data-icon="close"></i></button></div>

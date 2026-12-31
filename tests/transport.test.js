@@ -227,3 +227,24 @@ test('the practice metronome follows the audio anchor without becoming a score e
   assert.equal(clicks.at(-1).removed,true);
   assert.equal(clock.ticks.length,0);
 });
+
+test('a later audio device error stops the scheduler and allows the same piece to resume',async t=>{
+  const {clock,synth,score}=player(t);
+  const faults=[];
+  clock.onError=error=>faults.push(error);
+  await clock.play();
+  const play=synth.play;
+  const problem=new Error('Audio interrupted');
+  synth.play=()=>{throw problem};
+  const next=S.events(score,1,32)[0];
+  synth.time=clock.startTime+next.beat/clock.rate-.05;
+  clock.pump();
+  assert.deepEqual(faults,[problem]);
+  assert.equal(clock.playing,false);
+  const beat=clock.beat;
+  synth.play=play;
+  await clock.play();
+  assert.equal(clock.playing,true);
+  near(clock.beat,beat);
+  assert.ok(synth.voices.length);
+});

@@ -5,6 +5,46 @@
   const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
   const EXPORT_RATE = 44100;
   const MAX_VOICES = 56;
+  const ios=typeof navigator!=='undefined'&&(/iP(hone|ad|od)/.test(navigator.userAgent)||
+    navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const liveContext=()=>window.AudioContext||window.webkitAudioContext;
+
+  // On iOS a finger can reach the keyboard before WebKit has delivered
+  // the user activation. Resume this pending request on pointer-up too.
+  // Never start music from an unrelated tap or ask for recording access.
+  function resume(ctx) {
+    if (ctx.state==='running') return Promise.resolve();
+    return new Promise((resolve,reject)=>{
+      let done=false;
+      const gestures=['touchend','pointerup','click','keydown'];
+      const finish=err=>{
+        if (done) return;
+        done=true;
+        clearTimeout(timeout);
+        for(const type of gestures) window.removeEventListener(type,activate,true);
+        ctx.removeEventListener('statechange',changed);
+        err?reject(err):resolve();
+      };
+      const changed=()=>{
+        if(ctx.state==='running') finish();
+        if(ctx.state==='closed') finish(new DOMException('Context closed','InvalidStateError'));
+      };
+      const failed=err=>{
+        if(ctx.state==='running') return finish();
+        if (ios&&err?.name==='NotAllowedError') return;
+        finish(err);
+      };
+      const activate=()=>{
+        if (done) return;
+        try { Promise.resolve(ctx.resume()).then(changed,failed); }
+        catch(err) { failed(err); }
+      };
+      const timeout=setTimeout(()=>finish(new DOMException('Audio not started','NotAllowedError')),2200);
+      for (const type of gestures) window.addEventListener(type,activate,{capture:true,passive:true});
+      ctx.addEventListener('statechange',changed);
+      activate();
+    });
+  }
   // Seconds of attack to retain when pitching down, and early RMS level.
   const voicing = [
     { onset: .006, level: .156 }, // felt piano
@@ -253,9 +293,13 @@
     source.playbackRate.value = speed;
     const level = ctx.createGain();
     level.gain.value = gain;
-    const stereo = ctx.createStereoPanner();
-    stereo.pan.value = pan;
-    source.connect(level).connect(stereo).connect(bus.input);
+    source.connect(level);
+    if (ctx.createStereoPanner) {
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = pan;
+      level.connect(stereo);
+      stereo.connect(bus.input);
+    } else level.connect(bus.input);
 
     const start = Math.max(at, ctx.currentTime);
     const note = { source, level, start, end: start + buffer.duration / speed, cutoff: Infinity };
@@ -402,6 +446,8 @@
   }
 
   window.OrbitaAudio = class OrbitaAudio {
+    static tapFirst=ios;
+    static get supported() {return !!liveContext();}
     // The instrument picker shows the relative attack and decay of each take.
     static envelope(voice) {
       if (waves.has(voice)) return waves.get(voice);
@@ -421,16 +467,47 @@
 
     setup() {
       if (!this.ctx || this.ctx.state === 'closed') {
-        this.ctx = new AudioContext({ latencyHint: 'interactive' });
-        this.out = output(this.ctx, this._volume);
+        const Context=liveContext();
+        if (!Context) throw new DOMException('Web Audio','NotSupportedError');
+        let ctx;
+        try { ctx=new Context({ latencyHint: 'interactive' }); }
+        catch { ctx=new Context(); }
+        try { this.out=output(ctx,this._volume); }
+        catch {
+          // A basic path is preferable to a failed launch on WebKit builds
+          // that lack one of the mastering nodes.
+          const gain=ctx.createGain();
+          gain.gain.value=this._volume;
+          gain.connect(ctx.destination);
+          this.out={input:gain,volume:gain.gain};
+        }
+        this.ctx = ctx;
         this.bus = null;
       }
+    }
+    reset() {
+      this.preparing=(this.preparing||0)+1;
+      this.lastDeviceTime=undefined;
+      this.recovering=null;
+      const ctx=this.ctx;
+      this.ctx=this.out=this.bus=this.launch=null;
+      try { if(ctx?.state!=='closed') ctx?.close()?.catch(()=>{}); } catch {}
+    }
+    route() {
+      if (this.bus) return this.bus;
+      try { this.bus=instrument(this.ctx,this.out.input,this._space); }
+      catch {
+        const gate=this.ctx.createGain();
+        gate.connect(this.out.input);
+        this.bus={input:gate,gate,ambience(){},notes:new Set(),pending:new Set()};
+      }
+      return this.bus;
     }
 
     // Prime the native device and the few pitch buffers needed by the keys
     // after first paint. Keep the clock suspended until a user gesture.
     prepare(score) {
-      if (!globalThis.AudioContext) return;
+      if (!liveContext()) return;
       const generation=this.preparing=(this.preparing||0)+1;
       const idle=fn=>globalThis.requestIdleCallback?requestIdleCallback(fn):setTimeout(fn,24);
       const remaining=score.planets.map(p=>OrbitaScore.note(score,p,0));
@@ -438,6 +515,12 @@
         if (generation!==this.preparing || document.hidden) return;
         try {
           if (!this.ctx || this.ctx.state==='closed') {
+            if (ios) {
+              const {voice}=remaining.shift();
+              if (!electronic(voice)) take(voice);
+              if (remaining.length) idle(warm);
+              return;
+            }
             this.setup();
             this.ctx.suspend().catch(()=>{});
             return idle(warm);
@@ -451,13 +534,55 @@
     }
 
     async unlock() {
+      // Create and resume the device in the original event, before awaiting
+      // anything. A playback session never requires a microphone prompt.
+      if (ios) try {
+        if (navigator.audioSession&&navigator.audioSession.type!=='playback')
+          navigator.audioSession.type='playback';
+      } catch { /* Optional on older systems. */ }
       this.setup();
-      const ready = this.ctx.state==='running'?null:this.ctx.resume();
-      this.bus ??= instrument(this.ctx, this.out.input, this._space);
-      if (ready) await ready;
+      const ctx=this.ctx;
+      if (ctx.state!=='running') {
+        const ready=this.launch??=resume(ctx);
+        try { await ready; }
+        finally { if (this.launch===ready) this.launch=null; }
+      }
+      if (ctx!==this.ctx) throw Object.assign(new Error('Audio replaced'),{superseded:true});
+      if (ctx.state!=='running') throw new DOMException('Audio interrupted','AbortError');
+      this.route();
+      this.onReady?.();
     }
 
     now() { return this.ctx?.currentTime ?? 0; }
+
+    // Called by the animation frame only while a score is playing. WebKit
+    // may report "interrupted" after the lock screen, or even "running"
+    // with an audio clock that has stopped advancing.
+    monitor(clock,fail) {
+      if (!ios||!clock.playing||document.hidden||this.recovering) return;
+      const ctx=this.ctx, now=performance.now();
+      if (!ctx) return;
+      if (ctx.state==='running') {
+        if (ctx.currentTime!==this.lastDeviceTime) {
+          this.lastDeviceTime=ctx.currentTime;
+          this.advancedAt=now;
+        }
+        if (now-this.advancedAt<1800) return;
+      }
+      const stop=err=>{
+        if (ctx!==this.ctx||!clock.playing||document.hidden) return;
+        clock.pause();
+        fail(err);
+      };
+      if (ctx.state==='running'||ctx.state==='closed') {
+        stop(new DOMException('Clock stopped','InvalidStateError'));
+        return;
+      }
+      this.recovering=ctx;
+      this.unlock().catch(stop).finally(()=>{
+        if(this.recovering===ctx) this.recovering=null;
+      });
+    }
 
     volume(value) {
       this._volume = clamp(value);
@@ -471,8 +596,7 @@
 
     play(event, whenSeconds = this.now()) {
       if (!this.ctx) return;
-      this.bus ??= instrument(this.ctx, this.out.input, this._space);
-      return trigger(this.ctx, this.bus, event, whenSeconds);
+      return trigger(this.ctx, this.route(), event, whenSeconds);
     }
 
     // Monitoring only. A 36 ms metronome tick goes through the master gain

@@ -93,11 +93,51 @@
     toastTimer=setTimeout(()=>$('notice').hidden=true,2900);
   }
   function soundError(error) {
-    console.error(error);
-    notify('Звук недоступен. Проверьте разрешение на воспроизведение в браузере.');
+    if (error?.superseded) return;
+    console.warn('Orbita · audio',error);
+    const box=$('sound-recovery');
+    const blocked=error?.name==='NotAllowedError';
+    const supported=OrbitaAudio.supported;
+    $('sound-problem').textContent=!supported?'В этом браузере нет поддержки Web Audio.':
+      blocked?'Нажмите «Включить звук», чтобы начать воспроизведение.':
+      'Не удалось запустить звук. Попробуйте ещё раз.'+(error?.name?' · '+error.name:'');
+    $('sound-retry').hidden=!supported;
+    const release={night:'examples/night.m4a',album:'examples/dawn.m4a',windows:'examples/windows.m4a'}[radio.collection];
+    $('sound-file').hidden=!listening()||!release||!/^https?:$/.test(location.protocol);
+    if (!$('sound-file').hidden) $('sound-file').href=release;
+    (dialog.open?dialog:$('app')).append(box);
+    box.hidden=false;
   }
   const audio=new OrbitaAudio();
   const clock=new OrbitaTransport(audio,updatePlayer,soundError);
+  const soundPrompt=$('listen-start').querySelector('span');
+  if (OrbitaAudio.tapFirst) {
+    soundPrompt.textContent='Включить звук';
+    $('listen-start').classList.add('tap-first');
+    $('listen-start').addEventListener('click',()=>{
+      if (!volume&&$('listen-start').classList.contains('tap-first')) updateVolume(previousVolume);
+    },true);
+  }
+  const hideSoundError=()=>$('sound-recovery').hidden=true;
+  audio.onReady=()=>{
+    hideSoundError();
+    if ($('listen-start').classList.contains('tap-first')) {
+      soundPrompt.textContent='Слушать';
+      $('listen-start').classList.remove('tap-first');
+    }
+  };
+  on('sound-dismiss',hideSoundError);
+  dialog.addEventListener('close',()=>{
+    if ($('sound-recovery').parentElement===dialog) $('app').append($('sound-recovery'));
+  });
+  on('sound-retry',()=>{
+    hideSoundError();
+    if (clock.playing||clock.pending) clock.pause();
+    audio.reset();
+    if (!volume) updateVolume(previousVolume);
+    if (echo.active) echo.replay();
+    else play();
+  });
   const keys=new OrbitaKeys($('pads'),{
     layout:read('keyboard',0), hit:perform, release:()=>roll.commitStep(),
     point(id) {
@@ -203,6 +243,7 @@
   }
   function frame(now) {
     raf=0;
+    audio.monitor(clock,soundError);
     echo.tick();
     clock.pulses((id,live,age)=>{
       sky.flash(id,live,now-age);
@@ -242,6 +283,7 @@
   function play() {
     if (roll.entering) roll.stepMode(false);
     const pause=clock.pending||clock.playing;
+    if (!pause&&!$('sound-recovery').hidden) {audio.reset();hideSoundError();}
     if (listening()) radio.paused=pause;
     if (pause) clock.pause();
     else clock.play();
@@ -1259,7 +1301,7 @@
   // Start only if the browser itself starts the audio context. A blocked
   // context stays ready for Play or Space, never for an unrelated click.
   function autoPlay() {
-    if (!listening()||radio.paused||!radio.autoplay||!volume||!window.AudioContext||document.hidden) return;
+    if (!listening()||radio.paused||!radio.autoplay||!volume||!OrbitaAudio.supported||OrbitaAudio.tapFirst||document.hidden) return;
     try { audio.setup(); } catch { return; }
     const ctx=audio.ctx;
     const stop=()=>{
