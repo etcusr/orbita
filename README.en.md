@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.6
+# Orbita 4.6.1
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
@@ -13,6 +13,8 @@
 Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each has a fixed key beneath the sky. Play along with an album, record a part of your own or take any of the 22 pieces apart note by note.
 
 On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If playback doesn’t start automatically, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
+
+The controls next to the cover let you skip, pause, scrub, adjust the volume and rate a piece. The keys and recording controls stay below the sky. Open the note grid (**L**) and playback controls move down to the instruments.
 
 **In Safari**, tap **Unmute**. No microphone access is needed. Use the volume buttons on your iPhone or iPad. In the studio you can tap any key below the planets right away.
 

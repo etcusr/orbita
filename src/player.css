@@ -1,0 +1,252 @@
+/* Music controls travel together. The writing desk below the sky remains
+   available for playing along, adjusting the score and making a recording. */
+.docked #heading {
+  --cover:clamp(64px,5.6vw,88px); --gap:clamp(11px,1.14vw,20px);
+  width:clamp(544px,47vw,746px); max-width:calc(100% - var(--pad)*2 - 150px);
+  grid-template-columns:var(--cover) minmax(0,1fr) max-content; column-gap:var(--gap);
+  top:clamp(14px,2.7vh,46px);
+}
+.docked #heading .arrows,.docked .desk .transport,.docked .sep4 { display:none }
+.docked #title { max-width:100%; line-height:1.24; padding-right:3px }
+.docked #heading .title-row { display:block; margin-top:5px }
+.docked #counter { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; min-width:0 }
+.docked #heading #track-line {
+  color:var(--text); display:grid; grid-template-columns:max-content minmax(0,1fr) max-content minmax(82px,18%);
+  width:100%; min-width:0; max-width:none; align-items:center;
+  height:auto; gap:0 var(--gap); margin:clamp(8px,1.35vh,16px) 0 0;
+}
+#track-votes,#track-controls,#track-start,#track-options,#track-progress {
+  display:flex; align-items:center; pointer-events:auto;
+}
+#track-votes { gap:3px; align-self:center }
+#track-votes .square { width:38px; height:38px; touch-action:manipulation }
+#track-votes svg { width:20px; height:20px }
+#track-controls { gap:4px; padding:0; margin-left:-6px }
+#track-controls .round { width:35px; height:38px; border:0; color:var(--text); background:transparent }
+#track-line #play {
+  color:var(--ink);
+  background:transparent; transition:transform .19s var(--ease);
+}
+/* The next button stays put through the first gesture, play and pause. */
+#track-start {
+  border-radius:99px; background:var(--gold); color:var(--ink); text-shadow:none;
+  width:104px; height:42px; align-items:stretch; -webkit-tap-highlight-color:transparent;
+}
+#track-start.native { width:125px }
+#track-start #play { flex:1; height:100%; min-width:0; border-radius:99px; gap:7px; margin:0 }
+#track-start #play svg { flex:none; width:18px; height:18px }
+body:not(.starting) #track-start:has(#listen-start[hidden]) #play::after {
+  content:attr(aria-label); font:750 .8rem/1.1 Manrope,sans-serif; margin-right:4px
+}
+#track-start:has(:focus-visible) { outline:2px solid #fff; outline-offset:3px }
+#track-start #listen-start {
+  font-size:.72rem; flex:none; min-height:0; height:100%; padding:0 12px 0 0;
+  border-radius:0 99px 99px 0; white-space:nowrap; color:var(--ink); background:transparent;
+}
+#track-line .square { width:35px; height:36px; margin:0; flex-shrink:0 }
+#track-line .square+.square { margin:0 }
+#track-progress { gap:10px; height:38px; min-width:0 }
+#track-line #clock,#track-line #song-time {
+  display:block; flex:none; min-width:0; width:auto; letter-spacing:0; font-size:.76rem;
+  font-variant-numeric:tabular-nums; color:#d5d9e3; line-height:1.25; font-weight:650
+}
+#track-line #clock { color:var(--gold) }
+#track-line .wave { min-width:30px }
+#track-line .volume { width:auto; gap:2px; min-width:0; grid-area:auto }
+#track-line .volume input { width:100%; min-width:0; height:34px }
+#track-line .volume svg { width:20px; height:20px }
+#track-line button,#track-votes button { touch-action:manipulation }
+#track-progress .wave canvas { height:21px }
+#track-progress .wave::after { height:22px }
+body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:105px }
+.docked .desk { height:clamp(74px,10.6vh,116px); max-width:1350px; gap:clamp(12px,2vw,48px) }
+.docked .desk .dial:not(.tonality) { width:clamp(130px,21vw,310px) }
+.docked .desk .tonality { width:clamp(145px,15vw,212px) }
+.docked .desk .recorder { justify-self:start }
+@media(hover:hover) {
+  #track-start:hover { background:#ffdfaa }
+  #track-controls .round:hover { background:var(--hover); color:var(--gold) }
+}
+@media(min-width:721px) and (max-height:745px) {
+  .docked #heading { top:12px; --cover:60px }
+  .docked #heading #track-line { margin-top:7px }
+  body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:82px }
+}
+@media(max-width:980px) {
+  .docked #heading { --gap:10px }
+  #track-controls { gap:0 }
+  #track-controls .round { width:33px }
+  #track-line .square { width:32px }
+  #track-progress { gap:7px }
+  #track-line #clock,#track-line #song-time { font-size:.7rem }
+}
+@media(max-width:720px) and (min-height:511px),(max-width:549px) {
+  .docked #heading {
+    top:14px; --cover:52px; width:auto; max-width:none; right:var(--pad); --gap:11px;
+  }
+  .docked #heading .title-row { margin-top:3px }
+  .docked #heading #track-line {
+    grid-template-columns:auto auto minmax(0,1fr); gap:1px 9px;
+    margin-top:4px;
+  }
+  .docked #counter { font-size:.57rem; letter-spacing:.11em }
+  #track-votes { gap:0; margin-right:-5px }
+  #track-votes .square { width:35px }
+  #track-votes svg { width:18px; height:18px }
+  #track-progress { grid-row:1; grid-column:1/-1; height:31px; gap:11px }
+  #track-progress .wave canvas { height:18px }
+  #track-progress .wave::after { height:18px }
+  #track-line .volume { max-width:135px; justify-self:end; width:100%; gap:4px }
+  #track-controls { margin-left:-6px; gap:3px }
+  #track-controls .round { width:36px; height:40px }
+  #track-line .square { width:34px; height:38px }
+  #track-line .volume input { width:calc(100% - 38px) }
+  .docked .desk {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 25px; padding:10px 0 9px; height:auto;
+  }
+  .docked .desk .dial.tempo { grid-area:1/1; padding:0; width:100% }
+  .docked .desk .dial.reverb { grid-area:1/2; padding:0; width:100% }
+  .docked .desk .recorder { grid-area:2/1; height:34px; width:max-content }
+  .docked .desk .recorder #record { width:auto; padding:0 13px; font-size:.76rem }
+  .docked .desk #record span { display:inline }
+  .docked .desk .tonality { grid-area:2/2; width:100%; padding-top:0; border-top:0; height:34px; gap:5px }
+  .docked .tonality>span { font-size:.7rem }
+  .docked .tonality strong { font-size:.8rem }
+  .docked .tonality>span svg { display:none }
+  .docked #viewfinder { top:156px }
+  body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:142px }
+}
+@media(max-width:720px) and (max-height:745px) {
+  .docked #heading { top:7px; --cover:44px }
+  .docked #viewfinder { top:135px }
+  .docked #heading #track-line { margin-top:1px }
+  #track-progress { height:28px }
+  .docked .desk { gap:2px 17px; padding:7px 0 }
+  .docked .desk .dial:not(.tonality) { height:39px }
+  body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:121px }
+}
+@media(max-width:399px) {
+  .docked #heading #track-line { column-gap:4px }
+  .docked #track-options .square { width:32px }
+  .docked .desk { grid-template-columns:1fr 1.26fr; column-gap:15px }
+  .docked .tonality strong { font-size:.74rem }
+}
+@media(min-width:550px) and (max-height:510px) {
+  .docked #heading {
+    --cover:37px; top:5px; width:calc(100% - 2*var(--pad)); max-width:none;
+    grid-template-columns:var(--cover) minmax(0,1fr) auto; gap:0 9px;
+  }
+  .docked #heading .title-row { margin:0 }
+  .docked #heading #title { width:auto; max-width:100% }
+  .docked #heading #track-line {
+    width:min(100%,660px); height:36px; margin:2px 0 0;
+    grid-area:2 / 1 / 3 / -1; grid-template-columns:auto minmax(0,1fr) auto minmax(72px,15%);
+    column-gap:6px
+  }
+  #track-controls .round,#track-line .square { width:31px; height:31px }
+  #track-progress { height:29px }
+  .docked .desk { display:flex; height:52px; padding:0 }
+  .docked .desk .dial.reverb { min-width:116px }
+  .docked #viewfinder { top:7px; right:var(--pad); left:auto }
+  .docked #track-votes { margin-right:116px }
+  .docked:has(#field.cinema) #track-votes { margin-right:215px }
+  .docked:has(#world-select:not([hidden])) #track-votes { margin-right:351px }
+  .docked #track-votes .square { width:30px }
+  .docked #track-votes svg { width:16px; height:16px }
+  body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:73px }
+}
+@media(min-width:550px) and (max-width:680px) and (max-height:510px) {
+  .docked #scenes span { display:none }
+  .docked #scenes { padding:0 10px; gap:4px }
+  .docked:has(#world-select:not([hidden])) #track-votes { margin-right:274px }
+  .docked #world-name { max-width:49px }
+}
+.docked #field.cinema::after {
+  background:linear-gradient(180deg,#040710b8,transparent 30%,transparent 73%,#030610cf 100%),
+    radial-gradient(ellipse min(900px,80vw) 200px at 9% 5%,#02040bed 5%,#04070d82 57%,transparent 99%);
+}
+.docked.focused #field.cinema::after { display:none }
+@media(min-width:980px) and (min-height:511px) {
+  .docked #heading {
+    width:clamp(718px,54vw,842px); --cover:clamp(108px,8.35vw,135px);
+    column-gap:clamp(13px,1.44vw,25px);
+  }
+  .docked #sleeve { grid-column:1; grid-row:1/3 }
+  .docked #heading-copy { grid-area:1/2 }
+  .docked #heading #title { width:100% }
+  .docked #heading #track-line {
+    grid-area:2/2/3/-1; margin:5px 0 0; gap:0 10px; height:auto;
+    grid-template-columns:max-content minmax(0,1fr) max-content minmax(90px,18%)
+  }
+  #track-votes { grid-area:1/3 }
+  #track-controls { margin-left:-7px; gap:3px }
+  #track-controls .round { width:33px }
+  #track-progress { gap:8px }
+}
+@media(min-width:721px) and (max-width:979px) and (min-height:511px) {
+  .docked #heading { width:590px }
+}
+@media(max-width:720px),(max-height:510px) {
+  #track-start { width:97px; height:40px }
+  #track-start.native { width:121px }
+  #track-start #listen-start { font-size:.7rem; padding-right:11px }
+  body:not(.starting) #track-start:has(#listen-start[hidden]) #play::after { font-size:.77rem }
+  #track-line #track-controls { gap:0 }
+}
+@media(max-width:374px) {
+  #track-start { width:86px; height:38px }
+  #track-controls .round { width:30px }
+  #track-start #listen-start { font-size:.65rem; padding-right:7px }
+  #track-start.native { width:113px }
+  .docked #track-options .square,#track-line #mute { width:29px }
+  #track-line .volume { gap:0 }
+  #track-line .volume input { width:calc(100% - 29px) }
+  body:not(.starting) #track-start:has(#listen-start[hidden]) #play::after { font-size:.73rem }
+  #track-start #play { gap:4px }
+}
+@media(min-width:550px) and (max-height:510px) {
+  #track-start { height:33px }
+  #track-line #track-progress { gap:6px }
+  #track-controls { margin-left:-6px }
+  .docked .recorder { width:max-content }
+  .docked #record,.docked #loop-open { width:33px;min-width:33px }
+  .docked #record span { display:none }
+}
+.docked #heading-copy { container-type:inline-size }
+.docked #heading #title { font-size:clamp(1.02rem,var(--fit,100cqi),var(--display,2.1rem)) }
+.docked #heading { --display:clamp(1.9rem,2.72vw,3.3rem) }
+.docked #field.cinema ~ #heading::before {
+  content:''; position:absolute; inset:-5% -8% -18% -13%; z-index:-1; pointer-events:none;
+  background:radial-gradient(ellipse at 42% 42%,#06081493 5%,#06081466 60%,transparent 80%)
+}
+.docked #field.cinema ~ #heading { isolation:isolate }
+.docked main:has(#editor.west:not([hidden])) #heading { visibility:visible }
+.docked main { --under:max(146px,calc(135px + 3vh)); --space-below:82px }
+.docked :is(#editor,#editor.west) {
+  top:var(--under); max-height:calc(100% - var(--under) - var(--space-below)); bottom:auto
+}
+@media(min-height:511px) and (min-width:1200px) {
+  .docked #editor:not(.west) { top:16px; max-height:calc(100% - 104px) }
+}
+@media(min-height:511px) and (min-width:980px) {
+  .docked #heading { --display:clamp(1.95rem,2.78vw,3.55rem) }
+  .docked main { --under:calc(clamp(108px,8.35vw,135px) + 2.7vh + 18px) }
+}
+@media(min-width:721px) and (max-width:979px) and (min-height:511px) {
+  .docked main { --under:calc(140px + 3vh) }
+}
+@media(max-height:681px) {
+  .docked main { --space-below:7px }
+}
+@media(max-width:720px) and (min-height:511px),(max-width:549px) {
+  .docked main { --under:157px; --space-below:8px }
+  .docked #heading { --display:clamp(1.18rem,5.5vw,1.68rem) }
+  .docked #heading #title { font-size:clamp(.925rem,var(--fit,100cqi),var(--display)) }
+}
+@media(max-width:720px) and (max-height:745px) {
+  .docked main { --under:135px }
+}
+@media(min-width:550px) and (max-height:510px) {
+  .docked #heading #title { font-size:clamp(.85rem,var(--fit,100cqi),1.075rem) }
+  .docked main { --under:86px; --space-below:5px }
+}

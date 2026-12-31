@@ -160,6 +160,7 @@
   });
   const soundPrompt=$('listen-start').querySelector('span');
   if (OrbitaPlayer.apple||clock.prefer) {
+    $('track-start').classList.add('native');
     soundPrompt.textContent='Включить звук';
     $('listen-start').classList.add('tap-first');
     $('listen-start').addEventListener('click',()=>{
@@ -220,6 +221,7 @@
       if(early)soundError({early,player:native});
     }
   });
+  roll.onExpand=()=>player.dock();
   let wasPlaying=false;
   const echo=new OrbitaEcho({
     sound:audio,invalidate,paint:paintEcho,error:soundError,
@@ -1353,6 +1355,7 @@
       if (document.body.classList.contains('focused')) toggleFocus();
       showRoll(!roll.open);return;
     }
+    if (e.code==='KeyV'||(e.code==='KeyF'&&!keys.layout)) { toggleFocus();return; }
     if (control) return;
     if (roll.zoomed&&e.code.startsWith('Arrow')) {
       $('piano-roll').focus({preventScroll:true});
@@ -1362,7 +1365,6 @@
     if (e.code==='ArrowRight') stepSystem(1);
     else if (e.code==='ArrowLeft') stepSystem(-1);
     else if (e.code==='KeyM') $('mute').click();
-    else if (e.code==='KeyV'||(e.code==='KeyF'&&!keys.layout)) toggleFocus();
     else if (e.code==='KeyR') $('shuffle').click();
     else if (e.key==='?') showHelp();
   });

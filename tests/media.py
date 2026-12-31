@@ -81,7 +81,9 @@ def album(ctx,lang):
     started(p)
     seek(p,12)
     p.tap('#play')
-    expect(p.locator('#listen-start')).to_be_visible()
+    expect(p.locator('#listen-start')).to_be_hidden()
+    expect(p.locator('#play')).to_be_visible()
+    expect(p.locator('#play')).to_have_attribute('aria-label','Play' if lang else 'Играть')
     saved=queue(p)
     p.wait_for_timeout(120)
     assert p.evaluate(f'{MEDIA}.paused') and queue(p)==saved

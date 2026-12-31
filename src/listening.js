@@ -69,6 +69,7 @@
       this.manage=false;
       this.deadline=0;
       this.station=null;
+      document.fonts.load('100px Prata').then(()=>this.fitTitle(),()=>this.fitTitle());
       $('queue-open').onclick=$('sleeve').onclick=()=>this.open();
       $('listen-start').onclick=play;
       $('compact-next').onclick=()=>this.skip(1);
@@ -117,9 +118,47 @@
       if ($('q-info')) $('q-info').textContent=this.browse?
         'В очереди · '+r.length+' / '+R.limit:r.source==='wave'?'Радио · без конца':r.name+' · '+mmss(Math.round(r.total));
     }
+    // Measure each title once. Container units respond to rotation without
+    // a layout read during animation or playback.
+    fitTitle() {
+      if(!this.station)return;
+      const metric=this.metric??=document.createElement('canvas').getContext('2d');
+      metric.font='100px Prata, Georgia, serif';
+      const name=this.station.score.name;
+      const width=metric.measureText(name).width-3.1*Math.max(0,name.length-1);
+      $('title').style.setProperty('--fit',(9600/Math.max(1,width)).toFixed(3)+'cqi');
+    }
+    // Keep a single set of buttons, shortcuts and audio gestures. The
+    // listening view owns them until the user opens a part or the studio.
+    dock() {
+      const active=this.active()&&$('looper').hidden;
+      if(this.docked===active)return;
+      this.docked=active;
+      document.body.classList.toggle('docked',active);
+      $('track-votes').hidden=!active;
+      const level=$('volume').parentElement;
+      const focus=document.activeElement;
+      if(active) {
+        $('track-controls').prepend($('prev'));
+        $('track-controls').append($('next'));
+        $('track-start').prepend($('play'));
+        $('track-progress').prepend($('clock'));
+        $('track-options').prepend($('reset'));
+        $('track-line').append(level);
+      } else {
+        document.querySelector('.arrows').append($('prev'),$('next'));
+        document.querySelector('.desk .transport').append($('play'),$('reset'),$('clock'));
+        document.querySelector('.desk').append(level);
+      }
+      $('prev').innerHTML=icon(active?'reset':'left',active?20:16);
+      $('next').innerHTML=icon(active?'next':'right',active?20:16);
+      $('reset').innerHTML=icon(active?'restart':'reset',active?18:21);
+      if(document.activeElement!==focus&&focus?.isConnected)focus.focus({preventScroll:true});
+    }
     refresh() {
       const active=this.active(), r=this.radio, track=r.current;
       document.body.classList.toggle('listening',active);
+      this.dock();
       for(const id of ['sleeve','track-line','compact-next']) $(id).hidden=!active;
       if (active) {
         $('counter').textContent=r.source==='wave'?'Радио · '+OrbitaComposer.rooms[OrbitaComposer.read(track.id).room].name:
@@ -128,10 +167,11 @@
         paint($('art'),track.score);
         if (this.station!==track) {
           this.station=track;
+          this.fitTitle();
           envelope(track);
         }
         $('seek').max=R.duration(track);
-        $('song-time').textContent=mmss(Math.round(R.duration(track)));
+        $('song-time').textContent=mmss(Math.round(R.duration(track))).padStart(5,'0');
         $('repeat').setAttribute('aria-pressed',r.repeat);
         labels($('repeat'),r.repeat?'Слушать по очереди':'Повторять текущую пьесу');
       }
@@ -145,6 +185,7 @@
     }
     state() {
       const live=this.live;
+      if(live&&this.clock.playing)$('listen-start').hidden=true;
       document.body.classList.toggle('on-air',live);
       if (this.shown) {
         const name=live?'Пауза':'Играть';

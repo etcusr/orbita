@@ -65,17 +65,27 @@
             </div>
           </div>
         </div>
-        <div id="track-line" hidden>
-          <button id="listen-start" class="with-icon" title="Слушать (пробел)"><i data-icon="play" data-size="12"></i><span>Слушать</span></button>
-          <div class="wave">
-            <canvas width="600" height="48" aria-hidden="true"></canvas>
-            <canvas width="600" height="48" aria-hidden="true"></canvas>
-            <input id="seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Позиция в пьесе">
-          </div>
-          <output id="song-time" for="seek" aria-live="off"></output>
-          <button id="repeat" class="square" title="Повторять текущую пьесу" aria-label="Повторять текущую пьесу" aria-pressed="false"><i data-icon="repeat" data-size="17"></i></button>
+        <div id="track-votes" hidden>
           <button id="like" class="square like" aria-keyshortcuts="N" title="Нравится (N)" aria-label="Нравится" aria-pressed="false"><i data-icon="heart" data-size="18"></i></button>
           <button id="less" class="square less" aria-keyshortcuts="Shift+N" title="Пропустить и реже играть похожие (Shift + N)" aria-label="Пропустить и реже играть похожие" aria-pressed="false"><i data-icon="less" data-size="17"></i></button>
+        </div>
+        <div id="track-line" role="group" aria-label="Плеер" hidden>
+          <div id="track-controls">
+            <div id="track-start">
+              <button id="listen-start" title="Слушать (пробел)"><span>Слушать</span></button>
+            </div>
+          </div>
+          <div id="track-progress">
+            <div class="wave">
+              <canvas width="600" height="48" aria-hidden="true"></canvas>
+              <canvas width="600" height="48" aria-hidden="true"></canvas>
+              <input id="seek" type="range" min="0" max="1" step="0.05" value="0" aria-label="Позиция в пьесе">
+            </div>
+            <output id="song-time" for="seek" aria-live="off"></output>
+          </div>
+          <div id="track-options">
+            <button id="repeat" class="square" title="Повторять текущую пьесу" aria-label="Повторять текущую пьесу" aria-pressed="false"><i data-icon="repeat" data-size="18"></i></button>
+          </div>
         </div>
       </section>
       <div id="viewfinder">

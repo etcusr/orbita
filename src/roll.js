@@ -72,6 +72,7 @@
       $('loop-open').title=name+' (L)';
       $('loop-open').setAttribute('aria-label',name);
       document.body.classList.toggle('show-roll',open);
+      this.onExpand?.();
       if (open) this.paint();
     }
 
