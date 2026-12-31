@@ -53,13 +53,15 @@
     } catch { /* Start with the first piece when a draft came from another format. */ }
   }
   const savedQueue=read('queue');
-  const radio=new OrbitaRadio(savedQueue);
+  const taste=new OrbitaTaste(read('taste'));
+  const radio=new OrbitaRadio(savedQueue,taste);
   // Links select a program once. Reloading after a pause or an edit should
   // restore that state, even when the page first opened on a shared track.
   function programLink(hash) {
-    const valid=['#night','#album','#windows','#all'].includes(hash)?radio.load(hash.slice(1)):
+    const valid=hash==='#radio'?radio.tune():
+      ['#night','#album','#windows','#all'].includes(hash)?radio.load(hash.slice(1)):
       hash.startsWith('#mix=')?radio.openMix(hash.slice(5)):
-      radio.link(hash.match(/^#track=([a-z]+)$/)?.[1]);
+      radio.link(hash.match(/^#track=([a-z0-9]{1,32})$/)?.[1]);
     if (valid) {
       try {history.replaceState(history.state,'',location.pathname+location.search);} catch {}
     }
@@ -153,6 +155,9 @@
     }
   });
   const roll=new OrbitaRoll({edit,hit:(p,n)=>audition(p,false,false,n),notify});
+  const air=new OrbitaAir({radio,taste,clock,active:listening,show,play,listen,
+    score:()=>score,save:()=>write('taste',taste.serialize()),notify,
+    skip:step=>player.skip(step),refresh:()=>player.change()});
   const player=new OrbitaListening({
     radio,clock,active:listening,show,play,seek,listen,persist:saveRadio,reschedule:schedule,
     library,score:()=>score,draft:()=>lastWork,studio:openWork,notify,
@@ -278,6 +283,7 @@
     }
     player.state();
     sounds.state();
+    air.update();
     invalidate();
   }
   function play() {
@@ -542,6 +548,7 @@
     if (selected()) updateEditor();
     player.refresh();
     saveWork();
+    air.update();
     saveRadio();
     invalidate();
   }
@@ -753,6 +760,8 @@
     show('Как играть',`
       <div class="instructions">
         <p><strong>Послушайте «Ночную линию».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
+        <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Shift + N просит реже играть похожую музыку. Просто пропустить можно стрелкой вправо.</p>
+        <p><strong>Продолжите тему.</strong> В радио нажмите «Ещё похожие» рядом с любой пьесой. Новые мелодии унаследуют часть её ритма, настроение и тембры. В настройках радио можно перенести оценки и историю в файл.</p>
         <p><strong>Загляните в архив.</strong> В очереди есть ещё два альбома. «До рассвета» начинается с фортепиано и арфы, а в «Синих окнах» звучат вибрафон, флейта и контрабас.</p>
         <p><strong>Рассмотрите обложку.</strong> Откройте очередь и нажмите на рисунок рядом с названием или клавишу C. Стрелки переключают пьесы. Кнопка PNG сохранит рисунок.</p>
         <p><strong>Играйте вместе.</strong> Нажимайте клавиши во время прослушивания. При записи или изменении нот переход к следующей пьесе отключится. Вернитесь к прослушиванию через «Очередь».</p>
@@ -1160,8 +1169,10 @@
     if (e.code==='Tab') tabbed=true;
     if (dialog.open) {
       if (sounds.active) {sounds.keyboard(e,tabbed);return;}
+      if (air.shown) {air.keyboard(e,tabbed);return;}
       if (player.shown && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.target.matches('input[type=text],select')) {
         if (e.code==='KeyQ') {e.preventDefault();dialog.close();return;}
+        if (e.code==='KeyY') {e.preventDefault();air.open();return;}
         if (e.code==='KeyC') {e.preventDefault();player.toggleArt();return;}
         if (e.code==='Space' && !e.target.matches('input[type=checkbox]') && !(tabbed&&e.target.matches('button,a'))) {
           e.preventDefault();$('q-play').click();return;
@@ -1221,6 +1232,8 @@
     }
     if (e.repeat || (control && tabbed)) return;
     if (e.code==='KeyQ') { player.open();return; }
+    if (e.code==='KeyY') { air.open();return; }
+    if (e.code==='KeyN'&&listening()) { air.vote(e.shiftKey?-1:1);return; }
     if (e.code==='KeyI') { openSounds();return; }
     if (e.code==='KeyO') { $('overhead').click();return; }
     if (e.code==='KeyT') { toggleRecord();return; }

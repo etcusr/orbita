@@ -8,7 +8,7 @@ const S=require('../src/score.js');
 test('translated scores keep every playable event, timing and queue id',async()=>{
   const {english}=await import('../scripts/locale.mjs');
   const realm={};
-  for (const file of ['score','arrange','night','album','radio']) {
+  for (const file of ['score','arrange','night','album','composer','radio','taste']) {
     runInNewContext(english(readFileSync(require.resolve('../src/'+file+'.js'),'utf8')),realm);
   }
   const en=realm.OrbitaRadio;

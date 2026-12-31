@@ -59,7 +59,7 @@ function renderer() {
         sourceImage = buffer;
       }
     };
-    window.OrbitaCovers.draw(target,Object.freeze({name,bpm}));
+    window.OrbitaCovers.draw(target,Object.freeze(typeof name==='object'?name:{name,bpm}));
     assert.equal(depth,0);
     return sourceImage;
   };
@@ -82,4 +82,22 @@ test('The queue reuses artwork by title and keeps high-resolution player artwork
   assert.notEqual(player,tiny);
   assert.equal(draw('Бумажный змей',512),player);
   assert.equal(draw('Бумажный змей'),tiny);
+});
+
+test('Station artwork follows its unsigned seed including zero across names and languages', () => {
+  const draw=renderer(), another=renderer();
+  const seeds=[0,1,2,3,4,5,6,7,0x80000000,0xffffffff];
+  const signatures=new Set();
+  for(const seed of seeds) {
+    const score={name:'Радио',seed};
+    const image=draw(score);
+    signatures.add(image.signature);
+    assert.equal(draw({name:'Radio',seed}),image);
+    assert.equal(another({name:'Station',seed}).signature,image.signature);
+    assert.notEqual(draw({name:'radio.'+seed}),image);
+  }
+  assert.equal(signatures.size,seeds.length);
+  for(const seed of [-1,0x100000000,.5,'0',null]) {
+    assert.equal(draw({name:'Сад',seed}),draw('Сад'));
+  }
 });

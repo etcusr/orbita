@@ -16,9 +16,11 @@
   const button=(id,name,text)=>'<button type="button" class="square" id="'+id+'" title="'+text+'" aria-label="'+text+'">'+icon(name,18)+'</button>';
   const screens=new Map();
   function paint(canvas,score) {
-    if (canvas.dataset.name===score.name) return;
+    const key=OrbitaCovers.key(score);
+    if (canvas.dataset.key===key) return;
+    canvas.dataset.key=key;
     canvas.dataset.name=score.name;
-    const size=canvas.width, id=size+'·'+score.name;
+    const size=canvas.width, id=size+'·'+key;
     let art=screens.get(id);
     if (!art) {
       art=document.createElement('canvas');
@@ -103,14 +105,15 @@
         return;
       }
       if ($('q-info')) $('q-info').textContent=this.browse?
-        'В очереди · '+r.length+' / '+R.limit:r.name+' · '+mmss(Math.round(r.total));
+        'В очереди · '+r.length+' / '+R.limit:r.source==='wave'?'Радио · без конца':r.name+' · '+mmss(Math.round(r.total));
     }
     refresh() {
       const active=this.active(), r=this.radio, track=r.current;
       document.body.classList.toggle('listening',active);
       for(const id of ['sleeve','track-line','compact-next']) $(id).hidden=!active;
       if (active) {
-        $('counter').textContent=r.albumName+' · '+pad(r.index+1)+' / '+pad(r.length);
+        $('counter').textContent=r.source==='wave'?'Радио · '+OrbitaComposer.rooms[OrbitaComposer.read(track.id).room].name:
+          r.albumName+' · '+pad(r.index+1)+' / '+pad(r.length);
         $('app').style.setProperty('--album',track.colour);
         paint($('art'),track.score);
         if (this.station!==track) {

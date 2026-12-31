@@ -1,4 +1,4 @@
-/* Painted on demand, in a 512-unit square. The same title produces the same
+/* Painted on demand, in a 512-unit square. The same score produces the same
    composition in the queue and in system player artwork. */
 (function(root) {
   'use strict';
@@ -1586,24 +1586,255 @@
     }
   }
 
+  // A station can be translated, retitled or resumed without changing the
+  // artwork. Zero is a valid seed. Older scores still use the original title.
+  const hasSeed=score=>Number.isInteger(score?.seed)&&score.seed>=0&&score.seed<=0xffffffff;
+  const title=score=>hasSeed(score)?'radio.'+score.seed:String(score?.name||'').normalize('NFC');
+  const key=score=>(hasSeed(score)?'r:':'t:')+title(score);
+
+  // A reusable transparent grain plate avoids a full canvas readback
+  // whenever a new radio piece starts.
+  let grainPlate;
+  function finishStation(p) {
+    if(!p.c.drawImage) return p.finish();
+    if(!grainPlate) {
+      grainPlate=document.createElement('canvas');
+      grainPlate.width=grainPlate.height=256;
+      const c=grainPlate.getContext('2d',{willReadFrequently:true});
+      const img=c.createImageData(256,256);
+      for(let y=0,i=0;y<256;y++)for(let x=0;x<256;x++,i++) {
+        const d=((x-128)**2+(y-128)**2)/32768;
+        const v=16*(lattice[i]-.5)-72*d*d;
+        const c=v>0?255:0;
+        img.data[i*4]=img.data[i*4+1]=img.data[i*4+2]=c;
+        img.data[i*4+3]=Math.abs(v);
+      }
+      c.putImageData(img,0,0);
+    }
+    p.c.drawImage(grainPlate,0,0,SIZE,SIZE);
+  }
+
+  // Draw only the visible arc of each ringlet, at the exact output size.
+  function orbit(p,x,y,r,tilt,k,colors) {
+    const {c}=p;
+    const step=Math.max(3.2,p.k*.86)/r;
+    c.save();
+    c.translate(x,y);
+    c.rotate(tilt);
+    c.scale(1,k);
+    const g=c.createLinearGradient(-r*2,0,r*2,0);
+    g.addColorStop(0,colors[2]);
+    g.addColorStop(.33,colors[1]);
+    g.addColorStop(.69,colors[2]);
+    g.addColorStop(1,colors[1]);
+    c.strokeStyle=g;
+    c.lineWidth=step*r*1.25;
+    for(let d=1.19;d<2.1;d+=step) {
+      const arc=Math.acos(Math.sqrt((1/(d*d)-k*k)/(1-k*k)));
+      const a=d<1.38?.23:d<1.68?.93:d<1.77?.035:d<2.03?.72:.22;
+      c.globalAlpha=a*(.8+.18*Math.cos(d*79));
+      c.beginPath();
+      c.ellipse(0,0,r*d,r*d,0,-arc,PI+arc);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function broadcast(p,score) {
+    const {rand,c}=p, ink='#090f27';
+    const pick=list=>list[Math.floor(rand()*list.length)];
+    const [sky,light,trim]=pick([
+      ['#442278','#ff8a84','#ffdc78'],['#126b93','#ffb768','#f2644c'],
+      ['#2355b0','#9ee4fa','#fbab66'],['#164e6b','#6dedcd','#f4709e'],
+      ['#9f3c62','#ffbc82','#ff6b4a'],['#62317a','#e594f7','#55e5eb'],
+      ['#0c6171','#aedd77','#ffdb62'],['#9b3641','#f5a657','#ac8cfa']
+    ]);
+    const colors=pick([ice,gold,copper,silver,[sky,light,'#ffffcb'],['#411f5e',trim,'#fff6eb']]);
+    const layout=(score.seed^(score.seed>>>12)^(score.seed>>>23))&7;
+    const dir=rand()*1.28-1.42, depth=rand()*.77-.14, angle=rand()*.9-.63;
+    const ring=.12+rand()*.19;
+    const [x,y,r]=[[356,204,120],[166,191,126],[443,34,192],[233,219,147],
+      [346,142,88],[222,173,111],[218,231,173],[270,222,145]][layout];
+    const px=x+rand()*42-21,py=y+rand()*44-22;
+    const horizon=layout===5?311:386;
+    p.mirror=rand()<.5;
+    // Render distant clouds only at the resolution their detail needs.
+    // Foreground shapes and highlights stay sharp on the system player.
+    let far=p;
+    const detail=p.n>224?176:128;
+    if(p.n>detail&&c.drawImage) {
+      const buffer=document.createElement('canvas');
+      buffer.width=buffer.height=detail;
+      far=new Painting(buffer,0);
+      far.rand=rand;
+      far.salt=p.salt;
+    }
+    far.sky('#050824',sky,horizon,light,.57);
+    if(layout===3) far.glow(px,py,r*1.68,light,1.1);
+    far.planet(px,py,r,colors,dir,layout===3?-.84:depth,
+      [0,2,4,6].includes(layout)?'rock':'gas',angle);
+    if(layout===7)far.planet(75,84,38+rand()*17,ice,dir,.44);
+    if(far!==p) {
+      c.imageSmoothingQuality='low';
+      c.drawImage(far.c.canvas,0,0,SIZE,SIZE);
+    }
+    const u=Math.cos(dir),v=Math.sin(dir);
+    const rim=c.createLinearGradient(px-r*u,py-r*v,px+r*u,py+r*v);
+    rim.addColorStop(0,colors[0]+'48');
+    rim.addColorStop(.51,colors[1]+'55');
+    rim.addColorStop(1,colors[2]+'e9');
+    c.strokeStyle=rim;
+    c.lineWidth=2.1;
+    c.beginPath();
+    c.ellipse(px,py,r,r,0,0,TAU);
+    c.stroke();
+    if([1,5,7].includes(layout))orbit(p,px,py,r,angle,ring,colors);
+    const beaconX=px<240||layout===7?416:98;
+    p.star(beaconX,57+rand()*93,8+rand()*12,light);
+    if(layout===0) {
+      // Observatory. The focus of the dish points at a signal in the sky.
+      p.ridge(339,85,sky,.14);
+      p.ridge(426,65,ink,-.16);
+      p.shape([83,463,163,318,211,451],ink,22);
+      p.shape([97,441,193,395,137,374,207,432],ink,7);
+      c.save();
+      c.translate(167,299);
+      c.rotate(.28+rand()*.46);
+      curve(p,[-149,-25,-110,111,117,99,149,-25],ink);
+      p.oval(0,-25,149,20,light);
+      p.oval(0,-19,141,16,sky);
+      for(let j=0;j<7;j++) {
+        const d=(j-3)*34;
+        curve(p,[d,-7,d*.88,19,d*.67,37,d*.45,52],sky,1.4);
+      }
+      for(const d of [-106,-30,105])p.shape([d,-19,0,-137],ink,5);
+      p.rect(-10,-142,20,24,ink);
+      p.star(0,-148,13,trim);
+      c.strokeStyle=light+'aa';
+      for(const d of [29,49,76]) {
+        c.beginPath();
+        c.lineWidth=2.1;
+        c.ellipse(0,-148,d,d,0,-2.36,-.78);
+        c.stroke();
+      }
+      c.restore();
+    } else if(layout===1) {
+      p.ridge(372,50,sky,.07);
+      p.rect(0,356,512,156,p.gradient(356,156,sky,ink));
+      for(let j=0;j<115;j++)p.rect(rand()*512,356+rand()*123,rand()*39,1.3,light+'61');
+      p.ridge(416,51,ink,-.47);
+      p.shape([330,429,359,206,394,206,419,429],ink);
+      p.shape([358,211,368,211,358,354,343,374],trim);
+      p.shape([365,239,397,233,400,265,364,271],trim);
+      p.shape([360,304,401,298,404,331,357,337],trim);
+      p.rect(378,278,8,13,light);
+      p.rect(339,193,74,14,ink);
+      p.rect(340,181,72,2,ink);
+      for(let x=341;x<414;x+=14)p.rect(x,181,1.7,14,ink);
+      p.rect(354,158,44,37,ink);
+      p.rect(360,165,32,28,'#fff3a7');
+      p.shape([347,159,376,126,406,159],ink);
+      const beam=c.createLinearGradient(375,175,-30,97);
+      beam.addColorStop(0,'#ffffe9d8');
+      beam.addColorStop(1,light+'2f');
+      p.shape([376,175,-45,15,-32,145],beam);
+      p.star(375,176,26,light);
+    } else if(layout===2) {
+      for(let i=0;i<5;i++) {
+        const a=63+rand()*282, b=119+rand()*163;
+        const tail=c.createLinearGradient(a,b,a+220,b-221);
+        tail.addColorStop(0,'#fffae5');
+        tail.addColorStop(1,light+'00');
+        p.shape([a,b,a+405,b-412,a+9,b-1],tail);
+        p.star(a,b,rand()*12+9,trim);
+      }
+      skyline(p,436,158,31,sky,light);
+      p.mist(351,light);
+      skyline(p,490,132,62,ink,trim);
+    } else if(layout===3) {
+      p.star(px+r*u,py+r*v,48,light);
+      for(const d of [1.05,1.31,1.6]) {
+        c.strokeStyle=light+'85';
+        c.beginPath();
+        c.lineWidth=1.7;
+        c.ellipse(px,py,r*d,r*d,0,0,TAU);
+        c.stroke();
+      }
+      p.mist(py+r*v,light);
+      p.ridge(372,90,sky,.06);
+      p.ridge(419,38,ink,.12);
+      p.oval(221,339,12,12,ink);
+      p.shape([206,352,229,349,240,393,229,395,232,426,222,427,218,396,212,427,200,427],ink);
+      p.shape([226,361,244,369,256,351],ink,8);
+      p.shape([204,355,197,381,187,372],ink,7);
+      p.shape([204,362,202,391,189,389,192,361],ink);
+      p.oval(226,336,5,6,light+'bb');
+      p.shape([221,348,215,356,187,339,164,345,200,335],trim);
+    } else if(layout===4) {
+      p.ridge(343,85,sky,-.27);
+      p.mist(381,trim);
+      p.ridge(419,67,ink,.23);
+      p.shape([123,280,149,325,186,325,209,279],ink,3);
+      p.rect(150,325,34,23,ink);
+      for(const [w,col] of [[105,ink],[84,trim],[47,light],[19,sky]]) {
+        curve(p,[167,68,167+w*1.47,69,167+w*1.27,221,167+w*.26,292,
+          167,297,167-w*.31,292,167-w*.26,292,167-w*1.27,221,167-w*1.47,69,167,68],col);
+      }
+      for(const d of [141,167,193]) p.shape([d,291,167,316],ink,1.6);
+      p.rect(144,325,45,5,trim);
+      p.star(168,312,15,light);
+    } else if(layout===5) {
+      p.rect(0,horizon,512,201,p.gradient(311,200,light,sky,ink));
+      for(let i=0;i<78;i++) {
+        const t=i/78;
+        const w=r*Math.sqrt(Math.max(0,1-((horizon-py-202*t)/r)**2));
+        if(w>1) p.rect(px-w+17*rand(),312+201*t,2*w*(.83+rand()*.16),1+rand()*2.9,colors[2]+'56');
+      }
+      p.mist(horizon,light);
+      for(let i=0;i<249;i++) {
+        const t=rand();
+        p.rect(rand()*512,312+t*196,rand()*45,1.5+rand(),i%4?sky+'97':light+'bb');
+      }
+      p.ridge(418,55,ink,-.45);
+      for(const x of [381,417,456,492])pine(p,x,412-(x-381)*.48,90+rand()*158,ink);
+    } else if(layout===6) {
+      p.mist(354,light);
+      p.ridge(419,55,sky,-.12);
+      p.ridge(478,124,ink,.18);
+      const h=244+rand()*51;
+      curve(p,[-70,h+240,303,h+132,-3,h+37,149,h-5],light+'d6',2);
+      p.shape([46,h-44,450,h-104,174,h+38,158,h,72,h-13],ink);
+      p.shape([46,h-44,450,h-104,156,h-4],light);
+      p.shape([161,h-4,446,h-103,176,h+12],trim);
+      p.star(157,h-3,23,light);
+    } else {
+      p.ridge(339,112,sky,.05);
+      p.mist(345,trim);
+      p.ridge(417,105,ink,-.14);
+      for(let x=-15;x<540;x+=36)pine(p,x,495,56+rand()*145,ink);
+    }
+  }
+
+
   // Supersample list thumbnails, retaining only a bounded set of cover
   // surfaces. Selection changes and player refreshes then cost one blit.
   const cache=new Map();
   let pixels=0;
   function draw(canvas,score) {
-    const name=String(score?.name || '').normalize('NFC');
-    const size=canvas.width<=96?128:canvas.width<=160?224:512;
-    const key=size+'_'+name;
-    let entry=cache.get(key);
+    const name=title(score);
+    const size=canvas.width<=96?128:canvas.width<=(hasSeed(score)?224:160)?224:512;
+    const slot=size+'_'+key(score);
+    let entry=cache.get(slot);
     if(entry) {
-      cache.delete(key);
+      cache.delete(slot);
     } else {
       const buffer=document.createElement('canvas');
       buffer.width=buffer.height=size;
-      const cover=catalog.get(name);
+      const cover=hasSeed(score)?{paint:broadcast,seed:seedOf(name)}:catalog.get(name);
       const p=new Painting(buffer,cover?.seed??seedOf(name));
-      (cover?.paint || generated)(p);
-      p.finish();
+      (cover?.paint || generated)(p,score);
+      if(hasSeed(score)) finishStation(p);
+      else p.finish();
       entry={buffer,mirror:p.mirror};
       pixels+=size*size;
       while(pixels>3*1024*1024) {
@@ -1612,7 +1843,7 @@
         cache.delete(oldest);
       }
     }
-    cache.set(key,entry);
+    cache.set(slot,entry);
     const c=canvas.getContext('2d');
     c.save();
     c.setTransform(entry.mirror?-1:1,0,0,1,entry.mirror?canvas.width:0,0);
@@ -1625,5 +1856,5 @@
     return canvas;
   }
 
-  root.OrbitaCovers={draw};
+  root.OrbitaCovers={draw,key};
 })(window);

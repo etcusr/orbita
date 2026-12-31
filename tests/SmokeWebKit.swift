@@ -230,6 +230,21 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert(OrbitaMidi.encode(score,events,8).length>100, 'MIDI');
     const card = await OrbitaCard(score,'Привет','constellation').text();
     assert(card.includes('Привет') && !card.includes('Проверка'), 'Postcard isolation');
+    $('radio-open').click();
+    $('air-room-5').click();
+    probe.notes.length=0;
+    $('air-start').click();
+    await until(()=>probe.notes.length>1, 'Radio audio');
+    const station=()=>JSON.parse(localStorage.getItem('orbita.v1.queue'));
+    const first=station().items[0];
+    assert(station().source==='wave' && station().items.every(id=>OrbitaComposer.read(id).room===4),'Radio style');
+    $('air-like').click();
+    assert($('like').getAttribute('aria-pressed')==='true' && station().items[0]===first, 'Radio favourite');
+    $('air-similar').click();
+    assert(!$('air-focus').hidden && first!==station().items[0], 'Station inspired by a favourite');
+    $('air-play').click();
+    assert(draft().name==='Созвездие' && station().paused, 'Radio preserves the studio');
+    $('dismiss').click();
     checkOutput();
     await probe.ctx.close();
     return card;
@@ -252,7 +267,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · Night Line, both earlier albums, seek, cover, sixteen voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · Night Line, earlier albums, radio, ratings, seek, cover, sixteen voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     func check(card: String? = nil) {

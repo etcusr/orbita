@@ -28,6 +28,7 @@
     <header>
       <div class="brand"><img alt="" src="assets/orbita.svg"><span>Орбита</span></div>
       <nav aria-label="Системы и файлы">
+        <button id="radio-open" class="with-icon" title="Радио (Y)" aria-keyshortcuts="Y" aria-haspopup="dialog" aria-label="Радио"><i data-icon="radio" data-size="21"></i><span>Радио</span></button>
         <button id="queue-open" class="with-icon" title="Очередь (Q)" aria-keyshortcuts="Q" aria-haspopup="dialog" aria-label="Очередь"><i data-icon="queue" data-size="21"></i><span>Очередь</span></button>
         <button id="keyboard" class="with-icon" title="Клавиши и настройка планет" aria-label="Клавиши"><i data-icon="keys" data-size="21"></i><span>Клавиши</span></button>
         <button id="library" class="with-icon" title="Коллекция" aria-label="Коллекция"><i data-icon="library"></i><span>Коллекция</span></button>
@@ -73,6 +74,8 @@
           </div>
           <output id="song-time" for="seek" aria-live="off"></output>
           <button id="repeat" class="square" title="Повторять текущую пьесу" aria-label="Повторять текущую пьесу" aria-pressed="false"><i data-icon="repeat" data-size="17"></i></button>
+          <button id="like" class="square like" aria-keyshortcuts="N" title="Нравится (N)" aria-label="Нравится" aria-pressed="false"><i data-icon="heart" data-size="18"></i></button>
+          <button id="less" class="square less" aria-keyshortcuts="Shift+N" title="Меньше похожих (Shift + N)" aria-label="Меньше похожих" aria-pressed="false"><i data-icon="less" data-size="17"></i></button>
         </div>
       </section>
       <section id="echo-copy" aria-live="polite" hidden>

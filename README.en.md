@@ -1,6 +1,8 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.0
+# Orbita 4.1
+
+**[Start Radio](https://etcusr.github.io/orbita/en/#radio)** · [Ratings and recommendations](#radio)
 
 **[Play Night Line · 6:43](https://etcusr.github.io/orbita/en/#night)** · [Download M4A](https://etcusr.github.io/orbita/examples/night-en.m4a) · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) · [Open the studio](https://etcusr.github.io/orbita/en/#studio)
 
@@ -13,6 +15,17 @@ On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Nigh
 [![Night Line playing in Orbita. Eight planets and their keys light up with the music.](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#night)
 
 Use **RU** or **EN** at the top to change languages. The two editions of the website share one local library, draft, queue and playback position. Your own titles and messages keep their spelling.
+
+## Radio
+
+[Radio](https://etcusr.github.io/orbita/en/#radio) writes music 24 bars at a time in six styles. Try [Amber Echo](https://etcusr.github.io/orbita/en/#track=r100000000402983250f3) for mellow electric piano, or [Moonlit Journey](https://etcusr.github.io/orbita/en/#track=r10009txt5a12l75492q5) for harp and vibraphone. A shared track link gives everyone the same opening piece. Each listener gets a different station after that.
+
+- Press **Y** or tap the antenna, choose a style and select **Start radio**. Changing the style during playback affects the next piece. **New station** changes the music immediately.
+- Use the **heart** or **N** to save any piece to Favourites, including album tracks. Use **minus** or **Shift + N** to hear less like it. Press again to undo a rating. **→** skips without rating.
+- **More like this** builds a station around one piece. Radio considers the rhythm and intervals of the opening phrases, the lead instrument, tempo and mode. Dismiss the title to go back to all your ratings. After your first like, use the slider to decide how often Radio should explore ideas independently of your favourites.
+- Open **Q** to copy a track link without your preferences. Editing the running order turns that part of the stream into a regular queue. You can edit and export the notes as you would with an album track.
+
+Radio works offline. Both website languages share up to 1,500 ratings and your last 60 public tracks in the same browser. The queue holds up to 32 pieces. Open Radio settings to save or restore your ratings, settings and history. The file includes scores for any personal pieces you rate. These pieces have no public links.
 
 ## Night Line
 
@@ -112,6 +125,8 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | Shift + planet key | Open that planet’s settings |
 | Space | Play or pause |
 | Q | Open or close the queue |
+| Y | Open or close Radio |
+| N / Shift + N | Like / Less like this |
 | C in the queue | Enlarge the artwork or return to the list |
 | I | Open or close the instrument panel |
 | O | Switch between the tilted and top views |

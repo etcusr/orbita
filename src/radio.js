@@ -1,9 +1,9 @@
 /* A queue holds snapshots, never references to the working draft. Published
    pieces are stored as short ids so a mix can be restored across releases. */
 (function(root,factory){
-  if (typeof module!=='undefined') module.exports=factory(require('./score.js'),require('./album.js'));
-  else root.OrbitaRadio=factory(root.OrbitaScore,root.OrbitaAlbum);
-})(globalThis,(S,album)=>{
+  if (typeof module!=='undefined') module.exports=factory(require('./score.js'),require('./album.js'),require('./composer.js'));
+  else root.OrbitaRadio=factory(root.OrbitaScore,root.OrbitaAlbum,root.OrbitaComposer);
+})(globalThis,(S,album,C)=>{
   'use strict';
   const limit=32;
   const classics=S.presets.map((score,i)=>({
@@ -21,7 +21,7 @@
   // Keep the native album of each public track for deep links, artwork,
   // media controls and the correct recording in the combined program.
   sources.set('all',[...album.tracks,...album.windows]);
-  const duration=track=>track.beats*60/track.score.bpm;
+  const duration=track=>track.beats*60/(C?.read(track.id)?.bpm??track.score.bpm);
   function custom(source) {
     const score=S.validate(source);
     // Keep at least one complete take. A four-beat sketch should have time
@@ -32,7 +32,17 @@
     return {score,beats,colour:'#d9b685'};
   }
   function unpack(item) {
-    if (typeof item==='string') return builtins.get(item)?.track;
+    if (typeof item==='string') {
+      const standard=builtins.get(item);
+      if (standard) return standard.track;
+      const recipe=C?.read(item);
+      if (!recipe) return undefined;
+      // Reading a long list of favourites should cost one small recipe
+      // per song, even if the listener has saved hundreds of them.
+      let score;
+      return {id:item,colour:C.rooms[recipe.room].colour,beats:recipe.room===4?72:96,
+        get score(){return score??=C.compose(item).score;}};
+    }
     if (!item || Array.isArray(item) || typeof item!=='object' ||
         Object.keys(item).length!==1 || !Object.hasOwn(item,'score')) return null;
     try { return custom(item.score); } catch { return null; }
@@ -57,6 +67,8 @@
     // Older versions only saved the items. An explicit personal order stays
     // personal even if it happens to match a published collection exactly.
     if (source==='mix' || source==='shared') return source;
+    if (source==='wave' && items.every(t=>C?.read(t.id))) return source;
+    if (source==='liked'||source==='recent') return source;
     if (source==='mine' && items.every(t=>!t.id)) return source;
     for (const [key,list] of sources) {
       if (list.length===items.length && items.every((t,i)=>t===list[i])) return key;
@@ -71,8 +83,10 @@
     static all=sources.get('all');
     static limit=limit;
     static duration=duration;
-    static find(id){ return builtins.get(id)?.track; }
-    constructor(state) {
+    static find(id){ return typeof id==='string'?unpack(id):undefined; }
+    static unpack=unpack;
+    constructor(state,taste) {
+      this.taste=taste;
       const key=state?.source;
       const current=recover(state,sources.get(key));
       this.items=current?.items??album.tracks.slice();
@@ -85,13 +99,14 @@
       this.repeat=state?.repeat===true;
       this.autoplay=state?.autoplay!==false;
       this.paused=state?.paused===true;
+      this.extend();
     }
     get current(){return this.items[this.index];}
     get length(){return this.items.length;}
     get total(){return this.items.reduce((t,item)=>t+duration(item),0);}
     get hasMix(){return this.source==='mix'||!!this.savedMix;}
     get collection(){return this.source==='all'?builtins.get(this.current.id).source:this.source;}
-    get name(){return {all:'Архив',night:album.nightName,album:album.name,classic:'Классика',windows:album.windowsName,mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
+    get name(){return {wave:'Радио',liked:'Избранное',recent:'История',all:'Архив',night:album.nightName,album:album.name,classic:'Классика',windows:album.windowsName,mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
     get albumName(){return this.collection==='album'?album.name:this.collection==='windows'?album.windowsName:this.name;}
     serialize(active) {
       const state={source:this.source,items:pack(this.items),index:this.index,repeat:this.repeat,
@@ -103,20 +118,43 @@
       if (!Number.isInteger(i)||!this.items[i]) return false;
       this.index=i;
       this.position=0;
+      this.extend();
       return true;
     }
-    upcoming(step=1) {return S.mod(this.index+step,this.length);}
+    // Keep eight steps back and three ahead. The history in Taste is longer
+    // and independent. Refilling never replaces a scheduled first beat.
+    extend(replace=false) {
+      if (this.source!=='wave'||!this.taste) return;
+      if (replace) this.items.length=this.index+1;
+      if (this.index>8) {
+        this.items.splice(0,this.index-8);
+        this.index=8;
+      }
+      while (this.length<this.index+4) this.items.push(this.taste.next(this.items.slice().reverse()));
+    }
+    tune(first) {
+      if (!this.taste||first&&!C?.read(first.id)) return false;
+      return this.select('wave',[first?Radio.find(first.id):this.taste.next()]);
+    }
+    upcoming(step=1) {
+      if (this.source==='wave'&&this.taste) return S.clamp(this.index+step,0,this.length-1);
+      return S.mod(this.index+step,this.length);
+    }
     cue() {
       const index=this.repeat?this.index:this.upcoming();
       const {beats,score}=this.items[index];
       return {index,beats,score:S.clone(score)};
     }
     select(source,items,index=0) {
-      if (!items?.length) return false;
+      if (!Number.isInteger(index)||!items?.[index]) return false;
+      if (items.length>limit) {
+        items=items.slice(index).concat(items.slice(0,index)).slice(0,limit);
+        index=0;
+      }
       if (source==='mix') this.savedMix=null;
       else if (this.source==='mix') this.savedMix={items:this.items,index:this.index};
       this.source=source;
-      this.items=items;
+      this.items=items.slice();
       this.repeat=false;
       return this.pick(index);
     }
@@ -149,6 +187,10 @@
     }
     link(id) {
       const entry=builtins.get(id);
+      if (!entry&&C?.read(id)) {
+        const track=Radio.find(id);
+        return this.taste?this.tune(track):this.select('shared',[track]);
+      }
       if (!entry) return false;
       if (!this.items.includes(entry.track) && !this.load(entry.source)) return false;
       this.repeat=false;
@@ -179,9 +221,9 @@
     remove(i) {
       if (this.length<2||!Number.isInteger(i)||!this.items[i]) return false;
       this.items.splice(i,1);
+      this.edited();
       if (i<this.index) this.index--;
       else if (i===this.index) this.pick(i%this.length);
-      this.edited();
       return true;
     }
     move(i,j) {

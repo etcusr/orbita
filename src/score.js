@@ -311,6 +311,7 @@
     const score = { name:label(s.name,36), bpm:int(s.bpm,40,160), key:int(s.key,0,11),
       scale:int(s.scale,0,scales.length-1), space:int(s.space,0,100), planets };
     if (s.meter!==undefined) score.meter=int(s.meter,3,4);
+    if (s.seed!==undefined) score.seed=int(s.seed,0,0xffffffff);
     if (s.loop !== undefined) {
       const l = s.loop;
       require(l && loopLengths.includes(l.length) && loopGrids.includes(l.grid) &&
