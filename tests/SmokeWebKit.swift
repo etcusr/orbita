@@ -114,14 +114,39 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('title').textContent === 'Тихая вода', 'First track of the album');
     if ($('play').getAttribute('aria-label') === 'Пауза') $('play').click();
     $('queue-open').click();
-    assert($('q-items').children.length === 6, 'Queue');
+    assert($('q-items').children.length === 9, 'Both albums');
+    $('q-album').click();
+    assert($('q-items').children.length === 6, 'First album');
     $('q-play').click();
     await until(()=>$('play').getAttribute('aria-label') === 'Пауза', 'Listening');
     $('q-seek').value = '53.10';
     $('q-seek').dispatchEvent(new Event('input'));
     await until(()=>$('q-title').textContent === 'Бумажный змей', 'Next track');
     $('q-play').click();
+    $('q-windows').click();
+    assert($('q-items').children.length === 3 && $('q-title').textContent === 'Синие окна', 'Blue Windows');
+    $('q-view').click();
+    assert($('q-view').getAttribute('aria-expanded') === 'true' &&
+      $('q-art').width === 512 && $('q-voices').textContent.includes('Вибрафон'), 'Full cover');
+    $('q-next').click();
+    assert($('q-title').textContent === 'Над крышами' && $('q-voices').textContent.includes('Флейта'), 'Cover change');
     $('dismiss').click();
+    $('instruments').click();
+    assert($('sound-list').children.length === 8, 'Eight instruments');
+    probe.notes.length = 0;
+    for (const voice of [5,6,7]) $('sound-'+voice).click();
+    await until(()=>probe.notes.length >= 3, 'New instrument previews');
+    assert(probe.notes.slice(-3).map(n=>n.voice).join() === '5,6,7', 'Preview voices');
+    $('sound-set-2').click();
+    $('sound-compare').click();
+    assert($('sound-apply').disabled, 'Compare with original');
+    $('sound-compare').click();
+    await until(()=>probe.notes.length >= 6, 'Octet and comparison strikes');
+    assert(probe.notes.slice(-3).map(n=>n.voice).join() === '2,5,2', 'Original and octet');
+    $('sound-apply').click();
+    assert(new Set(draft().planets.map(p=>p.voice)).size === 8, 'Octet in studio');
+    $('undo').click();
+    assert($('title').textContent === 'Над крышами' && document.body.classList.contains('listening'), 'Undo octet');
     $('library').click();
     $('originals').click();
     document.querySelector('#list .entry button').click();
@@ -220,7 +245,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · album, seek, track change, controls, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · both albums, seek, cover, eight voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     func check(card: String? = nil) {

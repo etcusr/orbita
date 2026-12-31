@@ -13,7 +13,7 @@ test('translated scores keep every playable event, timing and queue id',async()=
   }
   const en=realm.OrbitaRadio;
   assert.equal(en.album[0].score.name,'Still Water');
-  for(const song of [...Radio.album,...Radio.classics]){
+  for(const song of [...Radio.album,...Radio.windows,...Radio.classics]){
     const target=en.find(song.id);
     assert.ok(target);
     assert.notEqual(target.score.name,song.score.name);

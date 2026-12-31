@@ -11,7 +11,16 @@
     beats:[96,72,96,48,72,96,72,64][i],
     colour:['#e9b879','#c7d994','#ddabd0','#84cff7','#ed8154','#f3ce88','#ffbbaf','#a996f2'][i]
   }));
-  const builtins=new Map([...album.tracks,...classics].map(t=>[t.id,t]));
+  const sources=new Map([
+    ['album',album.tracks],['classic',classics],['windows',album.windows]
+  ]);
+  const builtins=new Map();
+  for (const [source,tracks] of sources) {
+    for (const track of tracks) builtins.set(track.id,{source,track});
+  }
+  // Keep the native album of each public track for deep links, artwork,
+  // media controls and the correct recording in the combined program.
+  sources.set('all',[...album.tracks,...album.windows]);
   const duration=track=>track.beats*60/track.score.bpm;
   function custom(source) {
     const score=S.validate(source);
@@ -23,7 +32,7 @@
     return {score,beats,colour:'#d9b685'};
   }
   function unpack(item) {
-    if (typeof item==='string') return builtins.get(item);
+    if (typeof item==='string') return builtins.get(item)?.track;
     if (!item || Array.isArray(item) || typeof item!=='object' ||
         Object.keys(item).length!==1 || !Object.hasOwn(item,'score')) return null;
     try { return custom(item.score); } catch { return null; }
@@ -44,13 +53,12 @@
       state.position<current.beats?state.position:0;
     return {items,index:Math.max(0,index),position};
   }
-  const sources={album:album.tracks,classic:classics};
   function sourceOf(items,source) {
     // Older versions only saved the items. An explicit personal order stays
     // personal even if it happens to match a published collection exactly.
     if (source==='mix' || source==='shared') return source;
     if (source==='mine' && items.every(t=>!t.id)) return source;
-    for (const [key,list] of Object.entries(sources)) {
+    for (const [key,list] of sources) {
       if (list.length===items.length && items.every((t,i)=>t===list[i])) return key;
     }
     return 'mix';
@@ -58,12 +66,14 @@
   class Radio {
     static album=album.tracks;
     static classics=classics;
+    static windows=sources.get('windows');
+    static all=sources.get('all');
     static limit=limit;
     static duration=duration;
-    static find(id){ return builtins.get(id); }
+    static find(id){ return builtins.get(id)?.track; }
     constructor(state) {
       const key=state?.source;
-      const current=recover(state,key==='album'||key==='classic'?sources[key]:null);
+      const current=recover(state,sources.get(key));
       this.items=current?.items??album.tracks.slice();
       this.index=current?.index??0;
       this.position=current?.position??0;
@@ -79,7 +89,9 @@
     get length(){return this.items.length;}
     get total(){return this.items.reduce((t,item)=>t+duration(item),0);}
     get hasMix(){return this.source==='mix'||!!this.savedMix;}
-    get name(){return {album:album.name,classic:'Классика',mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
+    get collection(){return this.source==='all'?builtins.get(this.current.id).source:this.source;}
+    get name(){return {all:'Оба альбома',album:album.name,classic:'Классика',windows:album.windowsName,mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
+    get albumName(){return this.collection==='album'?album.name:this.collection==='windows'?album.windowsName:this.name;}
     serialize(active) {
       const state={source:this.source,items:pack(this.items),index:this.index,repeat:this.repeat,
         autoplay:this.autoplay,paused:this.paused,position:this.position,active};
@@ -115,8 +127,8 @@
       if (key==='mine' && Array.isArray(library)) {
         return this.select(key,library.slice(0,limit).map(score=>unpack({score})).filter(Boolean));
       }
-      if (key==='album' || key==='classic') return this.select(key,sources[key].slice());
-      return false;
+      const catalogue=sources.get(key);
+      return !!catalogue && this.select(key,catalogue.slice());
     }
     mixCode() {
       return this.items.every(t=>t.id)?this.items.map(t=>t.id).join(','):null;
@@ -135,12 +147,11 @@
       return items.every(Boolean) && this.select('shared',items);
     }
     link(id) {
-      const row=builtins.get(id);
-      if (!row) return false;
-      if (!this.items.includes(row)) this.load(album.tracks.includes(row)?'album':'classic');
-      this.pick(this.items.indexOf(row));
+      const entry=builtins.get(id);
+      if (!entry) return false;
+      if (!this.items.includes(entry.track) && !this.load(entry.source)) return false;
       this.repeat=false;
-      return true;
+      return this.pick(this.items.indexOf(entry.track));
     }
     add(score) {
       return this.append({score});

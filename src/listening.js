@@ -4,6 +4,11 @@
   'use strict';
   const $=id=>document.getElementById(id);
   const R=window.OrbitaRadio;
+  const recordings={
+    album:['examples/dawn.m4a','Орбита — До рассвета.m4a','Скачать альбом «До рассвета» с обложкой и главами'],
+    windows:['examples/windows.m4a','Орбита — Синие окна.m4a','Скачать альбом «Синие окна» с обложкой и главами']
+  };
+  const catalogues={album:R.album,windows:R.windows,classic:R.classics};
   const pad=n=>String(n).padStart(2,'0');
   const mmss=t=>Math.floor(t/60)+':'+pad(Math.floor(t%60));
   const labels=(el,text)=>{ el.title=text; el.setAttribute('aria-label',text); };
@@ -56,6 +61,12 @@
       $('compact-next').onclick=()=>this.skip(1);
       $('seek').oninput=e=>this.seek(+e.target.value*this.clock.rate);
       $('repeat').onclick=()=>this.repeat();
+      $('dialog').addEventListener('cancel',e=>{
+        if (this.shown&&this.artwork) {
+          e.preventDefault();
+          this.toggleArt();
+        }
+      });
       this.media();
     }
     get shown() {return $('dialog').open && !!$('station');}
@@ -85,6 +96,11 @@
     }
     summary() {
       const r=this.radio;
+      if (this.artwork&&$('q-info')) {
+        const s=r.current.score;
+        $('q-info').textContent=OrbitaScore.notes[s.key]+' '+OrbitaScore.scales[s.scale].name+' · '+s.bpm+' BPM';
+        return;
+      }
       if ($('q-info')) $('q-info').textContent=this.browse?
         'В очереди · '+r.length+' / '+R.limit:r.name+' · '+mmss(Math.round(r.total));
     }
@@ -93,7 +109,7 @@
       document.body.classList.toggle('listening',active);
       for(const id of ['sleeve','track-line','compact-next']) $(id).hidden=!active;
       if (active) {
-        $('counter').textContent=r.name+' · '+pad(r.index+1)+' / '+pad(r.length);
+        $('counter').textContent=r.albumName+' · '+pad(r.index+1)+' / '+pad(r.length);
         $('app').style.setProperty('--album',track.colour);
         paint($('art'),track.score);
         if (this.station!==track) {
@@ -173,7 +189,7 @@
           return;
         }
         this.session.metadata=new MediaMetadata({
-          title:this.radio.current.score.name,artist:'Орбита',album:this.radio.name,
+          title:this.radio.current.score.name,artist:'Орбита',album:this.radio.albumName,
           artwork:[{src:$('art').toDataURL(),sizes:'192x192',type:'image/png'}]
         });
         this.position();
@@ -186,15 +202,20 @@
     }
     open(){
       this.manage=false;
+      this.artwork=false;
       this.browse=null;
       this.after=false;
       this.previous=null;
       this.show('Очередь',`
         <section id="station">
           <div class="q-top">
-            <canvas width="192" height="192" id="q-art" aria-hidden="true"></canvas>
+            <button id="q-view" aria-expanded="false" aria-keyshortcuts="C">
+              <canvas width="512" height="512" id="q-art" aria-hidden="true"></canvas>
+              <span aria-hidden="true"></span>
+            </button>
             <div class="q-song">
               <strong id="q-title"></strong>
+              <small id="q-voices" hidden></small>
               <div class="q-playback">
                 ${button('q-prev','reset','Предыдущая пьеса')}
                 ${button('q-play','play','Играть')}
@@ -207,15 +228,18 @@
           </div>
           <div class="q-timeline"><output id="q-elapsed" aria-live="off"></output><input type="range" min="0" step=".05" value="0" id="q-seek" aria-label="Перемотка"><output id="q-duration"></output></div>
           <input type="text" id="q-url" readonly hidden aria-label="Ссылка">
-          <div class="q-tabs choices three">
+          <div class="q-tabs choices">
+            <button id="q-all" data-list="all">Оба альбома</button>
             <button id="q-album" data-list="album">До рассвета</button>
+            <button id="q-windows" data-list="windows">Синие окна</button>
             <button id="q-classic" data-list="classic">Классика</button>
             <button id="q-mine" data-list="mine">Мои системы</button>
             <button id="q-mix" data-list="mix" hidden>Мой список</button>
           </div>
           <div id="q-bar">
             <span id="q-info" role="status"></span>
-            <a id="q-download" class="with-icon" href="examples/dawn.m4a" download="Орбита — До рассвета.m4a" title="Скачать альбом «До рассвета» с обложкой и главами" hidden>${icon('download',16)}M4A</a>
+            <button id="q-png" class="with-icon" title="Скачать обложку в PNG" aria-label="Скачать обложку в PNG" hidden>${icon('download',16)}PNG</button>
+            <a id="q-download" class="with-icon" hidden>${icon('download',16)}M4A</a>
             <button id="q-edit">Изменить</button>
           </div>
           <div id="q-place" class="choices" hidden>
@@ -270,18 +294,32 @@
         this.seek(time*this.clock.rate);
       };
       $('q-repeat').onclick=()=>this.repeat();
+      $('q-view').onclick=()=>this.toggleArt();
+      $('q-png').onclick=()=>{
+        const name=this.radio.current.score.name.replace(/[\\/:*?"<>|]+/g,'-');
+        $('q-art').toBlob(blob=>{
+          if (!blob) return;
+          const a=document.createElement('a');
+          a.href=URL.createObjectURL(blob);
+          a.download=name+'.png';
+          a.click();
+          setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        });
+      };
       $('q-shuffle').onclick=()=>{this.remember();this.radio.shuffle();this.change();this.reveal();};
       $('q-link').onclick=()=>this.share();
       $('q-draft').onclick=()=>this.studio();
       $('q-add').onclick=()=>this.append({score:this.score()});
       $('q-edit').onclick=()=>{
+        if (this.artwork) return this.toggleArt();
         if (this.browse) this.browse=null;
         else this.manage=!this.manage;
         this.list();
         this.reveal();
       };
       $('q-pick').onclick=()=>{
-        this.browse=this.radio.source==='classic'?'classic':this.radio.source==='mine'&&this.library().length?'mine':'album';
+        const source=this.radio.collection;
+        this.browse=catalogues[source]?source:source==='mine'&&this.library().length?'mine':'album';
         this.after=false;
         this.list();
         $('q-items').scrollTop=0;
@@ -368,6 +406,7 @@
       if (input.isConnected) this.message('Не удалось открыть список. Проверьте файл JSON.');
     }
     reveal(){
+      if (this.artwork) return;
       const list=$('q-items'), row=list?.querySelector('[aria-current=true]')?.parentNode;
       if (!row) return;
       const y=row.offsetTop;
@@ -375,15 +414,38 @@
         list.scrollTop=Math.max(0,y-list.clientHeight*.38);
       }
     }
+    toggleArt(){
+      if (this.browse||!this.shown) return;
+      this.artwork=!this.artwork;
+      this.list();
+      $('dialog').scrollTop=0;
+      $('q-view').focus({preventScroll:true});
+      this.reveal();
+    }
     list(){
       const r=this.radio, track=r.current, list=$('q-items');
       const scroll=list.scrollTop;
       const changed=this.listTrack!==track;
       this.listTrack=track;
       $('q-url').hidden=true;
-      $('dialog-title').textContent=this.browse?'Добавить пьесы':'Очередь';
+      $('dialog-title').textContent=this.artwork?r.albumName+' · '+pad(r.index+1)+' / '+pad(r.length):
+        this.browse?'Добавить пьесы':'Очередь';
       $('station').classList.toggle('picking',!!this.browse);
       $('station').classList.toggle('managing',this.manage);
+      $('station').classList.toggle('artwork',this.artwork);
+      $('station').style.setProperty('--art-color',track.colour);
+      $('q-view').setAttribute('aria-expanded',this.artwork);
+      labels($('q-view'),this.artwork?'Свернуть обложку (C)':'Увеличить обложку (C)');
+      $('q-view').lastElementChild.innerHTML=icon(this.artwork?'shrink':'expand',15);
+      $('q-png').hidden=$('q-voices').hidden=!this.artwork;
+      if (this.artwork) {
+        const players=new Map();
+        for (const e of OrbitaScore.events(track.score,0,track.beats)) {
+          players.set(e.voice,(players.get(e.voice)||0)+e.velocity);
+        }
+        $('q-voices').textContent=[...players].sort((a,b)=>b[1]-a[1])
+          .map(([i])=>OrbitaScore.voices[i]).join(' · ');
+      }
       this.summary();
       $('q-title').textContent=track.score.name;
       $('q-title').title=track.score.name;
@@ -395,16 +457,24 @@
         $('q-seek').value='0';
         $('q-seek').style.setProperty('--progress','0%');
       }
-      $('q-edit').textContent=this.browse?'К списку':this.manage?'Готово':'Изменить';
+      $('q-edit').textContent=this.artwork?'К очереди':this.browse?'К списку':this.manage?'Готово':'Изменить';
       $('q-edit').setAttribute('aria-pressed',this.manage);
       $('q-repeat').setAttribute('aria-pressed',r.repeat);
       $('q-link').hidden=!track.id;
-      $('q-download').hidden=this.manage||r.source!=='album'||!/^https?:$/.test(location.protocol);
+      const release=recordings[r.collection], download=$('q-download');
+      download.hidden=this.manage||!release||!/^https?:$/.test(location.protocol);
+      if (!download.hidden) {
+        const [href,file,title]=release;
+        download.href=href;
+        download.download=file;
+        labels(download,title);
+      }
       $('q-shuffle').disabled=r.length<3;
       $('q-add').hidden=this.active();
       $('q-draft').hidden=!this.active()||!this.draft();
       const library=this.library();
       $('q-mine').disabled=!library.length;
+      $('q-all').hidden=!!this.browse;
       $('q-mix').hidden=!r.hasMix||!!this.browse;
       $('q-place').hidden=!this.browse;
       $('q-after').setAttribute('aria-pressed',this.after);
@@ -419,7 +489,7 @@
       $('q-items').setAttribute('aria-label',this.browse?'Добавить пьесы':'Порядок воспроизведения');
       for(const b of document.querySelectorAll('.q-tabs button')) b.setAttribute('aria-pressed',(this.browse||r.source)===b.dataset.list);
       const focus=document.activeElement, key=list.contains(focus)&&focus?.id;
-      const rows=!this.browse?r.items:this.browse==='album'?R.album:this.browse==='classic'?R.classics:library.map(score=>({score}));
+      const rows=!this.browse?r.items:catalogues[this.browse]??library.map(score=>({score}));
       list.replaceChildren(...rows.map((row,i)=>{
         const el=document.createElement('div');
         el.setAttribute('role','listitem');

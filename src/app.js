@@ -57,7 +57,7 @@
   // Links select a program once. Reloading after a pause or an edit should
   // restore that state, even when the page first opened on a shared track.
   function programLink(hash) {
-    const valid=hash==='#album'?radio.load('album'):
+    const valid=['#album','#windows','#all'].includes(hash)?radio.load(hash.slice(1)):
       hash.startsWith('#mix=')?radio.openMix(hash.slice(5)):
       radio.link(hash.match(/^#track=([a-z]+)$/)?.[1]);
     if (valid) {
@@ -66,6 +66,7 @@
     return valid;
   }
   const linked=programLink(location.hash);
+  if (!linked&&!savedQueue) radio.load('all');
   const listening=()=>origin==='radio';
   // An old, untouched startup preset can be upgraded. A user's open draft
   // always wins unless they explicitly chose to listen or followed a link.
@@ -699,6 +700,8 @@
     show('Как играть',`
       <div class="instructions">
         <p><strong>Послушайте «До рассвета».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
+        <p><strong>Откройте «Синие окна».</strong> В очереди выберите второй альбом. В первой пьесе звучит вибрафон, во второй солирует флейта, в третьей ритм ведёт контрабас.</p>
+        <p><strong>Рассмотрите обложку.</strong> Откройте очередь и нажмите на рисунок рядом с названием или клавишу C. Стрелки переключают пьесы. Кнопка PNG сохранит рисунок.</p>
         <p><strong>Играйте вместе.</strong> Нажимайте клавиши во время прослушивания. При записи или изменении нот переход к следующей пьесе отключится. Вернитесь к прослушиванию через «Очередь».</p>
         <p><strong>Сыграйте на клавиатуре.</strong> Нажмите цифру под нужной планетой или коснитесь её неподвижной клавиши. Можно нажать несколько сразу. Для настройки удерживайте Shift и нажмите цифру.</p>
         <p><strong>Смените инструменты.</strong> Нажмите I, выберите планету цифрой и послушайте разные тембры с помощью стрелок. Попробуйте готовый состав. «Оригинал» вернёт исходное звучание для сравнения. Чтобы сохранить правки, нажмите «Применить».</p>
@@ -1099,6 +1102,7 @@
       if (sounds.active) {sounds.keyboard(e,tabbed);return;}
       if (player.shown && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.target.matches('input[type=text],select')) {
         if (e.code==='KeyQ') {e.preventDefault();dialog.close();return;}
+        if (e.code==='KeyC') {e.preventDefault();player.toggleArt();return;}
         if (e.code==='Space' && !e.target.matches('input[type=checkbox]') && !(tabbed&&e.target.matches('button,a'))) {
           e.preventDefault();$('q-play').click();return;
         }

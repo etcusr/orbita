@@ -1,18 +1,34 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 3.4
+# Orbita 3.5
 
-**[Listen to Before Dawn](https://etcusr.github.io/orbita/en/#album)** · [Download the album](https://etcusr.github.io/orbita/examples/dawn-en.m4a) · [Open the studio](https://etcusr.github.io/orbita/en/#studio) · [Watch a 15-second take](https://etcusr.github.io/orbita/examples/keys.mp4)
+**[Play all nine pieces](https://etcusr.github.io/orbita/en/#all)** · [Blue Windows](https://etcusr.github.io/orbita/en/#windows) · [Before Dawn](https://etcusr.github.io/orbita/en/#album) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) · [Open the studio](https://etcusr.github.io/orbita/en/#studio)
 
 Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each also has a fixed key beneath the sky. Play solo, join the planets or record a part of your own.
 
-On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) opens **Before Dawn**, a cycle of six original pieces. If the browser needs permission to play audio, press **Space** or tap play. The album repeats from the top. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
+On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Before Dawn** followed by **Blue Windows**. If the browser needs permission to play audio, press **Space** or tap play. The nine pieces loop after **7:54**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
 
 [![Still Water playing in Orbita](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#track=water)
 
 Use **RU** or **EN** at the top to change languages. The two editions of the website share one local library, draft, queue and playback position. Your own titles and messages keep their spelling.
 
+## Blue Windows
+
+[![A vibraphonist in an attic, swifts over the rooftops and a bass player on the waterfront](examples/windows.png)](https://etcusr.github.io/orbita/en/#windows)
+
+**[Play the album](https://etcusr.github.io/orbita/en/#windows)** · [Download the stereo M4A with three chapters](https://etcusr.github.io/orbita/examples/windows-en.m4a) · 2:27
+
+| Piece | Time | BPM | What to listen for |
+|---|---:|---:|---|
+| [Blue Windows](https://etcusr.github.io/orbita/en/#track=windows) | 0:48 | 80 | A vibraphone swings over two alternating bass notes. The flute takes over halfway through |
+| [Above the Rooftops](https://etcusr.github.io/orbita/en/#track=roofs) | 0:48 | 90 | A waltz for flute, with the harp answering between breaths |
+| [Streetlights](https://etcusr.github.io/orbita/en/#track=lamps) | 0:51 | 112 | The other instruments drop out for a few bars, leaving the plucked bass and marimba |
+
+Press **Q**, then **C**, or tap the artwork in the queue. The player shows the instruments you can hear in the piece. Use the arrow keys to change tracks. **PNG** saves a 512 × 512 copy of the artwork. On the website, **M4A** downloads the album that’s currently playing.
+
 ## Before Dawn
+
+**[Play the album](https://etcusr.github.io/orbita/en/#album)** · [Download the stereo M4A with six chapters](https://etcusr.github.io/orbita/examples/dawn-en.m4a) · 5:26
 
 | Track | Time | BPM | Listen for |
 |---|---:|---:|---|
@@ -25,13 +41,13 @@ Use **RU** or **EN** at the top to change languages. The two editions of the web
 
 Orbita plays each piece live from its score. Press **L** to see the recorded part, **Z** to zoom in and **1–8** to play along. Start recording or edit a note to open a working copy in the studio. The original stays in the queue.
 
-The [stereo album](examples/dawn-en.m4a) runs for **5:26** and includes cover art and six chapters. To play offline, visit [en/index.html](en/index.html) on GitHub, choose **Download raw file** and open it in a browser. The scores, samples, artwork and fonts are built in. No installation or microphone is needed.
+To play offline, visit [en/index.html](en/index.html) on GitHub, choose **Download raw file** and open it in a browser. The scores, samples, artwork and fonts are built in. No installation or microphone is needed.
 
 ## Make a mix
 
 Press **Q** or tap the cover to open **Queue**. Choose a track, scrub through it, repeat it, shuffle the list or set a sleep timer.
 
-You can combine tracks from **Before Dawn**, the eight original systems in **Classics** and your browser’s **My systems** collection.
+You can combine tracks from either album, the eight original systems in **Classics** and your browser’s **My systems** collection.
 
 1. Pick a track. Open **Queue → Edit** and choose **Keep only this** to start with it alone.
 2. Choose **Add tracks** and browse another collection. Decide whether to add a piece at the end or play it next, then tap the piece. You can include repeats, up to 32 tracks in all.
@@ -73,6 +89,7 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | Shift + planet key | Open that planet’s settings |
 | Space | Play or pause |
 | Q | Open or close the queue |
+| C in the queue | Enlarge the artwork or return to the list |
 | I | Open or close the instrument panel |
 | O | Switch between the tilted and top views |
 | T | Start or end a take. Playback continues when you finish |
@@ -180,15 +197,19 @@ The Node tests cover rhythm, tuning, chords, recording, transitions, queue recov
 ```sh
 npm run test:browser
 npm run test:webkit
+python3 -B tests/playthrough.py
 python3 -B scripts/showcase.py
 python3 -B scripts/album.py
 python3 -B scripts/album.py --english
+python3 -B scripts/album.py --windows
+python3 -B scripts/album.py --windows --english
 ```
 
 - **Browser tests** use Python Playwright and Chromium in fresh offline profiles. They check autoplay, the queue, draft recovery, keyboard and touch input, the editor, Echo, file transfers and video decoding where the codecs are available.
+- **Full playback** is a separate real-time test in `tests/playthrough.py`. It checks every scheduled Web Audio onset against the score through the return to track one. Pass `--program windows --english` for just Blue Windows in English. Add `--public` to check the published build against the local file.
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
-- **Album** builds the M4A from the current scores on macOS and decodes it to verify the result. It uses Python Playwright, Chromium and the built-in `afconvert` utility. The recording goes to `.scratch/record/dawn.m4a`. The `--english` option takes the published `examples/dawn.m4a` and writes `examples/dawn-en.m4a` with English metadata and chapters, leaving the audio and cover intact.
+- **Album** builds an M4A from the current scores on macOS and decodes it to verify the result. It uses Python Playwright, Chromium and the built-in `afconvert` utility. The recording goes to `.scratch/record/dawn.m4a` by default. Pass `--windows` for `windows.m4a`. The `--english` option reads the selected Russian edition from `examples` and writes an English copy ending in `-en.m4a`. When updating the music, copy the verified Russian release to `examples` first. The script compares the audio, cover and chapter timing across editions.
 
 ### How Orbita works
 

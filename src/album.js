@@ -1,4 +1,4 @@
-/* Before Dawn · six original performances for the Orbita keyboard.
+/* Before Dawn and Blue Windows · original performances for the Orbita keyboard.
    Read each row from left to right as eighth notes. Numbers are the visible
    keys, adjacent numbers a chord, a slash divides one pulse, a dot is a rest.
    The accents, tiny timing offsets and the independent orbits are part of
@@ -8,7 +8,8 @@
   else root.OrbitaAlbum=factory(root.OrbitaScore);
 })(globalThis,S=>{
   'use strict';
-  const P=0, H=1, G=2, C=3, M=4; // piano, harp, glass, cello, marimba
+  const P=0, H=1, G=2, C=3, M=4, F=5, B=6, V=7;
+  // Piano, harp, glass, cello, marimba, flute, upright bass, vibraphone.
   function piece(id,name,bpm,key,scale,space,colour,players,bars,{meter=4,swing=0}={}) {
     // Scale degree, instrument, level, orbital period, initial position,
     // and accompaniment times within one revolution.
@@ -154,6 +155,66 @@
     '2 . . 3 4 . 6 .',   '83 . . . . . . .'
   ],{swing:.085});
 
+  // A second record. A pair of bass notes rocks between two chords.
+  // The vibraphone leaves a gap for the flute halfway through.
+  const blue=piece('windows','Синие окна',80,7,2,43,'#89b9fa',[
+    [11,F,47,32,14,[]], [9,V,91,16,10,[]], [8,V,86,8,2,[]],
+    [7,V,89,16,15,[]], [5,P,47,16,3,[11]], [4,P,44,8,3,[3]],
+    [-4,B,53,16,12,[8]], [-7,B,64,16,0,[0]]
+  ],[
+    '64 . . 2 3 . 4- .',    '8- . 6 . 43 . . 6-',
+    '5 . . 3 2 . . 4',      '7- 6- . 5 4 . 3- .',
+    '4! . . 2 3 . 4- .',    '6 3- . 8 42 . . 6-',
+    '5 . 4 3 . . 1 .',      '. 7- 3 . 4 . . .',
+    '61 . . . . 2 3- .',    '4 . 2 . 1 . . 6-',
+    '53 . 4 . 2 . 3 .',     '7- . . 5 4 . . 2-',
+    '64 . . 2 3 . 4- .',    '8- . 6 3 42 . . .',
+    '5 3 . 4 . 2 3 .',      '864- . . . . . . .'
+  ],{swing:.105});
+
+  // The flute takes a breath every two bars. The raised fourth is always
+  // plucked by the harp, so the colour of the mode arrives between breaths.
+  const roofs=piece('roofs','Над крышами',90,3,3,58,'#c7a6ec',[
+    [13,F,75,24,9,[]], [11,F,86,12,8,[]], [10,H,35,24,17,[]],
+    [9,F,86,12,1,[]], [8,H,37,12,6,[4,10]], [7,P,46,24,21,[2,8,16,20]],
+    [4,H,42,12,3,[1,5,8]], [0,C,44,24,0,[0,6,18]]
+  ],[
+    '4 . . . . 2-',    '. . 4 . . 5',
+    '6 . . 5 4 .',     '. 7 . . . .',
+    '42- . . . . 3',   '2 . . . . 1-',
+    '7 . 2 . . 4-',    '5 . . . 6- .',
+    '1 . . . . 2-',    '3 . . 5 7 .',
+    '4 . . . . 6-',    '7 . 4 . . .',
+    '61 . . . 3 .',    '2 . . 7 3- .',
+    '4 . 5 . . 2-',    '6 . . . . .',
+    '4! . . . . 2',    '. . 4 . . 5',
+    '6 5 . . 4 .',     '2 . . . . 3-',
+    '1! . . . . .',    '2 . . . 4- .',
+    '6 . 5 3 2- .',    '764- . . . . .'
+  ],{meter:3});
+
+  // A short pizzicato line turns a corner on the last eighth of each bar.
+  // Drop the upper voices out for a bass break, then bring them back one
+  // at a time, with the little glass bell over the final chord.
+  const lamps=piece('lamps','Фонари',112,2,0,35,'#ffc386',[
+    [14,G,56,32,14,[]], [9,P,80,16,10,[]], [7,V,84,16,2,[]],
+    [6,M,36,32,17.5,[1.5,5.5,9.5,14.5,17.5,21.5,25.5]],
+    [4,M,41,32,24,[2,6,10,15,18,22,26]],
+    [-3,B,66,16,5,[]], [-4,B,67,16,13,[]], [-7,B,74,16,0,[0]]
+  ],[
+    '8! . . 6 . . 7 6-',    '83 . 2 . . 8- . 6',
+    '7 . . 8- . 6 . 7',     '6 . 3 2 . . . 6-',
+    '82 . . 6 . 3 7 6-',    '8 2- . . 3 8- . 6',
+    '73 . 2 . 7 . . 8-',    '6 2 3 . 4- . . 6',
+    '. 3 1 . . 6 7 .',      '8 4 2 . 3 . . 8-',
+    '7 . . 8- . 6 7 2-',    '63 . . 1 . . 4- .',
+    '8! . . 6 . . 7 6-',    '8 . 8- . . 7 . 6',
+    '7 . . 8- . 6 . 7',     '6 7- 8 . . 6 . .',
+    '83 . . 6 . . 7 6-',    '8 2 . . 3 8- . 6',
+    '7 . 1 2 . 6 . 7',      '63 . . 2 3 . 4- 6-',
+    '82 . . 6 . 3 7 6-',    '8 2- . . 3 . . 1',
+    '7 . 3- 2 . 6 . 7-',    '831 . . . . . . .'
+  ]);
   const tracks=[water,kite,balcony,beacon,polar,tram];
-  return {name:'До рассвета',tracks};
+  return {name:'До рассвета',tracks,windowsName:'Синие окна',windows:[blue,roofs,lamps]};
 });

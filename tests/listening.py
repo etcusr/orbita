@@ -31,9 +31,27 @@ def album(browser):
     playback(p,True)
     expect(p.locator('#pads .pad')).to_have_count(8)
     expect(p.locator('#looper')).to_be_hidden()
+    assert queue(p)['items']==['water','kite','balcony','beacon','polar','tram','windows','roofs','lamps']
+    p.keyboard.press('q')
+    expect(p.locator('#q-all')).to_have_attribute('aria-pressed','true')
+    expect(p.locator('#q-info')).to_contain_text('7:54')
+    for w,h in [(320,568),(375,667),(448,768),(568,320),(667,375),(960,600),(1280,800)]:
+        p.set_viewport_size(dict(width=w,height=h))
+        assert p.evaluate("""()=>{
+          const d=document.getElementById('dialog');
+          return d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1&&
+            [...d.querySelectorAll('.q-tabs button')].every(b=>b.scrollWidth<=b.clientWidth+1);
+        }"""),(w,h)
+    p.click('#q-item-5')
+    seek(p,57.25,'#q-seek')
+    title(p,'Синие окна')
+    playback(p,True)
+    p.click('#q-item-8')
+    seek(p,51.12,'#q-seek')
+    title(p,'Тихая вода')
+    p.click('#q-album')
     assert queue(p)['items']==['water','kite','balcony','beacon','polar','tram']
     assert state(p) is None
-    p.keyboard.press('q')
     expect(p.locator('#q-items button')).to_have_count(6)
     expect(p.locator('#q-info')).to_contain_text('5:26')
     seek(p,53.01,'#q-seek')
@@ -321,8 +339,9 @@ def private_file(browser):
         expect(p.locator('#q-info')).to_contain_text(re.compile('JSON|1 МБ'))
         assert queue(p)==before
     select(data)
-    expect(p.locator('#q-item-6 b')).to_have_text(draft['score']['name'])
-    p.click('#q-item-6')
+    personal='#q-item-'+str(len(json.loads(data)['queue'])-1)
+    expect(p.locator(personal+' b')).to_have_text(draft['score']['name'])
+    p.click(personal)
     playback(p,True)
     expect(p.locator('#q-link')).to_be_hidden()
     assert queue(p)['items']==json.loads(data)['queue']

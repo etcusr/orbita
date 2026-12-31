@@ -1,4 +1,4 @@
-"""Render Orbita on macOS, or use --english to relabel examples/dawn.m4a without encoding."""
+"""Render an Orbita album on macOS or relabel its released M4A without re-encoding."""
 import argparse
 import json
 from array import array
@@ -13,9 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / '.scratch' / 'record'
 RATE = 44100
 TAIL = 1.75  # Fade duration used by OrbitaAudio.render.
+RELEASES = {'dawn': ('До рассвета', 6), 'windows': ('Синие окна', 3)}
 
 
-def record(folder):
+def record(folder, album='dawn'):
     from playwright.sync_api import sync_playwright
 
     chapters = []
@@ -26,12 +27,16 @@ def record(folder):
         page.set_content('<!doctype html><meta charset="utf-8"><canvas width="512" height="512"></canvas>')
         for name in ['assets/samples', 'src/score', 'src/album', 'src/audio', 'src/covers']:
             page.add_script_tag(path=ROOT / (name + '.js'))
-        title, count, cover = page.evaluate('''() => {
-            const {name, tracks} = OrbitaAlbum;
+        collection = 'windows' if album == 'windows' else 'tracks'
+        title, count, cover = page.evaluate('''key => {
+            const name = key === 'windows' ? OrbitaAlbum.windowsName : OrbitaAlbum.name;
+            const tracks = OrbitaAlbum[key];
             const canvas = document.querySelector('canvas');
             OrbitaCovers.draw(canvas, tracks[0].score);
             return [name, tracks.length, canvas.toDataURL('image/png').split(',')[1]];
-        }''')
+        }''', collection)
+        if (title, count) != RELEASES[album]:
+            raise ValueError(f'Unexpected title or track count for {album}')
         with wave.open(str(folder / 'master.wav'), 'wb') as master:
             master.setparams((2, 2, RATE, 0, 'NONE', 'not compressed'))
             for index in range(count):
@@ -39,8 +44,8 @@ def record(folder):
                 # tail fades. The next downbeat always enters at full level.
                 extra = TAIL if index + 1 < count else 0
                 with page.expect_download(timeout=60000) as clip:
-                    name, seconds = page.evaluate('''async ([index, extra]) => {
-                        const {score, beats} = OrbitaAlbum.tracks[index];
+                    name, seconds = page.evaluate('''async ([key, index, extra]) => {
+                        const {score, beats} = OrbitaAlbum[key][index];
                         const seconds = beats * 60 / score.bpm;
                         const notes = OrbitaScore.events(score, 0, beats)
                             .map(e => ({...e, time: e.beat * 60 / score.bpm}));
@@ -51,7 +56,7 @@ def record(folder):
                         a.click();
                         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
                         return [score.name, seconds];
-                    }''', [index, extra])
+                    }''', [collection, index, extra])
                 with wave.open(str(clip.value.path())) as part:
                     if (part.getnchannels(), part.getframerate(), part.getsampwidth()) != (2, RATE, 2):
                         raise ValueError('Expected stereo 16-bit PCM from OrbitaAudio')
@@ -98,7 +103,7 @@ def first_packet(track):
     return unpack_from('>I', sample_table(track)['stco'], 8)[0]
 
 
-def unpack_release(encoded):
+def unpack_release(encoded, expected_title=None):
     """Read the layout produced here: one text chunk, then contiguous AAC."""
     source = dict(boxes(encoded))
     movie = dict(boxes(source['moov']))
@@ -109,17 +114,27 @@ def unpack_release(encoded):
         raise ValueError('Unexpected album media layout')
     table = sample_table(text)
     chapters = []
+    sizes = []
     for count, duration in iter_unpack('>II', table['stts'][8:]):
         size, = unpack_from('>H', encoded, pos)
-        if count != 1 or pos + size + 2 > first:
+        if count != 1 or not duration or pos + size + 2 > first:
             raise ValueError('Unexpected chapter sample')
         name = encoded[pos + 2:pos + 2 + size].decode('utf-16')
+        if not name.strip():
+            raise ValueError('Missing chapter name')
         chapters.append((name, duration))
+        sizes.append(2 + size)
         pos += 2 + size
+    if (table['stts'][:8] != u32(0, len(chapters))
+            or table['stsz'] != u32(0, 0, len(chapters), *sizes)):
+        raise ValueError('Inconsistent chapter timing or sample sizes')
     if pos != first:
         raise ValueError('Unexpected data between chapters and music')
     meta = dict(boxes(dict(boxes(movie['udta']))['meta'][4:]))
-    artwork = dict(boxes(meta['ilst']))['covr']
+    items = dict(boxes(meta['ilst']))
+    if expected_title is not None and dict(boxes(items['©nam']))['data'][8:] != expected_title.encode():
+        raise ValueError('Unexpected album title')
+    artwork = items['covr']
     cover = dict(boxes(artwork))['data'][8:]
     return chapters, cover, encoded[first:]
 
@@ -212,17 +227,20 @@ def tag(encoded, title, chapters, cover, artist='Орбита', language='rus'):
     return ftyp + index(start) + box('mdat', chapter_bytes, source['mdat'])
 
 
-def english():
+def english(album='dawn'):
     # Use the shipped recording as the authority for timing, audio and art.
     # No browser, external tools or additional compression are involved.
-    source = ROOT / 'examples' / 'dawn.m4a'
-    target = source.with_name('dawn-en.m4a')
+    title, count = RELEASES[album]
+    source = ROOT / 'examples' / f'{album}.m4a'
+    target = source.with_name(f'{album}-en.m4a')
     original = source.read_bytes()
-    chapters, cover, packets = unpack_release(original)
+    chapters, cover, packets = unpack_release(original, title)
+    if len(chapters) != count:
+        raise ValueError(f'Expected {count} chapters for {album}')
     labels = json.loads((ROOT / 'locales' / 'en.json').read_text('utf-8'))
     translated = [(labels[name], frames) for name, frames in chapters]
-    result = tag(original, labels['До рассвета'], translated, cover, artist=labels['Орбита'], language='eng')
-    if unpack_release(result) != (translated, cover, packets):
+    result = tag(original, labels[title], translated, cover, artist=labels['Орбита'], language='eng')
+    if unpack_release(result, labels[title]) != (translated, cover, packets):
         raise ValueError('The translated chapters, cover or AAC packets differ')
     DEST.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=DEST) as temp:
@@ -232,17 +250,21 @@ def english():
     print(f'{target} · {len(chapters)} chapters · {len(packets)} unchanged audio bytes')
 
 
-def build():
+def build(album='dawn'):
     DEST.mkdir(parents=True, exist_ok=True)
-    target = DEST / 'dawn.m4a'
+    target = DEST / f'{album}.m4a'
     with TemporaryDirectory(dir=DEST) as temp:
         folder = Path(temp)
-        title, chapters, cover = record(folder)
+        title, chapters, cover = record(folder, album)
         aac = folder / 'music.m4a'
         subprocess.run(['afconvert', folder / 'master.wav', aac, '-f', 'm4af', '-d', 'aac',
                         '-b', '256000', '-q', '127', '-s', '2'], check=True)
         finished = folder / target.name
-        finished.write_bytes(tag(aac.read_bytes(), title, chapters, cover))
+        encoded = aac.read_bytes()
+        result = tag(encoded, title, chapters, cover)
+        if unpack_release(result, title) != (chapters, cover, dict(boxes(encoded))['mdat']):
+            raise ValueError('The recorded chapters, cover or AAC packets differ')
+        finished.write_bytes(result)
         # Decode the entire file before replacing a previous successful export.
         decoded = folder / 'decoded.wav'
         subprocess.run(['afconvert', finished, decoded, '-f', 'WAVE', '-d', 'LEI16'], check=True)
@@ -258,8 +280,11 @@ def build():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--english', action='store_true', help='Write examples/dawn-en.m4a')
-    if parser.parse_args().english:
-        english()
+    parser.add_argument('--windows', action='store_true', help='Use Blue Windows instead of Before Dawn')
+    parser.add_argument('--english', action='store_true', help='Relabel examples/ALBUM.m4a as examples/ALBUM-en.m4a')
+    args = parser.parse_args()
+    album = 'windows' if args.windows else 'dawn'
+    if args.english:
+        english(album)
     else:
-        build()
+        build(album)

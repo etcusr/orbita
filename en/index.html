@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#090c12">
-  <meta name="description" content="Hear six original pieces from Before Dawn, play along on keys 1–8 and record your own melody.">
+  <meta name="description" content="Two albums, eight instruments and the music of the planets. Play along on keys 1–8 and record your own melody.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Orbita · Music of the Spheres">
-  <meta property="og:description" content="Before Dawn · Six pieces for eight planets. Listen to the album or play along.">
+  <meta property="og:description" content="Listen to Before Dawn and Blue Windows. Choose your instruments and play along under the stars.">
   <meta property="og:url" content="https://etcusr.github.io/orbita/en/">
   <link rel="alternate" hreflang="ru" href="https://etcusr.github.io/orbita/">
   <link rel="alternate" hreflang="en" href="https://etcusr.github.io/orbita/en/">
@@ -1048,14 +1048,15 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 #q-repeat { margin-left:auto }
 .q-timeline { display:flex; gap:14px; align-items:center; font-variant-numeric:tabular-nums; color:#cfd4dd; font-size:.765rem; margin:-5px 0 1px }
 .q-timeline output { flex:none }
-#station .q-tabs { font-size:.81rem }
-.q-tabs button { font-weight:600 }
+#station .q-tabs { font-size:.74rem; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px }
+#station.picking .q-tabs { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.q-tabs button { font-weight:600; padding:2px; min-width:0; white-space:normal; line-height:1.28 }
 #q-bar,#q-foot { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px 12px }
 #q-bar { margin-bottom:-11px; gap:0 2px; font-size:.79rem; min-width:0 }
 #q-info { overflow-wrap:anywhere; flex:1; min-width:0; font-weight:650 }
 #q-edit { height:32px; padding:0 7px }
-#q-download { color:#d5d9de; text-decoration:none; gap:5px; min-height:32px; padding:0 8px; border-radius:8px }
-#q-download:hover { background:#ffffff0b; color:var(--gold) }
+#q-download,#q-png { display:inline-flex; align-items:center; color:#d5d9de; text-decoration:none; gap:5px; min-height:32px; padding:0 8px; border-radius:8px }
+#q-download:hover,#q-png:hover { background:#ffffff0b; color:var(--gold) }
 #listen-start { min-height:29px; gap:6px; color:var(--gold); font-weight:700; padding-right:3px }
 .on-air #listen-start { display:none }
 #q-items { position:relative; min-height:105px; max-height:clamp(145px,calc(100dvh - 420px),460px);
@@ -1088,8 +1089,7 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 #q-auto { margin-left:auto }
 #q-auto:first-of-type:not(:last-child) { margin-left:0 }
 #q-url { font-size:.8rem!important }
-.q-tabs:has(#q-mix:not([hidden])) { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px }
-#station:has(#q-mix:not([hidden])) .q-tabs { font-size:.76rem }
+#station:has(#q-mix:not([hidden])) .q-tabs { font-size:.7rem; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px }
 #q-place { grid-template-columns:repeat(2,1fr); margin-top:5px }
 #q-place button { min-height:34px }
 .picking :is(.q-top,.q-timeline) { display:none }
@@ -1196,19 +1196,19 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   .q-row>button:first-child { height:51px }
   .q-row canvas { width:38px; height:38px }
 }
-@media(min-width:666px) and (max-height:510px) {
+@media(min-width:550px) and (max-height:510px) {
   #dialog:has(#station) { width:min(895px,calc(100vw - 22px)); max-height:calc(100dvh - 10px); padding:9px 16px }
   #dialog:has(#station)>.panel-title { margin:0 0 5px }
   #dialog:has(#station) h2 { font-size:1.22rem }
-  #station:not(.picking) { grid-template-columns:minmax(284px,43fr) minmax(0,57fr); column-gap:18px; grid-template-rows:auto auto 1fr; align-items:start }
-  #station:not(.picking) .q-tabs, #station:not(.picking) #q-bar, #station:not(.picking) #q-items { grid-column:2 }
-  #station:not(.picking) .q-tabs { grid-row:1 }
-  #station:not(.picking) #q-bar { grid-row:2 }
-  #station:not(.picking) #q-items { grid-row:3; max-height:calc(100dvh - 179px) }
-  #station:not(.picking) .q-top { grid-row:1/3; gap:9px }
-  #station:not(.picking) .q-timeline { grid-column:1; grid-row:3; margin-top:-1px }
-  #station:not(.picking) :is(#q-tools,#q-foot) { grid-row:3; grid-column:1; margin-top:34px }
-  #station:not(.picking) #q-url { grid-column:1/-1; grid-row:4 }
+  #station:not(.picking,.artwork) { grid-template-columns:minmax(284px,43fr) minmax(0,57fr); column-gap:18px; grid-template-rows:auto auto 1fr; align-items:start }
+  #station:not(.picking,.artwork) .q-tabs, #station:not(.picking,.artwork) #q-bar, #station:not(.picking,.artwork) #q-items { grid-column:2 }
+  #station:not(.picking,.artwork) .q-tabs { grid-row:1 }
+  #station:not(.picking,.artwork) #q-bar { grid-row:2 }
+  #station:not(.picking,.artwork) #q-items { grid-row:3; max-height:calc(100dvh - 179px) }
+  #station:not(.picking,.artwork) .q-top { grid-row:1/3; gap:9px }
+  #station:not(.picking,.artwork) .q-timeline { grid-column:1; grid-row:3; margin-top:-1px }
+  #station:not(.picking,.artwork) :is(#q-tools,#q-foot) { grid-row:3; grid-column:1; margin-top:34px }
+  #station:not(.picking,.artwork) #q-url { grid-column:1/-1; grid-row:4 }
   #q-art { width:59px; height:59px }
   #q-title { font-size:1.12rem }
   .q-playback { gap:2px; margin-top:3px }
@@ -1247,6 +1247,25 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 @media(prefers-reduced-motion:reduce) {
   .bars i { animation:none }
   .bars i:nth-child(2n) { height:8px }
+}
+@media(max-width:495px),(min-width:550px) and (max-width:825px) and (max-height:510px) {
+  #station .q-tabs { gap:3px }
+  #station:not(.picking) .q-tabs { grid-template-columns:repeat(6,minmax(0,1fr)) }
+  #station:not(.picking) .q-tabs button { grid-column:span 2; min-height:32px }
+  #station:not(.picking):has(#q-mix[hidden]) .q-tabs :is(#q-mine,#q-classic) { grid-column:span 3 }
+}
+/* If tabs, controls or a private queue take another line, only the list
+   should scroll. Keep the player and the bottom actions within reach. */
+@media(min-height:511px),(max-width:549px) {
+  #dialog[open]:has(#station:not(.artwork)),
+  #dialog-body:has(#station:not(.artwork)),#station:not(.artwork) {
+    display:flex; flex-direction:column; min-height:0
+  }
+  #dialog:has(#station)>.panel-title,#station:not(.artwork)>:not(#q-items) { flex-shrink:0 }
+  #station:not(.artwork) #q-items { min-height:78px }
+}
+@media(min-width:666px) and (max-width:825px) and (max-height:510px) {
+  #station:not(.picking,.artwork) #q-items { max-height:calc(100dvh - 196px) }
 }
 
 /* A song change should not shift the seek target or either arrow. */
@@ -1301,6 +1320,96 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
 }
 @media (min-width:550px) and (max-width:730px) and (max-height:510px) {
   .listening #listen-start { font-size:0; gap:0; width:24px }
+}
+
+/* The player can show the full painting while keeping the same controls,
+   playback position, queue edits and focus target. */
+#q-view { position:relative; flex:none; border-radius:11px; -webkit-tap-highlight-color:transparent }
+#q-view span {
+  position:absolute; right:4px; bottom:4px; display:grid; place-items:center;
+  width:24px; height:24px; border-radius:7px; color:#f8f6f0; background:#0b0e16b8
+}
+#q-view:enabled:hover span,#q-view:focus-visible span { color:var(--gold); background:#080c16ed }
+#dialog:has(#station.artwork) { width:min(514px,calc(100vw - 20px)); padding:16px 21px 20px }
+#dialog:has(#station.artwork) .panel-title { margin-bottom:8px }
+#dialog:has(#station.artwork) h2 { font:650 .78rem/1.4 Manrope,sans-serif; text-transform:uppercase; letter-spacing:.11em; color:#d5d9e3 }
+#station.artwork { gap:11px }
+#station.artwork :is(.q-tabs,#q-items,#q-tools,#q-foot) { display:none }
+.artwork .q-top { flex-direction:column; gap:14px; align-items:center }
+.artwork #q-view { width:min(100%,max(195px,calc(100dvh - 375px))); aspect-ratio:1 }
+.artwork #q-art {
+  width:100%; height:auto; border-radius:13px;
+  box-shadow:0 10px 24px #060911bf,0 6px 45px color-mix(in srgb,var(--art-color) 20%,transparent)
+}
+.artwork #q-view span { width:32px; height:32px; right:8px; bottom:8px; border-radius:9px }
+.artwork .q-song { width:100%; text-align:center }
+.artwork #q-title { font-size:clamp(1.45rem,3.8vh,2rem); line-height:1.45 }
+#q-voices { display:block; font-size:.78rem; min-height:1.55em; color:#bbc0ce; margin:4px auto 0; text-wrap:balance }
+.artwork .q-playback { justify-content:center; gap:clamp(8px,2.4vw,16px); margin:14px auto 0 }
+.artwork #q-repeat { margin-left:6px }
+.artwork .q-playback .square { width:39px; height:39px }
+.artwork #q-play { width:46px; height:46px }
+.artwork .q-timeline { margin:0 }
+.artwork #q-bar { margin:0; border-top:1px solid var(--border); padding-top:10px; gap:5px }
+.artwork #q-info { color:#bfc7d6; font-size:.73rem }
+.artwork #q-edit { background:var(--hover); color:var(--gold); padding:0 10px }
+@media(max-width:456px) {
+  .q-top { gap:12px }
+  #q-art { max-width:76px; max-height:76px }
+  .artwork #q-art { max-width:none; max-height:none }
+  .q-playback { gap:3px }
+  #dialog:has(#station.artwork) { padding:9px 13px 15px }
+  .artwork #q-bar { gap:4px 1px; border-top:0; padding-top:0 }
+  .artwork #q-info { flex-basis:100%; text-align:center; margin-bottom:5px }
+  .artwork #q-edit { margin-left:auto; padding:0 12px }
+  .artwork .q-playback { gap:5px }
+  .artwork .q-playback .square { width:35px; height:35px }
+  .artwork #q-play { width:41px; height:41px }
+  #q-voices { font-size:.73rem }
+}
+@media(max-height:650px) {
+  #dialog:has(#station.artwork) { max-height:calc(100dvh - 12px); padding:6px 12px 12px }
+  #dialog:has(#station.artwork) .panel-title { margin-bottom:4px }
+  .artwork .q-top { gap:9px }
+  .artwork .q-playback { margin-top:8px }
+  #station.artwork { gap:7px }
+  .artwork #q-view { width:min(100%,max(170px,calc(100dvh - 301px))) }
+}
+@media(max-height:510px) and (min-width:550px) {
+  #dialog:has(#station.artwork) { width:min(780px,calc(100vw - 18px)) }
+  #station.artwork { grid-template-columns:minmax(0,40fr) minmax(0,60fr); gap:8px 18px; align-items:center }
+  .artwork .q-top { display:contents }
+  .artwork #q-view { grid-area:1/1/5/2; width:min(100%,max(154px,calc(100dvh - 84px))); justify-self:center }
+  .artwork .q-song { grid-area:1/2 }
+  .artwork .q-timeline,.artwork #q-url,.artwork #q-bar { grid-column:2 }
+  .artwork .q-playback { gap:8px }
+  .artwork #q-info { flex-basis:100%; text-align:center; margin-bottom:3px }
+  .artwork #q-bar { border:0; padding:0; gap:2px }
+  .artwork #q-edit { margin-left:auto }
+}
+@media(max-width:363px) {
+  .q-playback { gap:0 }
+  .artwork .q-playback { gap:4px }
+}
+@media(max-height:510px) and (min-width:550px) and (max-width:665px) {
+  #dialog:has(#station:not(.artwork)) { padding:5px 10px 10px }
+  #station:not(.picking,.artwork) { grid-template-columns:minmax(228px,46fr) minmax(0,54fr); column-gap:10px }
+  #station:not(.artwork) { font-size:.75rem; row-gap:6px }
+  #station:not(.artwork) #q-art { width:48px; height:48px }
+  #station:not(.artwork) .q-playback { gap:0; margin-left:-3px }
+  #station:not(.artwork) .q-playback .square { width:27px; height:32px }
+  #station:not(.artwork) #q-play { width:32px }
+  #station:not(.artwork) #q-title { max-width:28vw; font-size:1rem }
+  #station:not(.artwork) .q-tabs { font-size:.65rem }
+  #station:not(.artwork) #q-bar { font-size:.68rem; margin-bottom:-5px }
+  #station:not(.artwork) #q-download { padding:0 4px }
+  #station:not(.artwork) #q-edit { padding:0 3px }
+  #station:not(.artwork) #q-foot { gap:5px; padding-top:6px }
+  #station:not(.artwork) #q-foot label { font-size:.69rem }
+  #station:not(.artwork) :is(.q-actions .action,.q-transfer button) { font-size:.65rem; gap:4px }
+  #station:not(.picking,.artwork) #q-items { max-height:calc(100dvh - 205px) }
+  .q-row b { font-size:.76rem }
+  .q-row small { font-size:.66rem }
 }
 
 /* A single place to compare the sound of one planet or a complete ensemble. */
@@ -6276,7 +6385,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   window.OrbitaExport=showExport;
 })();
 
-/* Before Dawn · six original performances for the Orbita keyboard.
+/* Before Dawn and Blue Windows · original performances for the Orbita keyboard.
    Read each row from left to right as eighth notes. Numbers are the visible
    keys, adjacent numbers a chord, a slash divides one pulse, a dot is a rest.
    The accents, tiny timing offsets and the independent orbits are part of
@@ -6286,7 +6395,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   else root.OrbitaAlbum=factory(root.OrbitaScore);
 })(globalThis,S=>{
   'use strict';
-  const P=0, H=1, G=2, C=3, M=4; // piano, harp, glass, cello, marimba
+  const P=0, H=1, G=2, C=3, M=4, F=5, B=6, V=7;
+  // Piano, harp, glass, cello, marimba, flute, upright bass, vibraphone.
   function piece(id,name,bpm,key,scale,space,colour,players,bars,{meter=4,swing=0}={}) {
     // Scale degree, instrument, level, orbital period, initial position,
     // and accompaniment times within one revolution.
@@ -6432,8 +6542,68 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     '2 . . 3 4 . 6 .',   '83 . . . . . . .'
   ],{swing:.085});
 
+  // A second record. A pair of bass notes rocks between two chords.
+  // The vibraphone leaves a gap for the flute halfway through.
+  const blue=piece('windows','Blue Windows',80,7,2,43,'#89b9fa',[
+    [11,F,47,32,14,[]], [9,V,91,16,10,[]], [8,V,86,8,2,[]],
+    [7,V,89,16,15,[]], [5,P,47,16,3,[11]], [4,P,44,8,3,[3]],
+    [-4,B,53,16,12,[8]], [-7,B,64,16,0,[0]]
+  ],[
+    '64 . . 2 3 . 4- .',    '8- . 6 . 43 . . 6-',
+    '5 . . 3 2 . . 4',      '7- 6- . 5 4 . 3- .',
+    '4! . . 2 3 . 4- .',    '6 3- . 8 42 . . 6-',
+    '5 . 4 3 . . 1 .',      '. 7- 3 . 4 . . .',
+    '61 . . . . 2 3- .',    '4 . 2 . 1 . . 6-',
+    '53 . 4 . 2 . 3 .',     '7- . . 5 4 . . 2-',
+    '64 . . 2 3 . 4- .',    '8- . 6 3 42 . . .',
+    '5 3 . 4 . 2 3 .',      '864- . . . . . . .'
+  ],{swing:.105});
+
+  // The flute takes a breath every two bars. The raised fourth is always
+  // plucked by the harp, so the colour of the mode arrives between breaths.
+  const roofs=piece('roofs','Above the Rooftops',90,3,3,58,'#c7a6ec',[
+    [13,F,75,24,9,[]], [11,F,86,12,8,[]], [10,H,35,24,17,[]],
+    [9,F,86,12,1,[]], [8,H,37,12,6,[4,10]], [7,P,46,24,21,[2,8,16,20]],
+    [4,H,42,12,3,[1,5,8]], [0,C,44,24,0,[0,6,18]]
+  ],[
+    '4 . . . . 2-',    '. . 4 . . 5',
+    '6 . . 5 4 .',     '. 7 . . . .',
+    '42- . . . . 3',   '2 . . . . 1-',
+    '7 . 2 . . 4-',    '5 . . . 6- .',
+    '1 . . . . 2-',    '3 . . 5 7 .',
+    '4 . . . . 6-',    '7 . 4 . . .',
+    '61 . . . 3 .',    '2 . . 7 3- .',
+    '4 . 5 . . 2-',    '6 . . . . .',
+    '4! . . . . 2',    '. . 4 . . 5',
+    '6 5 . . 4 .',     '2 . . . . 3-',
+    '1! . . . . .',    '2 . . . 4- .',
+    '6 . 5 3 2- .',    '764- . . . . .'
+  ],{meter:3});
+
+  // A short pizzicato line turns a corner on the last eighth of each bar.
+  // Drop the upper voices out for a bass break, then bring them back one
+  // at a time, with the little glass bell over the final chord.
+  const lamps=piece('lamps','Streetlights',112,2,0,35,'#ffc386',[
+    [14,G,56,32,14,[]], [9,P,80,16,10,[]], [7,V,84,16,2,[]],
+    [6,M,36,32,17.5,[1.5,5.5,9.5,14.5,17.5,21.5,25.5]],
+    [4,M,41,32,24,[2,6,10,15,18,22,26]],
+    [-3,B,66,16,5,[]], [-4,B,67,16,13,[]], [-7,B,74,16,0,[0]]
+  ],[
+    '8! . . 6 . . 7 6-',    '83 . 2 . . 8- . 6',
+    '7 . . 8- . 6 . 7',     '6 . 3 2 . . . 6-',
+    '82 . . 6 . 3 7 6-',    '8 2- . . 3 8- . 6',
+    '73 . 2 . 7 . . 8-',    '6 2 3 . 4- . . 6',
+    '. 3 1 . . 6 7 .',      '8 4 2 . 3 . . 8-',
+    '7 . . 8- . 6 7 2-',    '63 . . 1 . . 4- .',
+    '8! . . 6 . . 7 6-',    '8 . 8- . . 7 . 6',
+    '7 . . 8- . 6 . 7',     '6 7- 8 . . 6 . .',
+    '83 . . 6 . . 7 6-',    '8 2 . . 3 8- . 6',
+    '7 . 1 2 . 6 . 7',      '63 . . 2 3 . 4- 6-',
+    '82 . . 6 . 3 7 6-',    '8 2- . . 3 . . 1',
+    '7 . 3- 2 . 6 . 7-',    '831 . . . . . . .'
+  ]);
   const tracks=[water,kite,balcony,beacon,polar,tram];
-  return {name:'Before Dawn',tracks};
+  return {name:'Before Dawn',tracks,windowsName:'Blue Windows',windows:[blue,roofs,lamps]};
 });
 
 /* A queue holds snapshots, never references to the working draft. Published
@@ -6449,7 +6619,16 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     beats:[96,72,96,48,72,96,72,64][i],
     colour:['#e9b879','#c7d994','#ddabd0','#84cff7','#ed8154','#f3ce88','#ffbbaf','#a996f2'][i]
   }));
-  const builtins=new Map([...album.tracks,...classics].map(t=>[t.id,t]));
+  const sources=new Map([
+    ['album',album.tracks],['classic',classics],['windows',album.windows]
+  ]);
+  const builtins=new Map();
+  for (const [source,tracks] of sources) {
+    for (const track of tracks) builtins.set(track.id,{source,track});
+  }
+  // Keep the native album of each public track for deep links, artwork,
+  // media controls and the correct recording in the combined program.
+  sources.set('all',[...album.tracks,...album.windows]);
   const duration=track=>track.beats*60/track.score.bpm;
   function custom(source) {
     const score=S.validate(source);
@@ -6461,7 +6640,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     return {score,beats,colour:'#d9b685'};
   }
   function unpack(item) {
-    if (typeof item==='string') return builtins.get(item);
+    if (typeof item==='string') return builtins.get(item)?.track;
     if (!item || Array.isArray(item) || typeof item!=='object' ||
         Object.keys(item).length!==1 || !Object.hasOwn(item,'score')) return null;
     try { return custom(item.score); } catch { return null; }
@@ -6482,13 +6661,12 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       state.position<current.beats?state.position:0;
     return {items,index:Math.max(0,index),position};
   }
-  const sources={album:album.tracks,classic:classics};
   function sourceOf(items,source) {
     // Older versions only saved the items. An explicit personal order stays
     // personal even if it happens to match a published collection exactly.
     if (source==='mix' || source==='shared') return source;
     if (source==='mine' && items.every(t=>!t.id)) return source;
-    for (const [key,list] of Object.entries(sources)) {
+    for (const [key,list] of sources) {
       if (list.length===items.length && items.every((t,i)=>t===list[i])) return key;
     }
     return 'mix';
@@ -6496,12 +6674,14 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   class Radio {
     static album=album.tracks;
     static classics=classics;
+    static windows=sources.get('windows');
+    static all=sources.get('all');
     static limit=limit;
     static duration=duration;
-    static find(id){ return builtins.get(id); }
+    static find(id){ return builtins.get(id)?.track; }
     constructor(state) {
       const key=state?.source;
-      const current=recover(state,key==='album'||key==='classic'?sources[key]:null);
+      const current=recover(state,sources.get(key));
       this.items=current?.items??album.tracks.slice();
       this.index=current?.index??0;
       this.position=current?.position??0;
@@ -6517,7 +6697,9 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     get length(){return this.items.length;}
     get total(){return this.items.reduce((t,item)=>t+duration(item),0);}
     get hasMix(){return this.source==='mix'||!!this.savedMix;}
-    get name(){return {album:album.name,classic:'Classics',mine:'My systems',mix:'My mix',shared:'Shared mix'}[this.source];}
+    get collection(){return this.source==='all'?builtins.get(this.current.id).source:this.source;}
+    get name(){return {all:'Both albums',album:album.name,classic:'Classics',windows:album.windowsName,mine:'My systems',mix:'My mix',shared:'Shared mix'}[this.source];}
+    get albumName(){return this.collection==='album'?album.name:this.collection==='windows'?album.windowsName:this.name;}
     serialize(active) {
       const state={source:this.source,items:pack(this.items),index:this.index,repeat:this.repeat,
         autoplay:this.autoplay,paused:this.paused,position:this.position,active};
@@ -6553,8 +6735,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       if (key==='mine' && Array.isArray(library)) {
         return this.select(key,library.slice(0,limit).map(score=>unpack({score})).filter(Boolean));
       }
-      if (key==='album' || key==='classic') return this.select(key,sources[key].slice());
-      return false;
+      const catalogue=sources.get(key);
+      return !!catalogue && this.select(key,catalogue.slice());
     }
     mixCode() {
       return this.items.every(t=>t.id)?this.items.map(t=>t.id).join(','):null;
@@ -6573,12 +6755,11 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       return items.every(Boolean) && this.select('shared',items);
     }
     link(id) {
-      const row=builtins.get(id);
-      if (!row) return false;
-      if (!this.items.includes(row)) this.load(album.tracks.includes(row)?'album':'classic');
-      this.pick(this.items.indexOf(row));
+      const entry=builtins.get(id);
+      if (!entry) return false;
+      if (!this.items.includes(entry.track) && !this.load(entry.source)) return false;
       this.repeat=false;
-      return true;
+      return this.pick(this.items.indexOf(entry.track));
     }
     add(score) {
       return this.append({score});
@@ -7408,8 +7589,223 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     p.star(379,81,12,'#ff4549');
   }
 
+  function blueWindows(p) {
+    const ink='#050c27';
+    p.sky('#050e3b','#174caa',340,'#f49c81',.77);
+    p.planet(311,177,147,['#7896d6','#dee6ff','#fff3cc'],-1.92,.84);
+    p.star(93,114,13,'#bcdfff');
+    p.glow(153,231,214,'#ed85a4',.36,.1);
+    skyline(p,356,111,24,'#2d4382','#ffc681');
+    p.mist(286,'#fe8559');
+    skyline(p,376,121,42,'#122258','#ffad5c');
+
+    // Slate, raised seams and chimney caps in the blue hour.
+    p.rect(0,369,512,143,ink);
+    p.shape([0,318,512,223,512,384,0,479],p.gradient(238,236,'#254895','#112458',ink));
+    for(let x=0;x<576;x+=24) {
+      const y=318-.185*x;
+      p.shape([x,y,x-45,y+169],'#081938',5);
+      p.shape([x+3,y,x-42,y+169],'#5d97e751',2);
+    }
+    for(const [x,y] of [[21,223],[158,198],[457,121]]) {
+      p.rect(x,y,25,326-.185*x-y,ink);
+      p.rect(x+19,y,6,320-.185*x-y,'#233c73');
+      p.rect(x-4,y,33,9,ink);
+      p.rect(x+2,y-18,8,18,ink);
+      p.rect(x+15,y-14,8,14,ink);
+    }
+    p.shape([0,318,512,223],ink,9);
+    p.shape([0,313,512,218],'#7eb4fd',2);
+    p.shape([0,479,512,384],'#315590',5);
+    for(let i=0;i<8;i++) {
+      const x=21+64*i, y=504-.185*x, warm=i===4||i===7;
+      p.rect(x,y,37,85,warm?'#ffba58':'#1c469e');
+      p.rect(x+16,y,5,85,ink);
+      p.rect(x,y+17,37,5,ink);
+      if(warm) p.glow(x+18,y+28,65,'#fe712b',.42);
+    }
+
+    // A vibraphone rehearsal in the one lit attic.
+    for(const x of [89,249,409]) {
+      const y=297-.185*x, warm=x===249;
+      p.shape([x-55,y,x,y-54,x+55,y,x+55,y+140,x-55,y+140],ink);
+      p.shape([x-73,y+8,x,y-56,x+65,y+5],ink,12);
+      p.shape([x-74,y,x,y-64,x+69,y],'#8dbdff',3);
+      p.rect(x-43,y+8,86,117,warm ? p.gradient(y,128,'#fb7324','#ffdd75','#ffaa46')
+        : p.gradient(y,128,'#153fbb','#287ff3','#6adaff'));
+      p.shape([x-43,y+38,x+10,y+8,x+33,y+8,x-43,y+66],'#e8ffff29');
+      p.rect(x-44,y+36,88,6,ink);
+      if(warm) {
+        p.oval(x-5,y+57,9,10,ink,-.36);
+        p.oval(x-10,y+77,12,16,ink,.12);
+        p.shape([x-14,y+70,x-23,y+79,x-18,y+82],ink,5);
+        p.shape([x-19,y+82,x-28,y+75],ink,2);
+        p.oval(x-28,y+75,3,3,ink);
+        p.shape([x-4,y+70,x+5,y+80,x+15,y+77],ink,5);
+        p.shape([x+14,y+78,x+25,y+66],ink,2);
+        p.oval(x+25,y+66,3,3,ink);
+        p.shape([x-17,y+86,x-4,y+86,x,y+126,x-6,y+126,x-11,y+102,x-15,y+126,x-21,y+126],ink);
+        p.rect(x-34,y+87,68,6,ink);
+        for(let i=0;i<11;i++) p.rect(x-31+i*6,y+93,4,22-i);
+        for(const dx of [-32,27]) p.rect(x+dx,y+91,5,36,ink);
+        p.glow(x+24,y+62,92,'#ff8530',.31);
+      } else {
+        p.rect(x-3,y+7,6,119,ink);
+        p.glow(x,y+94,78,'#2083fd',.43);
+      }
+      p.rect(x-60,y+132,120,7,'#162b59');
+      p.rect(x-60,y+132,120,2,warm?'#feaf68':'#67bdff');
+    }
+    p.star(451,236,10,'#75caff');
+  }
+
+  function rooftops(p) {
+    const {c}=p;
+    p.sky('#483873','#b495da',367,'#ffefcc',.43);
+    p.planet(249,183,126,['#d398b3','#ffdab9','#fff8d8'],-1.3,.86);
+    p.glow(247,223,352,'#ffc4c7',.30,.68);
+    p.glow(364,141,196,'#ffb8d2',.58,.08);
+    p.star(424,72,12,'#ffc4de');
+    const tower=(x,y,w,ink,shade)=>{
+      c.save();
+      c.translate(x,y);
+      c.scale(w/100,w/100);
+      p.rect(-42,0,84,560,ink);
+      p.rect(9,0,33,560,shade);
+      c.fillStyle=ink;
+      c.beginPath();
+      c.moveTo(-49,0);
+      c.bezierCurveTo(-49,-61,-19,-44,0,-94);
+      c.bezierCurveTo(19,-44,49,-61,49,0);
+      c.fill();
+      c.fillStyle=shade;
+      c.beginPath();
+      c.moveTo(20,0);
+      c.bezierCurveTo(20,-58,10,-49,0,-94);
+      c.bezierCurveTo(19,-44,49,-61,49,0);
+      c.fill();
+      p.rect(-52,-3,104,8,ink);
+      p.rect(-2,-132,4,45,ink);
+      p.oval(0,-95,7,7,ink);
+      p.rect(-48,52,96,6,ink);
+      for(const i of [-30,-10,10,30]) {
+        p.rect(i-5,22,10,22,'#ffbb6e');
+        p.oval(i,22,5,9,'#ffdf95');
+      }
+      p.glow(0,29,76,'#ff9749',.43,.62);
+      c.restore();
+    };
+    skyline(p,427,101,17,'#89669f','#ffdf94');
+    for(const [x,y,w] of [[37,303,54],[174,338,62],[223,306,35],[324,278,56],[482,234,41]]) {
+      tower(x,y,w,'#9774a7','#735b9a');
+    }
+    p.glow(255,353,401,'#ffa77c',.20,.16);
+    p.ridge(392,42,'#69508a',-.07);
+    tower(403,328,113,'#514082','#2b285f');
+    p.glow(352,417,316,'#f694a3',.53,.39);
+    skyline(p,487,68,38,'#47356f','#ffbe6e');
+    tower(99,296,151,'#2c2664','#14133e');
+    p.star(99,98,8,'#ffcf94');
+    p.ridge(482,53,'#19163b',.08);
+    // Swifts against the luminous sky, the left wing catching the dawn.
+    for(const [x,y,s,a] of [[269,145,1,-.31],[191,92,.53,.19],[347,109,.41,-.49],[211,192,.35,-.18]]) {
+      c.save();
+      c.translate(x,y);
+      c.rotate(a);
+      c.scale(s,s);
+      c.fillStyle='#231b4e';
+      c.beginPath();
+      c.moveTo(-58,-26);
+      c.bezierCurveTo(-24,-22,-9,-18,0,-6);
+      c.bezierCurveTo(15,-21,34,-23,54,-21);
+      c.bezierCurveTo(30,-18,12,-7,4,5);
+      c.lineTo(-7,16);
+      c.bezierCurveTo(0,-4,-27,-16,-58,-26);
+      c.fill();
+      c.restore();
+    }
+  }
+
+  function streetlights(p) {
+    const {c,rand}=p, ink='#1b1022';
+    p.sky('#330e25','#b04427',308,'#ffcb71',.39);
+    p.planet(340,148,104,['#a83322','#e88435','#ffe6a4'],-.8,-.25);
+    p.glow(322,221,243,'#ff8853',.53,.66);
+    skyline(p,330,109,33,'#a5402d','#ffcd7a');
+    p.mist(295,'#ffa539');
+    const vx=283, vy=290;
+    p.rect(0,vy,512,222,p.gradient(vy,222,'#ffac49','#943631','#361628',ink));
+    p.shape([0,318,vx,vy,0,467],'#3d172b');
+    p.shape([512,310,vx,vy,512,455],'#431929');
+    p.glow(vx,vy,172,'#ffbc53',.66,.61);
+    for(const [x,y,w] of [[253,382,33],[162,462,22],[409,451,29]]) {
+      p.glow(x,y,w,'#ff9426',.72,5);
+    }
+    for(let i=0;i<820;i++) {
+      const y=vy+8+rand()*213, x=rand()*512;
+      const d=(y-vy)/222;
+      const light=Math.abs(x-254)<d*55 || Math.abs(x-162)<d*41 || Math.abs(x-412)<d*37;
+      p.rect(x,y,rand()*d*22+1,rand()*d*2.7+.4,light?'#ffbf637a':'#160c2173');
+    }
+    // Foreshortened cast-iron lamps in alternating pools of amber fog.
+    function lamp(x,y,s,dir) {
+      c.save();
+      c.translate(x,y);
+      c.scale(s*dir,s);
+      p.shape([-10,0,-6,-282,6,-282,10,0],ink);
+      p.rect(-18,-28,36,28,ink);
+      p.rect(-12,-52,24,30,ink);
+      p.rect(-12,-282,24,10,ink);
+      c.strokeStyle=ink;
+      c.lineWidth=11;
+      c.beginPath();
+      c.moveTo(0,-253);
+      c.bezierCurveTo(0,-390,128,-379,128,-308);
+      c.stroke();
+      p.shape([0,-244,73,-355],ink,5);
+      p.oval(128,-307,8,11,ink);
+      p.shape([94,-277,128,-307,162,-277,151,-275,144,-220,112,-220,105,-275],ink);
+      p.shape([108,-274,148,-274,140,-229,116,-229],'#fff4a8');
+      p.rect(126,-275,4,47,'#c96931');
+      p.oval(128,-216,6,9,ink);
+      p.glow(128,-250,142,'#ff6c14',.80);
+      p.glow(128,-254,47,'#ffdc63',.78);
+      c.restore();
+    }
+    for(const s of [.07,.12,.20,.39,1]) {
+      lamp(vx-243*s,vy+146*s,s,1);
+      lamp(vx+207*s,vy+127*s,.82*s,-1);
+      if(s<1) p.glow(vx,vy,150,'#ff9b48',.19);
+    }
+    // The last musician walking home with a double bass.
+    p.shape([234,399,266,399,222,455,159,512,82,512],'#170c2180');
+    p.oval(250,401,32,5,'#160d20');
+    p.oval(255,308,9,10,ink);
+    p.oval(255,301,16,3,ink,.12);
+    p.shape([245,301,248,289,264,291,265,302],ink);
+    p.shape([236,325,255,314,271,321,277,351,271,353,266,338,270,373,233,376],ink);
+    p.shape([249,323,223,340,216,329],ink,7);
+    p.oval(274,354,3,6,ink,.2);
+    p.shape([239,368,250,368,246,402,233,402,239,397],ink);
+    p.shape([252,367,264,367,267,390,273,394,261,396],ink);
+    c.save();
+    c.translate(223,346);
+    c.rotate(-.27);
+    p.rect(-4,-79,8,66,ink);
+    p.oval(0,-77,6,9,ink);
+    p.oval(0,-14,17,15,ink);
+    p.shape([-14,-10,12,-10,10,1,16,10,-16,11,-10,0],ink);
+    p.oval(0,20,21,21,ink);
+    p.shape([-15,-21,0,-28,14,-20],'#e98d52',1.8);
+    p.rect(0,-62,2,80,'#8e4b42');
+    p.rect(-8,12,16,3,'#cf6c38');
+    c.restore();
+  }
+
   // Match the original paintings across editions, regardless of title language.
   const catalog=new Map([
+    ['Blue Windows',{paint:blueWindows,seed:3892537273}],
+    ['Above the Rooftops',{paint:rooftops,seed:1123243147}], ['Streetlights',{paint:streetlights,seed:2650267058}],
     ['Still Water',{paint:water,seed:2182751981}], ['Paper Kite',{paint:kite,seed:2137771217}], ['Balcony on the Moon',{paint:balcony,seed:2591581741}],
     ['Radio Beacon',{paint:beacon,seed:310333232}], ['Polar Night',{paint:aurora,seed:571883452}], ['Morning Tram',{paint:tram,seed:435484493}],
     ['Cassiopeia',{paint:cassiopeia,seed:2988423384}], ['Moon Garden',{paint:garden,seed:2326195186}], ['Perseids',{paint:perseids,seed:3835238026}],
@@ -7509,6 +7905,11 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   'use strict';
   const $=id=>document.getElementById(id);
   const R=window.OrbitaRadio;
+  const recordings={
+    album:['../examples/dawn-en.m4a','Orbita — Before Dawn.m4a','Download Before Dawn with cover art and chapters'],
+    windows:['../examples/windows-en.m4a','Orbita — Blue Windows.m4a','Download Blue Windows with cover art and chapters']
+  };
+  const catalogues={album:R.album,windows:R.windows,classic:R.classics};
   const pad=n=>String(n).padStart(2,'0');
   const mmss=t=>Math.floor(t/60)+':'+pad(Math.floor(t%60));
   const labels=(el,text)=>{ el.title=text; el.setAttribute('aria-label',text); };
@@ -7561,6 +7962,12 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       $('compact-next').onclick=()=>this.skip(1);
       $('seek').oninput=e=>this.seek(+e.target.value*this.clock.rate);
       $('repeat').onclick=()=>this.repeat();
+      $('dialog').addEventListener('cancel',e=>{
+        if (this.shown&&this.artwork) {
+          e.preventDefault();
+          this.toggleArt();
+        }
+      });
       this.media();
     }
     get shown() {return $('dialog').open && !!$('station');}
@@ -7590,6 +7997,11 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     }
     summary() {
       const r=this.radio;
+      if (this.artwork&&$('q-info')) {
+        const s=r.current.score;
+        $('q-info').textContent=OrbitaScore.notes[s.key]+' '+OrbitaScore.scales[s.scale].name+' · '+s.bpm+' BPM';
+        return;
+      }
       if ($('q-info')) $('q-info').textContent=this.browse?
         'Queued · '+r.length+' / '+R.limit:r.name+' · '+mmss(Math.round(r.total));
     }
@@ -7598,7 +8010,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       document.body.classList.toggle('listening',active);
       for(const id of ['sleeve','track-line','compact-next']) $(id).hidden=!active;
       if (active) {
-        $('counter').textContent=r.name+' · '+pad(r.index+1)+' / '+pad(r.length);
+        $('counter').textContent=r.albumName+' · '+pad(r.index+1)+' / '+pad(r.length);
         $('app').style.setProperty('--album',track.colour);
         paint($('art'),track.score);
         if (this.station!==track) {
@@ -7678,7 +8090,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
           return;
         }
         this.session.metadata=new MediaMetadata({
-          title:this.radio.current.score.name,artist:'Orbita',album:this.radio.name,
+          title:this.radio.current.score.name,artist:'Orbita',album:this.radio.albumName,
           artwork:[{src:$('art').toDataURL(),sizes:'192x192',type:'image/png'}]
         });
         this.position();
@@ -7691,15 +8103,20 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     }
     open(){
       this.manage=false;
+      this.artwork=false;
       this.browse=null;
       this.after=false;
       this.previous=null;
       this.show('Queue',`
         <section id="station">
           <div class="q-top">
-            <canvas width="192" height="192" id="q-art" aria-hidden="true"></canvas>
+            <button id="q-view" aria-expanded="false" aria-keyshortcuts="C">
+              <canvas width="512" height="512" id="q-art" aria-hidden="true"></canvas>
+              <span aria-hidden="true"></span>
+            </button>
             <div class="q-song">
               <strong id="q-title"></strong>
+              <small id="q-voices" hidden></small>
               <div class="q-playback">
                 ${button('q-prev','reset','Previous track')}
                 ${button('q-play','play','Play')}
@@ -7712,15 +8129,18 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
           </div>
           <div class="q-timeline"><output id="q-elapsed" aria-live="off"></output><input type="range" min="0" step=".05" value="0" id="q-seek" aria-label="Seek"><output id="q-duration"></output></div>
           <input type="text" id="q-url" readonly hidden aria-label="Link">
-          <div class="q-tabs choices three">
+          <div class="q-tabs choices">
+            <button id="q-all" data-list="all">Both albums</button>
             <button id="q-album" data-list="album">Before Dawn</button>
+            <button id="q-windows" data-list="windows">Blue Windows</button>
             <button id="q-classic" data-list="classic">Classics</button>
             <button id="q-mine" data-list="mine">My systems</button>
             <button id="q-mix" data-list="mix" hidden>My mix</button>
           </div>
           <div id="q-bar">
             <span id="q-info" role="status"></span>
-            <a id="q-download" class="with-icon" href="../examples/dawn-en.m4a" download="Orbita — Before Dawn.m4a" title="Download Before Dawn with cover art and chapters" hidden>${icon('download',16)}M4A</a>
+            <button id="q-png" class="with-icon" title="Download cover as a PNG" aria-label="Download cover as a PNG" hidden>${icon('download',16)}PNG</button>
+            <a id="q-download" class="with-icon" hidden>${icon('download',16)}M4A</a>
             <button id="q-edit">Edit</button>
           </div>
           <div id="q-place" class="choices" hidden>
@@ -7775,18 +8195,32 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
         this.seek(time*this.clock.rate);
       };
       $('q-repeat').onclick=()=>this.repeat();
+      $('q-view').onclick=()=>this.toggleArt();
+      $('q-png').onclick=()=>{
+        const name=this.radio.current.score.name.replace(/[\\/:*?"<>|]+/g,'-');
+        $('q-art').toBlob(blob=>{
+          if (!blob) return;
+          const a=document.createElement('a');
+          a.href=URL.createObjectURL(blob);
+          a.download=name+'.png';
+          a.click();
+          setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        });
+      };
       $('q-shuffle').onclick=()=>{this.remember();this.radio.shuffle();this.change();this.reveal();};
       $('q-link').onclick=()=>this.share();
       $('q-draft').onclick=()=>this.studio();
       $('q-add').onclick=()=>this.append({score:this.score()});
       $('q-edit').onclick=()=>{
+        if (this.artwork) return this.toggleArt();
         if (this.browse) this.browse=null;
         else this.manage=!this.manage;
         this.list();
         this.reveal();
       };
       $('q-pick').onclick=()=>{
-        this.browse=this.radio.source==='classic'?'classic':this.radio.source==='mine'&&this.library().length?'mine':'album';
+        const source=this.radio.collection;
+        this.browse=catalogues[source]?source:source==='mine'&&this.library().length?'mine':'album';
         this.after=false;
         this.list();
         $('q-items').scrollTop=0;
@@ -7873,6 +8307,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       if (input.isConnected) this.message('Could not open this queue. Check the JSON file.');
     }
     reveal(){
+      if (this.artwork) return;
       const list=$('q-items'), row=list?.querySelector('[aria-current=true]')?.parentNode;
       if (!row) return;
       const y=row.offsetTop;
@@ -7880,15 +8315,38 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
         list.scrollTop=Math.max(0,y-list.clientHeight*.38);
       }
     }
+    toggleArt(){
+      if (this.browse||!this.shown) return;
+      this.artwork=!this.artwork;
+      this.list();
+      $('dialog').scrollTop=0;
+      $('q-view').focus({preventScroll:true});
+      this.reveal();
+    }
     list(){
       const r=this.radio, track=r.current, list=$('q-items');
       const scroll=list.scrollTop;
       const changed=this.listTrack!==track;
       this.listTrack=track;
       $('q-url').hidden=true;
-      $('dialog-title').textContent=this.browse?'Add tracks':'Queue';
+      $('dialog-title').textContent=this.artwork?r.albumName+' · '+pad(r.index+1)+' / '+pad(r.length):
+        this.browse?'Add tracks':'Queue';
       $('station').classList.toggle('picking',!!this.browse);
       $('station').classList.toggle('managing',this.manage);
+      $('station').classList.toggle('artwork',this.artwork);
+      $('station').style.setProperty('--art-color',track.colour);
+      $('q-view').setAttribute('aria-expanded',this.artwork);
+      labels($('q-view'),this.artwork?'Collapse cover (C)':'Enlarge cover (C)');
+      $('q-view').lastElementChild.innerHTML=icon(this.artwork?'shrink':'expand',15);
+      $('q-png').hidden=$('q-voices').hidden=!this.artwork;
+      if (this.artwork) {
+        const players=new Map();
+        for (const e of OrbitaScore.events(track.score,0,track.beats)) {
+          players.set(e.voice,(players.get(e.voice)||0)+e.velocity);
+        }
+        $('q-voices').textContent=[...players].sort((a,b)=>b[1]-a[1])
+          .map(([i])=>OrbitaScore.voices[i]).join(' · ');
+      }
       this.summary();
       $('q-title').textContent=track.score.name;
       $('q-title').title=track.score.name;
@@ -7900,16 +8358,24 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
         $('q-seek').value='0';
         $('q-seek').style.setProperty('--progress','0%');
       }
-      $('q-edit').textContent=this.browse?'Back to mix':this.manage?'Done':'Edit';
+      $('q-edit').textContent=this.artwork?'Back to queue':this.browse?'Back to mix':this.manage?'Done':'Edit';
       $('q-edit').setAttribute('aria-pressed',this.manage);
       $('q-repeat').setAttribute('aria-pressed',r.repeat);
       $('q-link').hidden=!track.id;
-      $('q-download').hidden=this.manage||r.source!=='album'||!/^https?:$/.test(location.protocol);
+      const release=recordings[r.collection], download=$('q-download');
+      download.hidden=this.manage||!release||!/^https?:$/.test(location.protocol);
+      if (!download.hidden) {
+        const [href,file,title]=release;
+        download.href=href;
+        download.download=file;
+        labels(download,title);
+      }
       $('q-shuffle').disabled=r.length<3;
       $('q-add').hidden=this.active();
       $('q-draft').hidden=!this.active()||!this.draft();
       const library=this.library();
       $('q-mine').disabled=!library.length;
+      $('q-all').hidden=!!this.browse;
       $('q-mix').hidden=!r.hasMix||!!this.browse;
       $('q-place').hidden=!this.browse;
       $('q-after').setAttribute('aria-pressed',this.after);
@@ -7924,7 +8390,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       $('q-items').setAttribute('aria-label',this.browse?'Add tracks':'Play order');
       for(const b of document.querySelectorAll('.q-tabs button')) b.setAttribute('aria-pressed',(this.browse||r.source)===b.dataset.list);
       const focus=document.activeElement, key=list.contains(focus)&&focus?.id;
-      const rows=!this.browse?r.items:this.browse==='album'?R.album:this.browse==='classic'?R.classics:library.map(score=>({score}));
+      const rows=!this.browse?r.items:catalogues[this.browse]??library.map(score=>({score}));
       list.replaceChildren(...rows.map((row,i)=>{
         const el=document.createElement('div');
         el.setAttribute('role','listitem');
@@ -8309,7 +8775,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   // Links select a program once. Reloading after a pause or an edit should
   // restore that state, even when the page first opened on a shared track.
   function programLink(hash) {
-    const valid=hash==='#album'?radio.load('album'):
+    const valid=['#album','#windows','#all'].includes(hash)?radio.load(hash.slice(1)):
       hash.startsWith('#mix=')?radio.openMix(hash.slice(5)):
       radio.link(hash.match(/^#track=([a-z]+)$/)?.[1]);
     if (valid) {
@@ -8318,6 +8784,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     return valid;
   }
   const linked=programLink(location.hash);
+  if (!linked&&!savedQueue) radio.load('all');
   const listening=()=>origin==='radio';
   // An old, untouched startup preset can be upgraded. A user's open draft
   // always wins unless they explicitly chose to listen or followed a link.
@@ -8951,6 +9418,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     show('How to play',`
       <div class="instructions">
         <p><strong>Listen to Before Dawn.</strong> Press Space to start the queue. Press Q to choose a track or change the order. Seek by tapping the waveform below the title.</p>
+        <p><strong>Try Blue Windows.</strong> Select the second album in the queue. The vibraphone leads the first piece, the flute takes a solo in the second and the upright bass sets the rhythm in the third.</p>
+        <p><strong>Explore the artwork.</strong> Open the queue and tap the image beside the title or press C. Use the arrow keys to change tracks. Choose PNG to save the artwork.</p>
         <p><strong>Play along.</strong> Use the keys as the music plays. Recording or editing a note keeps the current track in the studio. Open Queue to resume listening.</p>
         <p><strong>Play the planets.</strong> Press the number under a planet or tap its key on the screen. Play several at once for a chord. Hold Shift and press a number to edit a planet.</p>
         <p><strong>Try different instruments.</strong> Press I, pick a planet with a number key and use the arrow keys to hear each instrument. Try a whole ensemble, then choose Original to compare. Choose Apply to keep your changes.</p>
@@ -9351,6 +9820,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       if (sounds.active) {sounds.keyboard(e,tabbed);return;}
       if (player.shown && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.target.matches('input[type=text],select')) {
         if (e.code==='KeyQ') {e.preventDefault();dialog.close();return;}
+        if (e.code==='KeyC') {e.preventDefault();player.toggleArt();return;}
         if (e.code==='Space' && !e.target.matches('input[type=checkbox]') && !(tabbed&&e.target.matches('button,a'))) {
           e.preventDefault();$('q-play').click();return;
         }

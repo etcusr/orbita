@@ -102,6 +102,17 @@ def album(browser):
         english(page)
         page.keyboard.press('q')
         expect(page.locator('#dialog-title')).to_have_text('Queue')
+        expect(page.locator('#q-items .q-row b')).to_have_text(ALBUM+['Blue Windows','Above the Rooftops','Streetlights'])
+        expect(page.locator('#q-all')).to_have_text('Both albums')
+        expect(page.locator('#q-download')).to_have_attribute('href','../examples/dawn-en.m4a')
+        page.click('#q-prev')
+        expect(page.locator('#q-title')).to_have_text('Streetlights')
+        expect(page.locator('#q-download')).to_have_attribute('href','../examples/windows-en.m4a')
+        expect(page.locator('#q-items .q-row')).to_have_count(9)
+        page.click('#q-next')
+        expect(page.locator('#q-title')).to_have_text('Still Water')
+        expect(page.locator('#q-download')).to_have_attribute('href','../examples/dawn-en.m4a')
+        page.click('#q-album')
         expect(page.locator('#q-items .q-row b')).to_have_text(ALBUM)
         expect(page.locator('#q-download')).to_be_visible()
         expect(page.locator('#q-download')).to_have_attribute('href', '../examples/dawn-en.m4a')
@@ -132,6 +143,83 @@ def album(browser):
         expect(page.locator('#q-info')).to_contain_text('JSON')
         english(page)
     print('English titles, album download, track links and shared queue passed')
+
+
+def windows(browser, folder):
+    with website(browser) as ctx:
+        p=open_test(ctx, EN+'#windows')
+        expect(p.locator('#title')).to_have_text('Blue Windows')
+        expect(p.locator('#play')).to_have_attribute('aria-label','Pause')
+        assert queue(p)['items']==['windows','roofs','lamps']
+        p.keyboard.press('q')
+        expect(p.locator('#q-windows')).to_have_attribute('aria-pressed','true')
+        expect(p.locator('#q-items .q-row b')).to_have_text(['Blue Windows','Above the Rooftops','Streetlights'])
+        expect(p.locator('#q-info')).to_contain_text('2:27')
+        expect(p.locator('#q-download')).to_have_attribute('href','../examples/windows-en.m4a')
+        p.click('#q-link')
+        assert p.evaluate('window.copied')==PUBLIC+'#track=windows'
+        p.click('#q-view')
+        expect(p.locator('#q-voices')).to_contain_text('Vibraphone')
+        expect(p.locator('#q-items')).to_be_hidden()
+        seek(p,47.73,'#q-seek')
+        expect(p.locator('#q-title')).to_have_text('Above the Rooftops')
+        expect(p.locator('#q-voices')).to_contain_text('Flute')
+        p.keyboard.press('Space')
+        expect(p.locator('#play')).to_have_attribute('aria-label','Play')
+        p.keyboard.press('ArrowRight')
+        expect(p.locator('#q-title')).to_have_text('Streetlights')
+        expect(p.locator('#q-voices')).to_contain_text('Upright bass')
+        english(p)
+        seek(p,13.55,'#q-seek')
+        before=queue(p)
+        with p.expect_download() as save:
+            p.click('#q-png')
+        cover=save.value
+        assert cover.suggested_filename=='Streetlights.png'
+        file=folder/cover.suggested_filename
+        cover.save_as(file)
+        data=file.read_bytes()
+        assert data[:8]==b'\x89PNG\r\n\x1a\n' and data[16:24]==(512).to_bytes(4,'big')*2
+        p.keyboard.press('Escape')
+        expect(p.locator('#q-items')).to_be_visible()
+        assert before==queue(p)
+        p.keyboard.press('c')
+        expect(p.locator('#q-voices')).to_be_visible()
+        p.click('#q-edit')
+        expect(p.locator('#q-items')).to_be_visible()
+        p.keyboard.press('q')
+        switch(p,RU)
+        expect(p.locator('#title')).to_have_text('Фонари')
+        expect(p.locator('#clock')).to_have_text('00:13')
+        assert queue(p)==before
+        p.keyboard.press('q')
+        expect(p.locator('#q-download')).to_have_attribute('href','examples/windows.m4a')
+        p.click('#q-album')
+        expect(p.locator('#q-download')).to_have_attribute('href','examples/dawn.m4a')
+        p.click('#q-edit')
+        p.click('#q-pick')
+        p.click('#q-windows')
+        p.click('#q-after')
+        p.click('#q-item-1')
+        assert queue(p)['items']==['water','roofs','kite','balcony','beacon','polar','tram']
+        if p.locator('#q-place').is_visible():
+            p.click('#q-edit')
+        p.click('#q-undo')
+        assert queue(p)['items']==['water','kite','balcony','beacon','polar','tram']
+        p.click('#q-windows')
+        expect(p.locator('#q-items .q-row')).to_have_count(3)
+        p.click('#dismiss')
+        switch(p,EN)
+        expect(p.locator('#title')).to_have_text('Blue Windows')
+        assert state(p) is None
+        english(p)
+        p.goto(EN+'#all')
+        expect(p.locator('#title')).to_have_text('Still Water')
+        assert queue(p)['source']=='all' and len(queue(p)['items'])==9
+        for id,name in [('roofs','Above the Rooftops'),('lamps','Streetlights'),('windows','Blue Windows')]:
+            p.goto(EN+'#track='+id)
+            expect(p.locator('#title')).to_have_text(name)
+    print('Blue Windows, bilingual recordings, live artwork, PNG, three links and inserting the next track passed')
 
 
 def language_changes(browser):
@@ -333,6 +421,7 @@ if __name__ == '__main__':
     with TemporaryDirectory() as temp, sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio', '--autoplay-policy=no-user-gesture-required']) as browser:
             album(browser)
+            windows(browser, Path(temp))
             language_changes(browser)
             with browser.new_context(offline=True, viewport=dict(width=1366, height=800)) as context:
                 page = open_test(context, FILES[EN].as_uri() + '#studio')

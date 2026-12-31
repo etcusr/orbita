@@ -8,7 +8,7 @@ import score from '../src/score.js';
 import Radio from '../src/radio.js';
 // Fail before touching a working instrument if a preset or a script is invalid.
 for (const piece of score.presets) score.validate(piece);
-for (const track of Radio.album) score.validate(track.score);
+for (const track of [...Radio.album,...Radio.windows]) score.validate(track.score);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => readFile(join(root, file), 'utf8');
 const readData = async (file,type) => 'data:'+type+';base64,'+(await readFile(join(root,file))).toString('base64');

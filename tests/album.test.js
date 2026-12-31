@@ -13,6 +13,32 @@ const program = [
   ['water',72,4,16], ['kite',108,4,24], ['balcony',80,3,24],
   ['beacon',120,4,24], ['polar',48,3,16], ['tram',100,4,24]
 ];
+const blueWindows = [
+  ['windows',80,4,16], ['roofs',90,3,24], ['lamps',112,4,24]
+];
+
+test('Blue Windows has three complete pieces and features all eight instruments',()=>{
+  assert.equal(album.windows.length,blueWindows.length);
+  const voices=new Set();
+  for (const [i,[id,bpm,meter,bars]] of blueWindows.entries()) {
+    const track=album.windows[i], {score,beats}=track;
+    assert.equal(track.id,id);
+    assert.equal(Radio.find(id),track);
+    assert.equal(score.bpm,bpm);
+    assert.equal(score.meter,meter);
+    assert.equal(beats,bars*meter);
+    assert.equal(score.loop.length,beats);
+    for (const p of score.planets) assert.equal(beats%p.period,0);
+    const notes=S.events(score,0,beats);
+    const soloist=[7,5,6][i];
+    assert.ok(notes.filter(e=>e.voice===soloist).length>=bars);
+    for (const e of notes) voices.add(e.voice);
+  }
+  assert.deepEqual([...voices].sort(),[0,1,2,3,4,5,6,7]);
+  const radio=new Radio();
+  radio.load('windows');
+  near(radio.total,48+48+96*60/112);
+});
 
 test('all six pieces contain a complete performance in whole measures',()=>{
   assert.equal(album.tracks.length,program.length);
@@ -62,7 +88,7 @@ function written({score,beats}) {
 }
 
 test('rolled chords, swing, accents and orbit hits survive scheduling and project round trips',()=>{
-  for (const track of album.tracks) {
+  for (const track of [...album.tracks,...album.windows]) {
     const {score,beats}=track;
     const expected=written(track);
     const actual=S.events(score,0,beats);
@@ -103,8 +129,12 @@ test('strength edits preserve older note data and reject invalid dynamics or met
   near(part[3].velocity,S.note(score,score.planets[1],7.75).velocity*.53);
 });
 
-test('Radio and Transport play the whole album back to its first downbeat with exact timing and dynamics',async t=>{
+for (const [source,order] of [['album',program],['windows',blueWindows],['all',[...program,...blueWindows]]]) {
+  test('Radio and Transport loop '+source+' with exact timing and dynamics',t=>cycle(t,source,order));
+}
+async function cycle(t,source,order) {
   const radio=new Radio();
+  radio.load(source);
   const before=S.clone(album);
   const audio={
     time:0, played:[], clicks:[], cuts:0,
@@ -143,14 +173,14 @@ test('Radio and Transport play the whole album back to its first downbeat with e
 
   const notes=[], clicks=[], transitions=[];
   let time=clock.startTime;
-  for (const [i,track] of album.tracks.entries()) {
-    const secondsPerBeat=60/program[i][1];
+  for (const [i,track] of radio.items.entries()) {
+    const secondsPerBeat=60/order[i][1];
     for (const event of written(track)) notes.push({event,when:time+event.beat*secondsPerBeat});
     for (let beat=0;beat<track.beats;beat++) {
       clicks.push({when:time+beat*secondsPerBeat,accent:beat%track.score.meter===0});
     }
     time+=track.beats*secondsPerBeat;
-    transitions.push({id:program[(i+1)%program.length][0],start:time});
+    transitions.push({id:order[(i+1)%order.length][0],start:time});
   }
   const end=time;
   // Neither the frame rate nor the timer divides any bar length exactly.
@@ -159,7 +189,7 @@ test('Radio and Transport play the whole album back to its first downbeat with e
     if (i%2===0) clock.pump();
     clock.pulses((id,loop,age)=>flashes.push({id,loop,when:audio.time-age/1000}));
   }
-  assert.equal(visits.length,6);
+  assert.equal(visits.length,order.length);
   for (const [i,visit] of visits.entries()) {
     assert.equal(visit.id,transitions[i].id);
     near(visit.start,transitions[i].start);
@@ -184,4 +214,4 @@ test('Radio and Transport play the whole album back to its first downbeat with e
   near(audio.played[notes.length].when,end);
   assert.deepEqual(audio.played[notes.length].event,notes[0].event);
   assert.deepEqual(album,before);
-});
+}
