@@ -69,8 +69,19 @@
         this.pause();
         this.onError(error);
         return;
+      } finally {
+        this.extra=false;
       }
       while (this.queue[0]?.when<now-.3) this.queue.shift();
+    }
+    // Reserve a little extra audio before compiling a shader or changing a
+    // large scene. Keep normal playback, recording and editing low latency.
+    reserve() {
+      if (!this.playing) return;
+      this.extra=true;
+      // An automatic camera change can originate inside onAdvance. Keep
+      // the request until the outer pump actually fills the new score.
+      if (!this.advancing) this.pump();
     }
     fill(track,now,limit) {
       // After a background-tab stall, skip missed notes instead of playing a burst.
@@ -81,7 +92,9 @@
       // longer window on visibilitychange, before the first throttled tick.
       // Even at 160 BPM, leave room for the first repeat of a live note
       // rounded back half a beat in the shortest (four-beat) phrase.
-      const end=Math.min(limit,current+(root.document?.hidden?Math.min(1.4*rate,3.45):.155*rate));
+      const ahead=this.extra?Math.min(2.6*rate,(track.score.loop?.length||4)-.55):
+        root.document?.hidden?Math.min(1.4*rate,3.45):.155*rate;
+      const end=Math.min(limit,current+ahead);
       if (begin>=end) return;
       if (this.metronome) this.clicks(track,begin,end);
       // The scheduled cursor can be ahead of the sound by more than a beat.
@@ -93,7 +106,7 @@
         if (track===this && e.loop && this.played.some(n=>n.id===e.id && Math.abs(e.beat-n.target)<1e-8)) continue;
         const when=timeAt(track,e.beat);
         const cancel=this.engine.play(e,when);
-        track.queue.push({id:e.id,beat:e.beat,when,loop:!!e.loop,cancel});
+        track.queue.push({id:e.id,beat:e.beat,when,loop:!!e.loop,cancel,note:e});
       }
       track.cursor=end;
     }
@@ -219,7 +232,7 @@
       if (this.playing && this.plan && now>=timeAt(this,this.plan.beats)) this.pump();
       while (this.queue[0]?.when<=now) {
         const event=this.queue.shift();
-        if (now-event.when<.25) onNote(event.id,event.loop,(now-event.when)*1000);
+        if (now-event.when<.25) onNote(event.id,event.loop,(now-event.when)*1000,event.note);
       }
     }
     anchor(now) {

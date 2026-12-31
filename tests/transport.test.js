@@ -19,6 +19,28 @@ function player(t) {
 }
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
 
+test('an automatic camera change reserves the new score before the first frame',async t=>{
+  const {clock,synth}=player(t);
+  const radio=new Radio(), first=radio.current, second=radio.items[1];
+  clock.sync(first.score);
+  clock.sequence(first.beats,radio.cue(),()=>{
+    radio.pick(1);
+    clock.sequence(second.beats,radio.cue());
+    clock.reserve();
+  });
+  await clock.play();
+  const edge=clock.startTime+Radio.duration(first);
+  synth.time=edge-.08;
+  clock.pump();
+  synth.time=edge+.004;
+  clock.pulses(()=>{});
+  assert.ok(clock.cursor/clock.rate>2.5);
+  synth.time=edge+2.35;
+  clock.pump();
+  assert.ok(clock.cursor/clock.rate<2.7);
+  assert.deepEqual(synth.voices.filter(v=>v.when>=edge).map(v=>v.event),S.events(second.score,0,clock.cursor));
+});
+
 // Model the player re-arming the next piece synchronously in changeTrack.
 // The audio clock crosses the boundary before the main thread gets a turn.
 async function lateTransition(t) {

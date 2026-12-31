@@ -97,41 +97,112 @@
     c.restore();
   }
 
-  async function create({piece,events,canvas,seconds,mode='constellation',camera,titled=true}) {
+  // Cut on a downbeat where the tempo allows it. Crossfades end just
+  // after the attack. At most two scenes need drawing for a given frame.
+  function itinerary(seconds,piece) {
+    const bar=60*(piece.meter||4)/piece.bpm;
+    const steps=seconds/bar>=8?bar:bar/2;
+    return [0,.2,.49,.7].map((x,i)=>({
+      scene:OrbitaScene.names[i],at:Math.round(seconds*x/steps)*steps
+    }));
+  }
+
+  async function create({piece,events,canvas,seconds,mode='constellation',camera,titled=true,tour=false,reserve}) {
     const {width:w,height:h}=canvas;
     const vertical=h>w;
-    const background=backdrop(w,h,await artwork());
+    const shots=tour?itinerary(seconds,piece):[{at:0,scene:OrbitaScene.valid(camera?.scene)?camera.scene:'orbits'}];
+    const background=shots.some(s=>s.scene==='orbits')?backdrop(w,h,await artwork()):null;
     const c=canvas.getContext('2d',{alpha:false});
-    const holder=document.createElement('div');
-    const viewHeight=vertical?(titled?790:872):(titled?610:704);
-    const viewTop=vertical?(titled?136:200):(titled?1:-8);
-    // Portrait prints keep the rings broad enough to see the innermost moon.
-    const view=surface(w,viewHeight);
-    holder.append(view);
-    const sky=new OrbitaSky(holder,{
-      invalidate(){},readOnly:true,renderSize:{clientWidth:w,clientHeight:viewHeight,vertical}
-    });
-    sky.mode=mode;
-    sky.setView(camera,true);
-    sky.load(piece);
     const lettering=surface(w,h);
     if (titled) title(lettering.getContext('2d'),piece.name,w,vertical?1020:630,vertical);
     const levels=new Map();
-    let next=0, previous=-1;
+    let next=0, previous=-1, reserved=-Infinity;
+    function open(shot) {
+      reserve?.();
+      const wide=shot.scene!=='orbits';
+      const viewHeight=wide?h:vertical?(titled?790:872):(titled?610:704);
+      shot.top=wide?0:vertical?(titled?136:200):(titled?1:-8);
+      const holder=document.createElement('div');
+      const view=shot.view=surface(w,viewHeight);
+      holder.append(view);
+      const sky=shot.sky=new OrbitaScene(holder,{
+        invalidate(){},readOnly:true,renderSize:{clientWidth:w,clientHeight:viewHeight,vertical}
+      });
+      sky.mode=mode;
+      const prefs=tour?{...camera,x:0,y:0,spin:0,zoom:1,speed:1,calm:false}:camera;
+      sky.setView({...prefs,scene:shot.scene},true);
+      sky.load(piece);
+      shot.next=0;
+    }
+    function close(shot) {
+      if(!shot.sky) return;
+      shot.sky.dispose();
+      shot.view.width=shot.view.height=1;
+      shot.sky=shot.view=null;
+    }
+    function paint(shot,time,opacity,scale) {
+      if(!shot.sky) open(shot);
+      const {sky,view,scene}=shot;
+      while (shot.next<next) {
+        const e=events[shot.next++];
+        if(e.time>time-5.2) sky.flash(e.id,!!e.loop,e.time*1000,e);
+      }
+      const dt=time-shot.at;
+      const travel=!tour?time:scene==='galaxy'?8+dt*1.86:scene==='planet'?1+dt*1.53:time;
+      if(tour&&!sky.motion.matches) {
+        if(scene==='galaxy') {
+          sky.aimAt.x=.83*Math.cos(dt*.35);
+          sky.aimAt.y=-.12+.31*Math.sin(dt*.55);
+          sky.aimAt.zoom=1.02+.14*Math.sin(.28*dt-.7);
+        } else if (scene==='planet') {
+          sky.aimAt.y=.32*Math.sin(dt*.48-.96);
+          sky.aimAt.zoom=.85+.25*(.5+.5*Math.sin(.46*dt-1.42));
+        } else if (scene==='aurora') {
+          sky.aimAt.x=.67*Math.sin(.28*dt-1);
+          sky.aimAt.zoom=1+.09*Math.sin(.29*dt-.68);
+        }
+      }
+      sky.draw(time*piece.bpm/60,travel,time*1000);
+      c.save();
+      c.globalAlpha=opacity;
+      c.translate(w*.5,h*.5);
+      c.scale(scale,scale);
+      c.translate(-w*.5,-h*.5);
+      if(scene==='orbits')c.drawImage(background,0,0);
+      c.drawImage(view,0,shot.top);
+      c.restore();
+    }
     function draw(time) {
       if (time<previous) {
-        levels.clear(); sky.clear(); next=0;
+        levels.clear();next=0;
+        for(const shot of shots) {
+          shot.sky?.clear();
+          shot.next=0;
+        }
       }
       previous=time;
+      if(reserve&&performance.now()-reserved>900){reserve();reserved=performance.now();}
       while (next<events.length && events[next].time<=time+1e-8) {
         const event=events[next++];
-        sky.flash(event.id,!!event.loop,event.time*1000);
         levels.set(event.id,event.time);
       }
-      sky.draw(time*piece.bpm/60,time,time*1000);
-      c.drawImage(background,0,0);
-      c.drawImage(view,0,viewTop);
+      const duration=Math.min(1.33,seconds*.061);
+      let i=0;
+      while(i+1<shots.length&&time>=shots[i+1].at+.32*duration) i++;
+      const a=shots[i],b=shots[i+1];
+      const u=b?Math.max(0,Math.min(1,(time-b.at)/duration+.68)):0;
+      const mix=u*u*u*(10-15*u+6*u*u);
+      for(const s of shots) if(s!==a&&s!==b)close(s);
+      paint(a,time,1,1+mix*.19);
+      if(mix>0) paint(b,time,mix,1+.065*(1-mix));
       if (titled) {
+        if (a.scene!=='orbits'||mix>0) {
+          const shade=c.createLinearGradient(0,.61*h,0,h);
+          shade.addColorStop(0,'#03050a00');shade.addColorStop(1,'#03050aec');
+          c.globalAlpha=a.scene==='orbits'?mix:1;
+          c.fillStyle=shade;c.fillRect(0,0,w,h);
+          c.globalAlpha=1;
+        }
         c.drawImage(lettering,0,0);
         beads(c,piece.planets,levels,w,vertical?1134:687,time);
       }
@@ -142,7 +213,7 @@
         c.globalAlpha=1;
       }
     }
-    return {canvas,draw};
+    return {canvas,draw,dispose:()=>shots.forEach(close)};
   }
   window.OrbitaMovie={create};
 })();

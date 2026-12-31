@@ -1,6 +1,8 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.1
+# Orbita 4.2
+
+**[Fly through the galaxy](https://etcusr.github.io/orbita/en/#galaxy)** · [Northern lights](https://etcusr.github.io/orbita/en/#aurora) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all four scenes with sound · 27 s](https://etcusr.github.io/orbita/examples/voyage.mp4)
 
 **[Start Radio](https://etcusr.github.io/orbita/en/#radio)** · [Ratings and recommendations](#radio)
 
@@ -15,6 +17,21 @@ On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Nigh
 [![Night Line playing in Orbita. Eight planets and their keys light up with the music.](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#night)
 
 Use **RU** or **EN** at the top to change languages. The two editions of the website share one local library, draft, queue and playback position. Your own titles and messages keep their spelling.
+
+## Scenes
+
+[![The orbits, a flight through the galaxy, the rings of Atlas and northern lights above a lake](examples/scenes.png)](https://etcusr.github.io/orbita/examples/voyage.mp4)
+
+Press **C** or open **Scenes** above the keys. **X** changes the view while the music continues. **V** hides the controls. Orbita saves your camera settings separately from the music in this browser.
+
+- On the [orbits](https://etcusr.github.io/orbita/en/#orbits), glints mark where the next notes will sound. Drag a planet around its ring to shift the rhythm.
+- In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and watch planets pass between the spiral arms. Tap the sky to play. From left to right, the sky follows the keys below it.
+- The [planet close-up](https://etcusr.github.io/orbita/en/#planet=5) opens on the rings of Atlas. Drag sideways to spin the globe or vertically to move the light. Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
+- Under the [northern lights](https://etcusr.github.io/orbita/en/#aurora), a village lights up on the far shore of a mountain lake. Each part illuminates a different stretch of sky. Drag along the shore to shift the view.
+
+In the three new scenes, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo, change scenes automatically with each track or reduce motion. Orbita also respects your device’s reduced motion setting.
+
+Postcards and videos keep the selected view. Choose **Export → Video → All four scenes** for a short film with transitions on the beat. The [example with sound](https://etcusr.github.io/orbita/examples/voyage.mp4) uses the final ten bars of Night Line.
 
 ## Radio
 
@@ -128,6 +145,10 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | Y | Open or close Radio |
 | N / Shift + N | Like / Less like this |
 | C in the queue | Enlarge the artwork or return to the list |
+| C outside the queue | Open or close Scenes |
+| X / Shift + X | Go to the next or previous scene |
+| [ / ] | Switch planets silently in close-up |
+| − / + / 0 | Zoom out, zoom in or centre the camera |
 | I | Open or close the instrument panel |
 | O | Switch between the tilted and top views |
 | T | Start or end a take. Playback continues when you finish |
@@ -260,12 +281,16 @@ npm run test:browser
 npm run test:webkit
 python3 -B tests/playthrough.py
 python3 -B scripts/showcase.py
+python3 -B scripts/scenes.py
+python3 -B scripts/scenes.py --video
 ```
 
 - **Browser tests** use Python Playwright and Chromium in fresh offline profiles. They check autoplay, the queue, language switching, draft recovery, keyboard and touch input, the editor, Echo, file transfers and video decoding where the codecs are available. `tests/expression.py` checks individual note edits. Run `npm run check` for the build, Node tests and Chromium tests together.
 - **Full playback** is a separate real-time test in `tests/playthrough.py`. It compares every scheduled Web Audio onset in Night Line against the score through the return to track one. Pass `--program all` for Archive, `--program album` for Before Dawn or `--program windows` for Blue Windows. Add `--english` for the English edition or `--public` to compare the published build with the local file.
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
+
+- `scripts/scenes.py` renders four WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 27-second film. The default destination is `.scratch/scenes`.
 
 ### Render the albums
 

@@ -317,9 +317,14 @@
 #film-preview { display:block; max-width:100%; height:min(29vh,235px); object-fit:contain; object-position:50% }
 .frame-controls,#film-progress,.frame-controls label { display:flex; align-items:center; gap:9px }
 .frame-controls label { cursor:pointer; padding:6px 0; gap:6px }
-#titled { accent-color:var(--gold); width:17px; height:17px; margin:0; cursor:pointer }
+#titled,#tour { accent-color:var(--gold); width:17px; height:17px; margin:0; cursor:pointer }
+.film-labels { font-size:.84rem }
 .frame-controls { justify-content:space-between }
 #aspect { width:46% }
+@media(max-width:391px) {
+  .film-labels { font-size:.76rem }
+  #aspect { width:43% }
+}
 #aspect button { font-size:.8rem; min-height:36px }
 #film-meter { flex:1; min-width:0; accent-color:var(--gold); height:7px }
 #cancel-film { font-size:.82rem; min-height:34px; padding:4px 11px }

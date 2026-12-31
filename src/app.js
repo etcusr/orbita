@@ -187,7 +187,9 @@
       if (resume && wasPlaying) clock.play();
     }
   });
-  const sky=new OrbitaSky($('field'),{
+  const sky=new OrbitaScene($('field'),{
+    strike:id=>perform(planet(id)),running:()=>clock.playing||echo.playing,
+    reserve:()=>{if(!recording)clock.reserve();},camera:()=>camera.save(),
     invalidate,choose:choosePlanet,drag:dragPlanet,toggle:changeHit,blank:()=>closeEditor(),isRecording:()=>recording||echo.active,
     hint(hit) {
       keys.link(hit?.id);
@@ -199,6 +201,11 @@
     }
   });
   sky.names=read('names',true)!==false;
+  const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,
+    strike:id=>perform(planet(id)),before(){
+      closeEditor();closeKey();closeLights();
+      if (roll.zoomed) roll.zoom(false);
+    }});
   const sounds=new OrbitaSounds({
     clock,show,play,score:()=>score,layout:()=>keys.layout,
     hit:p=>audition(p,true,true),muted:()=>!volume,mute:()=>$('mute').click(),
@@ -225,6 +232,7 @@
     for (const id of ['nebula','overhead']) $(id).setAttribute('aria-pressed',sky.view[id]);
   }
   for (const id of ['nebula','overhead']) on(id,()=>{
+    if (sky.alternate) camera.go('orbits');
     setView({...sky.view,[id]:!sky.view[id]});
     write('view',sky.view);
   });
@@ -250,8 +258,8 @@
     raf=0;
     audio.monitor(clock,soundError);
     echo.tick();
-    clock.pulses((id,live,age)=>{
-      sky.flash(id,live,now-age);
+    clock.pulses((id,live,age,event)=>{
+      sky.flash(id,live,now-age,event);
       keys.flash(id,live);
       sounds.flash(id);
     });
@@ -372,7 +380,7 @@
     try {
       await audio.unlock();
       audio.play(ev);
-      sky.flash(p.id,live);
+      sky.flash(p.id,live,performance.now(),ev);
       keys.flash(p.id,live);
       if (dialog.open && $('mapped')) {
         const row=$('mapped').children[score.planets.indexOf(p)]?.firstChild;
@@ -382,6 +390,7 @@
   }
   function perform(p) {
     if (!p) return;
+    if (!echo.active) sky.lookAt(p.id);
     if (echo.active) {
       if (echo.phase==='answer' && !p.muted && p.volume) {
         audition(p,false,true);
@@ -546,6 +555,7 @@
       roll.expand(!listening()&&!!score.loop?.notes.length);
     }
     if (selected()) updateEditor();
+    camera.track(listening()?radio.current:null);
     player.refresh();
     saveWork();
     air.update();
@@ -657,6 +667,7 @@
     const p=planet(id);
     if (!p) return;
     if (recording || echo.active || document.body.classList.contains('focused')) { perform(p);return; }
+    sky.lookAt(id);
     if (roll.zoomed) roll.zoom(false);
     if (sky.selected===id) { closeEditor(fromKey);return; }
     closeKey();
@@ -745,9 +756,9 @@
     invalidate();
   }
 
-  function show(title,html) {
+  function show(title,html,keepTake=false) {
     sounds.finish();
-    stopRecording();
+    if(!keepTake)stopRecording();
     closeKey();
     closeLights();
     $('notice').hidden=true;
@@ -759,6 +770,7 @@
   function showHelp() {
     show('Как играть',`
       <div class="instructions">
+        <p><strong>Смените сцену.</strong> Нажмите C, чтобы выбрать вид, или X, чтобы перейти к следующему. Ведите камеру мышью или пальцем. Колесо и щипок меняют масштаб. Коснитесь неба, чтобы сыграть ноту. В крупном плане клавиши 1–8 выбирают планету и сразу играют. Клавиши [ и ] меняют планету без звука.</p>
         <p><strong>Послушайте «Ночную линию».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
         <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Shift + N просит реже играть похожую музыку. Просто пропустить можно стрелкой вправо.</p>
         <p><strong>Продолжите тему.</strong> В радио нажмите «Ещё похожие» рядом с любой пьесой. Новые мелодии унаследуют часть её ритма, настроение и тембры. В настройках радио можно перенести оценки и историю в файл.</p>
@@ -1024,7 +1036,7 @@
   };
 
   function showExport() {
-    OrbitaExport({score,mode:sky.mode,view:sky.view,audio,dialog,modalBody,show,notify});
+    OrbitaExport({score,mode:sky.mode,view:sky.snapshot(),audio,dialog,modalBody,show,notify,reserve:()=>clock.reserve()});
   }
 
   on('help',showHelp);
@@ -1168,6 +1180,7 @@
   document.addEventListener('keydown',e=>{
     if (e.code==='Tab') tabbed=true;
     if (dialog.open) {
+      if (camera.shown) { camera.keyboard(e,tabbed);return; }
       if (sounds.active) {sounds.keyboard(e,tabbed);return;}
       if (air.shown) {air.keyboard(e,tabbed);return;}
       if (player.shown && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.target.matches('input[type=text],select')) {
@@ -1187,7 +1200,7 @@
       return;
     }
     if (e.altKey || e.isComposing || e.target.matches('input[type=text],textarea')) return;
-    const control=e.target.matches('input,select');
+    const control=e.target.matches('input,select')&&!dialog.contains(e.target);
     if (echo.active) {
       if (e.metaKey || e.ctrlKey || keys.handle(e)) return;
       if (e.code==='Space' || e.code==='Enter') {
@@ -1231,6 +1244,7 @@
       return;
     }
     if (e.repeat || (control && tabbed)) return;
+    if (camera.keyboard(e,tabbed)) return;
     if (e.code==='KeyQ') { player.open();return; }
     if (e.code==='KeyY') { air.open();return; }
     if (e.code==='KeyN'&&listening()) { air.vote(e.shiftKey?-1:1);return; }
@@ -1275,6 +1289,7 @@
     return true;
   }
   window.addEventListener('hashchange',()=>{
+    if (camera.link(false)) return;
     if (soundLink()) return;
     const work=location.hash==='#studio';
     clock.advance();
@@ -1305,6 +1320,7 @@
   updateFocusLabel();
   setLights(read('lights','constellation'));
   setView(read('view'),true);
+  camera.init();
   updateVolume(volume);
   updatePlayer();
   const startAt=radio.position;

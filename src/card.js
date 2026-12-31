@@ -21,12 +21,15 @@
       if (!p || p.muted || !p.volume) return;
       try {
         await audio.unlock();
-        audio.play(OrbitaScore.note(score,p,clock.beat));
-        sky.flash(p.id,true);
+        const note=OrbitaScore.note(score,p,clock.beat);
+        audio.play(note);
+        sky.lookAt(p.id);
+        sky.flash(p.id,true,performance.now(),note);
         keys.flash(p.id,true);
       } catch { if(!clock.playing) retry(); }
     }
-    const sky=new OrbitaSky($('field'),{
+    const sky=new OrbitaScene($('field'),{
+      running:()=>clock.playing,reserve:()=>clock.reserve(),strike:id=>hit(score.planets.find(p=>p.id===id)),
       readOnly:true, invalidate, choose:id=>hit(score.planets.find(p=>p.id===id)),
       hint:hit=>keys.link(hit?.id)
     });
@@ -36,8 +39,8 @@
     function draw(now) {
       raf=0;
       audio.monitor(clock,retry);
-      clock.pulses((id,live,age)=>{
-        sky.flash(id,live,now-age);
+      clock.pulses((id,live,age,event)=>{
+        sky.flash(id,live,now-age,event);
         keys.flash(id,live);
       });
       sky.draw(clock.beat,clock.seconds,now);

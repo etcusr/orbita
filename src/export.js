@@ -1,7 +1,7 @@
 /* Each export freezes the score and effect mode at the moment it opens. */
 (function() {
   'use strict';
-  function showExport({score,mode,view:camera,audio,dialog,modalBody,show,notify}) {
+  function showExport({score,mode,view:camera,audio,dialog,modalBody,show,notify,reserve}) {
     const S=window.OrbitaScore;
     const $=id=>document.getElementById(id);
     const piece=S.clone(score);
@@ -21,7 +21,10 @@
             <button data-format="wide" aria-label="Горизонтальный" aria-pressed="true">16:9</button>
             <button data-format="tall" aria-label="Вертикальный" aria-pressed="false">9:16</button>
           </div>
-          <label><input id="titled" type="checkbox" checked>С названием</label>
+          <div class="film-labels">
+            <label><input id="titled" type="checkbox" checked>С названием</label>
+            <label><input id="tour" type="checkbox">Все четыре сцены</label>
+          </div>
         </div>
       </div>
       <div id="greeting" class="grid" hidden>
@@ -45,7 +48,7 @@
     let type='wav', length=30, whole=false, busy=false, vertical=false, preview, profile, job, revision=0;
     const canvas=$('film-preview');
     const active=()=>dialog.open && btn.isConnected;
-    dialog.addEventListener('close',()=>{revision++;job?.abort();},{once:true});
+    dialog.addEventListener('close',()=>{revision++;job?.abort();preview?.dispose?.();},{once:true});
     $('cancel-film').onclick=()=>job?.abort();
     const descriptions={
       wav:'Стереозапись с начала композиции. Звучание планет и реверберация сохранятся. Громкость устройства на запись не влияет.',
@@ -63,6 +66,7 @@
       const version=++revision;
       const current=()=>version===revision && type==='video' && active();
       const width=vertical?720:1280, height=vertical?1280:720;
+      preview?.dispose?.();
       preview=profile=null;
       btn.disabled=true;
       btn.textContent='Готовлю кадр…';
@@ -79,9 +83,11 @@
         }
         canvas.width=width;
         canvas.height=height;
-        const view=await OrbitaMovie.create({piece,canvas,events:timeline(),seconds:length,mode,camera,titled:$('titled').checked});
-        if (!current()) return;
-        view.draw(2.6);
+        const tour=$('tour').checked;
+        const view=await OrbitaMovie.create({piece,canvas,events:timeline(),seconds:length,mode,camera,
+          titled:$('titled').checked,tour,reserve});
+        if (!current()) {view.dispose();return;}
+        view.draw(tour?length*.34:2.6);
         preview=view;
         profile=codec;
         const format=codec.ext==='mp4'?'MP4':'WebM';
@@ -119,6 +125,8 @@
         b.setAttribute('aria-pressed',!whole&&Number(b.dataset.seconds)===length);
       }
       if (film) return prepare();
+      preview?.dispose?.();
+      preview=null;
       btn.innerHTML=icon('download',17)+({wav:'Скачать WAV',mid:'Скачать MIDI',json:'Скачать систему',html:'Скачать открытку'})[type];
     }
     for (const b of $('formats').children) b.onclick=()=>{ if (!busy) { type=b.dataset.type; options(); } };
@@ -134,7 +142,7 @@
       for (const item of $('aspect').children) item.setAttribute('aria-pressed',String(item===b));
       options();
     };
-    $('titled').onchange=options;
+    $('titled').onchange=$('tour').onchange=options;
     options();
     btn.onclick=async()=>{
       if (busy || (type==='video'&&(!profile||!preview))) return;

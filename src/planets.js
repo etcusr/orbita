@@ -254,8 +254,8 @@
     return { ...sprite, profile, coords: Float32Array.from(coords) };
   }
 
-  function create(kind) {
-    const { tilt, s, period, w, d, haze, accent } = bodies[kind];
+  function create(kind, config = bodies[kind]) {
+    const { tilt, s, period, w, d, haze, accent } = config;
     const c = Math.sqrt(1 - s * s);
     // A clear two-pixel gutter keeps the transformed outline round: otherwise
     // the browser clamps the outer texel at the four sides of the sprite.
@@ -392,6 +392,10 @@
   function draw(ctx, kind, x, y, radius, lightX, lightY, timeSeconds = 0) {
     if (!cache.has(kind)) cache.set(kind, create(kind));
     const body = cache.get(kind);
+    drawBody(ctx, body, x, y, radius, lightX, lightY, timeSeconds / body.period);
+  }
+
+  function drawBody(ctx, body, x, y, radius, lightX, lightY, turns) {
     const { ring, tilt } = body;
     const lz = .36 + .20 * lightY;
     const k = Math.sqrt(1 - lz * lz);
@@ -399,7 +403,7 @@
     const ly = k * (Math.cos(tilt) * lightY - Math.sin(tilt) * lightX);
     // Keep even the coarsest level's half-texel offset positive across a
     // full retrograde turn, so integer truncation always rounds down.
-    const spin = 2 + (timeSeconds / body.period) % 1;
+    const spin = 2 + turns % 1;
     if (body.spin !== spin || body.lx !== lx || body.ly !== ly) {
       shade(body, lx, ly, lz, spin);
       body.spin = spin;
@@ -409,8 +413,9 @@
     ctx.save();
     ctx.translate(x, y);
     // Thin sunward scattering outside the physical limb.
-    const dx = lightX * radius * .12, dy = lightY * radius * .12;
-    const glow = ctx.createRadialGradient(dx, dy, radius * .87, dx, dy, radius * 1.28);
+    const close = body.d > 256, drift = radius * (close ? .047 : .12);
+    const dx = lightX * drift, dy = lightY * drift;
+    const glow = ctx.createRadialGradient(dx, dy, radius * (close ? .945 : .87), dx, dy, radius * (close ? 1.069 : 1.28));
     glow.addColorStop(0, body.accent + 'a7');
     glow.addColorStop(.12, body.accent + '46');
     glow.addColorStop(.42, body.accent + '10');
@@ -418,11 +423,12 @@
     ctx.fillStyle = glow;
     const alpha = ctx.globalAlpha;
     ctx.globalAlpha *= .15 + body.haze * .85;
-    ctx.fillRect(-radius * 1.4, -radius * 1.4, radius * 2.8, radius * 2.8);
+    const sky = radius * (close ? 1.12 : 1.4);
+    ctx.fillRect(-sky, -sky, sky * 2, sky * 2);
     ctx.globalAlpha = alpha;
     ctx.rotate(tilt);
     const scale = 2 * radius / body.d;
-    ctx.imageSmoothingQuality = 'medium';
+    ctx.imageSmoothingQuality = close ? 'low' : 'medium';
     const reach = radius + 2 * scale;
     ctx.drawImage(body.canvas, -reach, -reach, 2 * reach, 2 * reach);
     if (ring) {
@@ -432,5 +438,562 @@
     ctx.restore();
   }
 
-  window.PlanetArt = { draw, color: kind => bodies[kind].accent };
+  // A close view uses the same axis, phase, palette and ring plane as the
+  // miniature. Bake one seamless world map per body. Only its projection
+  // and lighting need to change while the camera and planet are moving.
+  function impacts(width) {
+    const rng = random(6973);
+    const height = width / 2;
+    const pixels = new Uint8ClampedArray(width * height * 2);
+    pixels.fill(128);
+    // Impact basins and their smaller satellites at several longitudes.
+    const debris = new Float32Array(64);
+    const basins = [[.211, .478, .032], [.17, .243, .017], [.137, .694, .015], [.895, .601, .036],
+      [.513, .524, .026], [.426, .331, .013], [.643, .326, .026], [.732, .659, .019]];
+    for (let i = 0; i < 4200; i++) {
+      const [x0p, y0p, radius] = basins[i] || [rng(), .5 + .31 * Math.asin(1.86 * rng() - .93),
+        .035 / (i + 1) ** .46 * (.69 + .5 * rng())];
+      const r = width * radius, cx = x0p * width, cy = y0p * height;
+      const stretch = Math.sin(Math.PI * cy / height);
+      const depth = 19 * Math.min(4.5, (r * 155 / width) ** .76);
+      const age = rng(), limit = (r < 3.5 ? 1.54 : 1.51 + 1.48 * age) * r;
+      for (let j = 0; j < debris.length; j++) debris[j] = rng();
+      const x0 = Math.floor(cx - limit / stretch), x1 = cx + limit / stretch;
+      const y1 = Math.min(height, cy + limit);
+      for (let y = Math.max(0, Math.floor(cy - limit)); y < y1; y++) {
+        const v = (y - cy) / r;
+        for (let x = x0; x < x1; x++) {
+          const u = (x - cx) * stretch / r;
+          const d = Math.sqrt(u * u + v * v);
+          if (d >= limit / r) continue;
+          const p = 2 * (y * width + (x + width) % width);
+          const wall = (1 - smooth(1, 1.41, d)) * smooth(.75, .99, d);
+          const bowl = 1 - smooth(.54 + .12 * age, .96, d);
+          const peak = (1 - smooth(.038, .263, d)) * smooth(5, 25, r);
+          const ejecta = (1 - smooth(1, 3, d)) * smooth(.93, 1.06, d);
+          const ray = d < .93 ? 0 : debris[(Math.atan2(u, v) / TAU * 64 + 64) & 63];
+          pixels[p] += depth * (.47 * wall - bowl + .55 * peak);
+          pixels[p + 1] += 38 * wall - 17 * bowl + 22 * peak + 68 * ejecta * ray * ray * age;
+        }
+      }
+    }
+    return new Uint8Array(pixels.buffer);
+  }
+
+  function iceProfile() {
+    const rng = random(209), data = new Uint8ClampedArray(1024 * 4);
+    for (let i = 0; i < 1024; i++) {
+      const r = 1 + (i + .5) * 1.25 / 1024;
+      if (r < inner || r > outer) continue;
+      const band = r < 1.36 ? .22 : r < 1.77 ? .94 : r < 1.85 ? .018 : r < 2.10 ? .73 : .14;
+      const depth = band * (.79 + .15 * Math.sin(r * 101) + .21 * rng() + .12 * Math.cos(r * 48));
+      const gap = smooth(0, .014, Math.abs(r - 2.033)) * smooth(0, .009, Math.abs(r - 1.555));
+      const tint = .91 + .08 * Math.cos((r - 1.55) * 11) + .13 * smooth(1.86, 2.08, r);
+      const frost = .66 + .3 * depth + .11 * rng();
+      data[4 * i] = 255 * frost;
+      data[4 * i + 1] = (162 + 68 * tint) * frost;
+      data[4 * i + 2] = 198 * tint * frost;
+      data[4 * i + 3] = 255 * depth * gap;
+    }
+    return new Uint8Array(data.buffer);
+  }
+
+  function closeup() {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, failIfMajorPerformanceCaveat:true,
+      stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
+    if (!gl || !gl.createShader) return null;
+    // Baking a high-resolution relief map in emulated WebGL can block
+    // the audio scheduler. The canvas renderer has a much cheaper startup.
+    const info=gl.getExtension('WEBGL_debug_renderer_info');
+    if (info&&/swiftshader|llvmpipe|software renderer/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))) {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return null;
+    }
+    function compile(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      return shader;
+    }
+    const vertex = compile(gl.VERTEX_SHADER, `#version 300 es
+      out vec2 uv;
+      void main() {
+        uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+        gl_Position = vec4(uv * 2. - 1., 0., 1.);
+      }`);
+    function program(source, uniforms) {
+      const fragment = compile(gl.FRAGMENT_SHADER, source);
+      const p = gl.createProgram();
+      gl.attachShader(p, vertex);
+      gl.attachShader(p, fragment);
+      gl.linkProgram(p);
+      gl.deleteShader(fragment);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+      const result = { p };
+      for (const name of uniforms.split(' ')) result[name] = gl.getUniformLocation(p, name);
+      return result;
+    }
+    const bake = program(`#version 300 es
+      precision highp float;
+      precision highp sampler3D;
+      in vec2 uv;
+      out vec4 map;
+      uniform sampler3D volume;
+      uniform sampler2D pits;
+      uniform int kind;
+      const float pi = 3.14159265;
+
+      vec4 field(vec3 p) {
+        vec3 q = fract(p);
+        q = q * q * (3. - 2. * q);
+        return textureLod(volume, (floor(p) + q + .5) / 32., 0.) * 2. - 1.;
+      }
+      vec3 sphere(vec2 t) {
+        vec2 a = (t - .5) * vec2(2. * pi, pi);
+        return vec3(sin(a.x) * cos(a.y), sin(a.y), cos(a.x) * cos(a.y));
+      }
+      vec4 octave(vec3 p) {
+        return field(p) + .55 * field(p.yzx * 2.13) + .31 * field(p.zxy * 4.27);
+      }
+      float sq(float x) { return x * x; }
+
+      // Tangential displacement around the eye, tapering to zero at the rim.
+      float cyclone(inout vec2 t, vec2 eye, vec2 radius, float turns) {
+        vec2 q = vec2(fract(t.x - eye.x + .5) - .5, t.y - eye.y) / radius;
+        float r = length(q);
+        if (r < 2.) {
+          float a = turns * sq(1. - smoothstep(.05, 2., r));
+          t = eye + radius * mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+        }
+        return r;
+      }
+
+      void main() {
+        vec3 seed = vec3(9.4, 7.3, 5.1) * float(kind + 2);
+        if (kind == 4 || kind == 6) {
+          bool giant = kind == 4;
+          vec2 t = uv;
+          vec4 gust = octave(sphere(t) * 58. + seed);
+          t += vec2(.00067, .0011) * gust.xy;
+          float eye = giant ? cyclone(t, vec2(.443, .355), vec2(.046, .044), -4.7)
+                            : cyclone(t, vec2(.513, .547), vec2(.038, .049), 5.3);
+          float v1 = cyclone(t, vec2(.783, .636), vec2(.03, .038), 4.8);
+          float v2 = cyclone(t, vec2(.099, .410), vec2(.016, .024), -4.6);
+          float v3 = cyclone(t, vec2(.389, .640), vec2(.011, .017), 4.);
+          float fleck = min(v1, min(v2, v3));
+          vec3 n = sphere(t), p = n * 4.1 + seed;
+          vec4 curls = octave(p), wind = octave(p * 4.7 + 1.7 * curls.xyz);
+          vec4 flow = octave(p * 16.8 + 1.2 * wind.xyz);
+          float y = .5 + .5 * n.y + (1. - abs(n.y) * .81)
+            * (.011 * curls.y + .006 * wind.z + .0022 * flow.w);
+          vec3 bands = vec3(2.8 * n.x, 19. * y, 2.8 * n.z) + seed;
+          float jet = sin(y * (giant ? 70. : 53.) + 1.8 * sin(15. * y));
+          float low = octave(bands).x;
+          float silk = octave(bands * vec3(3.2, 5.8, 3.2)).y;
+          float wisps = octave(bands * vec3(7.5, 15., 7.5)).z;
+          float storm = 1. - smoothstep(.46, 1.05, eye);
+          float crest = 1. - smoothstep(.02, .26, abs(eye - 1.));
+          float haze = smoothstep(.73, 1., abs(n.y));
+          float tint = .57 + .218 * jet + .179 * low + .129 * silk + .074 * wisps
+            + .055 * wind.x + .038 * flow.y + .14 * crest + .24 * (1. - smoothstep(.15, .95, fleck));
+          tint = mix(tint, .284 + .141 * curls.z + .172 * silk + .078 * flow.z + gust.z * .066, .68 * storm);
+          map = vec4(mix(tint, .39 + .043 * wind.y, haze * .66), storm, .5 + .36 * wisps, crest);
+        } else if (kind == 2 || kind == 3) {
+          bool ocean = kind == 3;
+          vec2 t = uv;
+          vec4 jet = octave(sphere(t) * 45. + seed);
+          t += jet.xy * vec2(.00082, .00148);
+          float a = cyclone(t, ocean ? vec2(.522, .482) : vec2(.442, .375),
+            vec2(.038, .078), ocean ? 5.5 : -5.9);
+          float b = cyclone(t, vec2(.241, .584), vec2(.046, .082), -4.3);
+          cyclone(t, vec2(.81, .335), vec2(.032, .059), 3.2);
+          float turn = min(a, b);
+          vec3 s = sphere(uv), n = sphere(t);
+          vec3 p = s * 3.4 + seed;
+          vec4 rocks = octave(p);
+          vec4 bed = octave(3.5 * p + .85 * rocks.xyz);
+          vec4 reef = octave(19. * p + 1.9 * bed.xyz);
+          float shelf = .53 * rocks.x + .27 * bed.z + .11 * reef.w;
+          float tint = .41 + .49 * shelf + .16 * bed.x + .08 * reef.z;
+          tint += .35 * (1. - smoothstep(.03, .143, abs(shelf - .319)));
+          float land = smoothstep(.38, .447, shelf);
+          vec3 q = n * 4.1 + .83 * seed;
+          vec4 wind = octave(q), billow = octave(q * 3.5 + 1.28 * wind.xyz);
+          vec4 plume = octave(q * 12.72 + 1.4 * wind.zxy + 1.1 * billow.yzw);
+          vec4 vapor = octave(q * 41.3 + .83 * plume.xyz);
+          float pole = smoothstep(.86, 1., abs(s.y));
+          float air = .49 * wind.x + .43 * billow.y + .29 * plume.z + .14 * vapor.x + .63 * pole;
+          float eyewall = 1. - smoothstep(.016, .25, abs(turn - .231));
+          float spiral = sin(33. * (t.x + t.y) + 1.3 * wind.z);
+          air += .34 * eyewall + (.21 + .23 * spiral) * (1. - smoothstep(.15, .95, turn)) + .046 * jet.z;
+          float cover = smoothstep(-.075, .72, air) * smoothstep(.035, .143, turn);
+          float clouds = cover * (.84 + .12 * vapor.y + .09 * plume.x);
+          float silk = smoothstep(.21, .94, wind.z + .53 * plume.w + .24 * vapor.z);
+          map = vec4(tint, clouds, land, .27 * silk);
+        } else {
+          vec3 s = sphere(uv), p = s * 3.43 + seed;
+          vec4 base = octave(p);
+          vec4 rock = octave(p * 3.2 + base.xyz * .93);
+          vec4 bed = octave(p * 11.6 + rock.yzw * .91);
+          vec4 grit = octave(p * 41.5 + bed.zwx * .71);
+          float shelf = .62 * base.x + .33 * rock.z + .145 * bed.y + .062 * grit.z;
+          float ridge = .71 * base.z + .38 * rock.x + .16 * bed.z + .061 * grit.w;
+          float folds = 1. - abs(rock.w + .43 * bed.z + .122 * grit.x);
+          float h = .46 + .15 * shelf + .076 * folds + .066 * bed.x + .029 * grit.y;
+          float tint = .552 + .346 * shelf + .148 * rock.y + .099 * bed.y + .087 * grit.w;
+          float glow = 0., heat = 0.;
+          if (kind == 1) {
+            float lava = abs(ridge) + .065 * max(-.11 - base.w, 0.);
+            float fork = abs(.41 * shelf + .24 * rock.x + .08 * bed.y);
+            float vent = min(lava, fork + .16 * abs(ridge) + .15 * max(0., -rock.y));
+            float size = max(.26, .83 + .67 * base.x + .34 * rock.x);
+            glow = exp2(-vent * 39. / size);
+            heat = exp2(-vent * 8.) * (.68 + .28 * base.x);
+            h += .046 * abs(bed.z) - .126 * heat;
+            tint -= .052 + .31 * glow;
+          } else {
+            float stretch = max(.18, length(s.xz));
+            vec2 at = uv + vec2(.137 * float(kind), 0.)
+              + (.0021 * rock.xy + .00095 * bed.zw + .00026 * grit.xw) / vec2(2. * stretch, 1.);
+            vec2 bowls = texture(pits, at).rg - .502;
+            float impact = (kind == 5 ? 1. : kind == 0 ? .79 : .29) * smoothstep(.16, .36, stretch);
+            float basin = 1. - smoothstep(-.34, -.07, shelf);
+            if (kind == 5) {
+              float plains = 1. - smoothstep(-.194, -.048, shelf + .119 * base.y);
+              float ejecta = .95 - .75 * max(plains, smoothstep(.03, .14, abs(bowls.x)));
+              h = .46 + .106 * shelf + .07 * folds + (.045 * bed.x + .014 * grit.y) * ejecta;
+              tint = .586 + .156 * shelf + .062 * rock.z + .115 * bed.y + .073 * grit.w - .146 * plains;
+            } else if (kind == 7) {
+              float mesa = smoothstep(-.08, .11, ridge);
+              float cliff = 1. - smoothstep(.01, .144, abs(ridge));
+              h = h * .57 + .192 + .152 * mesa - .081 * cliff;
+              tint = .68 * tint + .285 * mesa - .147 * cliff + .034 * sin(41. * ridge);
+            } else {
+              float dunes = .5 + .5 * sin(21. * (shelf - .16 * bed.z) + 1.9 * sin(8. * ridge));
+              tint += .089 * dunes - .154 * basin;
+              h = .46 + .177 * shelf + .049 * rock.z + .026 * bed.y + .009 * grit.y + .038 * dunes;
+            }
+            h += impact * bowls.x;
+            tint += impact * bowls.y;
+          }
+          map = vec4(tint, h, glow, heat);
+        }
+      }`, 'kind volume pits');
+    const view = program(`#version 300 es
+      precision highp float;
+      precision highp sampler3D;
+      in vec2 uv;
+      out vec4 color;
+      uniform sampler2D world, palette, ice;
+      uniform sampler3D volume;
+      uniform int kind;
+      uniform vec3 light, phase, size, air;
+      uniform vec2 axis;
+      uniform float haze;
+      const float tau = 6.283185307;
+      float sat(float v) { return clamp(v, 0., 1.); }
+      vec3 toAxis(vec3 v) {
+        return vec3(v.x, v.y * axis.y - v.z * axis.x, dot(v.yz, axis));
+      }
+      vec2 coords(vec3 n) {
+        return vec2(atan(n.x, n.z) / tau + phase.x, asin(clamp(n.y, -1., 1.)) * 2. / tau) + .5;
+      }
+      vec4 ring(float r, float width) {
+        return textureLod(ice, vec2((r - 1.) * .8, .5), log2(max(1., 819.2 * width)));
+      }
+
+      // Both shadows follow the same finite light source. Intersect the ray
+      // through the atmosphere with the equatorial plane to sample its opacity.
+      float shadeRing(vec3 n, float mu, float north) {
+        float angle = abs(north);
+        if (mu < -.18 || north * n.y >= 0. || angle < .004) return 1.;
+        float t = -n.y / north;
+        if (t > 3.) return 1.;
+        float r = sqrt(max(0., 1. + t * (2. * mu + t)));
+        float penumbra = min(.94, (.004 + .033 * t) / (.03 + angle));
+        // The border mip texels contain ice. Taper their footprint explicitly
+        // so edge clamping never extends the shadow beyond the outer ring.
+        float falloff = smoothstep(1.16 - .5 * penumbra, 1.16, r)
+          * (1. - smoothstep(2.19, 2.19 + .52 * penumbra, r));
+        float mask = ring(r, penumbra).a * falloff;
+        return 1. - .89 * smoothstep(.005, .125, angle) * mask / (.43 + .57 * (angle + mask * (1. - angle)));
+      }
+
+      vec4 rings(vec2 at, float north) {
+        vec3 p = vec3(at, at.y * axis.y / axis.x);
+        float r = length(p);
+        if (r < 1.1 || r > 2.225) return vec4(0.);
+        float width = size.z * length(vec2(at.x, at.y / (axis.x * axis.x))) / r;
+        vec4 dust = ring(r, width);
+        float d = dot(p, light);
+        float edge = .013 + .024 * max(0., -d);
+        float day = d > 0. ? 1. : smoothstep(1. - edge, 1. + edge, length(p - d * light));
+        vec3 flux = vec3(.083, .084, .103) + day * (.625 + .376 * sqrt(abs(north)));
+        float grains = textureLod(volume, p * 13.6, 0.).x;
+        vec3 tint = dust.rgb * flux * (.891 + .224 * grains);
+        return vec4(tint * dust.a, dust.a);
+      }
+
+      vec3 shade(vec3 p, float north) {
+        vec3 n = toAxis(p), sun = toAxis(light);
+        vec2 at = coords(n);
+        float stretch = max(.022, length(n.xz));
+        float resolution = float(textureSize(world, 0).x);
+        float lod = max(0., log2(resolution * size.z / (tau * max(.015, min(stretch, p.z)))));
+        vec4 tex = textureLod(world, at, lod);
+        vec3 east = vec3(n.z, 0., -n.x) / stretch, up = cross(n, east);
+        vec3 xyz = vec3(dot(n.xz, phase.zy), n.y, n.z * phase.z - n.x * phase.y);
+        vec4 grain = textureLod(volume, xyz * 15., max(0., log2(size.z * 420.))) - .5;
+        float mu = dot(p, light), diffuse = mu;
+        float day = smoothstep(-.135, .129, mu);
+        float direct = kind == 4 ? shadeRing(n, mu, north) : 1.;
+        float tint = tex.r;
+        bool sea = kind == 2 || kind == 3;
+        bool gas = kind == 4 || kind == 6;
+        float cloud = 0., silk = 0., shine = 0., occult = 1.;
+        vec3 fire = vec3(0.);
+        if (sea) {
+          // Separate intersections with ocean and cloud deck give parallax at
+          // the limb. A short ray toward the star places the cloud shadow.
+          vec3 deck = toAxis(vec3(p.xy, sqrt(p.z * p.z + .01405)) / 1.007);
+          vec4 cover = textureLod(world, coords(deck), lod);
+          vec2 shift = vec2(dot(east, sun) / stretch, 2. * dot(up, sun)) * .007 / (tau * max(.12, mu));
+          float shadow = textureLod(world, at + shift, lod + .62).g;
+          cloud = sat(cover.g * 1.18 + grain.z * .134 * cover.g);
+          silk = cover.a;
+          occult = 1. - .52 * shadow;
+          tint = mix(tint, .36 + .41 * tint + .08 * grain.x, tex.b);
+          float h = sat(dot(p, normalize(light + vec3(0., 0., 1.))));
+          float sunDisk = pow(h, 92.) + .74 * pow(h, 470.);
+          shine = (1. - .96 * tex.b) * (.79 + .42 * grain.y) * (.138 * pow(h, 17.) + .57 * sunDisk);
+        } else if (gas) {
+          tint += .024 * grain.y + .012 * (tex.b - .5);
+          if (kind == 6) tint -= .138 * tex.g;
+        } else {
+          // Sample both slopes and a short horizon ray. The latter lets the
+          // crater wall shadow its floor instead of shading the floor as a bump.
+          vec2 d = vec2(max(1.42, exp2(lod)) / resolution, 0.);
+          float x0 = textureLod(world, at - d, lod).g, x1 = textureLod(world, at + d, lod).g;
+          float y0 = textureLod(world, at - 2. * d.yx, lod).g, y1 = textureLod(world, at + 2. * d.yx, lod).g;
+          vec2 slope = vec2(x0 - x1, y0 - y1) * (kind == 5 ? 5.2 : 3.21) + grain.xy * .148;
+          vec3 normal = normalize(n + east * slope.x + up * slope.y);
+          diffuse = dot(normal, sun);
+          float cavity = max(0., (x0 + x1 + y0 + y1) * .25 - tex.g);
+          occult = (1. - min(.46, 3.9 * cavity)) * (.68 + .32 * smoothstep(-.2, .28, diffuse));
+          if (kind != 1) {
+            vec2 ray = vec2(dot(east, sun) / stretch, 2. * dot(up, sun)) / tau;
+            float nearWall = textureLod(world, at + .013 * ray, max(lod, 1.)).g;
+            float farWall = textureLod(world, at + .052 * ray, max(lod, 2.)).g;
+            float horizon = max(nearWall - tex.g, (farWall - tex.g) * .25);
+            occult *= .39 + .61 * smoothstep(-.068, .092, mu + .065 - 1.53 * horizon);
+          }
+          tint += .119 * grain.w;
+          if (kind == 1) {
+            float coals = tex.b * (1.64 + .43 * grain.z);
+            fire = vec3(.57, .091, .009) * tex.a + vec3(1., .314, .022) * coals
+              + vec3(.35, .43, .22) * coals * coals;
+          }
+        }
+
+        vec3 base = textureLod(palette, vec2(tint, (float(kind) + .5) / 8.), 0.).rgb;
+        if (kind == 4) base *= vec3(1. + .04 * tex.g, 1. - .26 * tex.g, 1. - .22 * tex.g);
+        if (sea) {
+          vec3 land = kind == 3 ? vec3(.26, .527, .534) : vec3(.47, .836, .67);
+          base = mix(base, land * (.68 + tex.r * .46), tex.b);
+          base = base * occult + vec3(1., .969, .86) * shine;
+          vec3 vapor = kind == 3 ? vec3(1., .996, .968) : vec3(1., .96, .827);
+          base = mix(base, vapor, cloud);
+          base = mix(base, vec3(.885, .967, 1.), silk * .65);
+          occult = 1.;
+        }
+
+        float ambient = .086 + .032 * p.z;
+        float energy = sqrt(max(.003, diffuse + .067));
+        float flux = (.96 * energy + .023) * day * direct * occult;
+        vec3 night = base * vec3(.80, .91, 1.12) * ambient + vec3(.002, .007, .023);
+        vec3 dusk = vec3(1.07, .74, .55) * (1. - smoothstep(-.045, .28, mu));
+        vec3 surface = night + base * flux * (vec3(.973, .989, 1.) + dusk * vec3(.105, -.06, -.19));
+        float rim = 1. - p.z, edge = rim * rim * rim;
+        float scatter = .096 * rim * day + edge * (.17 + .517 * day) + .13 * edge * edge;
+        vec3 atmosphere = mix(vec3(.37, .646, 1.), air, .445);
+        return surface + fire + atmosphere * ((.118 + .877 * haze) * scatter * (.48 + .52 * direct));
+      }
+
+      void main() {
+        vec2 at = (uv - .5) * size.xy * size.z * vec2(1., -1.);
+        float r = length(at), north = toAxis(light).y;
+        color = vec4(0.);
+        if (r < 1.12) {
+          float sun = smoothstep(-.3, .92, dot(at, light.xy));
+          float altitude = max(0., r - 1.);
+          float halo = .73 * exp(-altitude / (.001 + .009 * haze)) + .24 * exp(-altitude / .033);
+          float alpha = halo * (.083 + .74 * sun) * (.228 + .76 * haze) * (1. - smoothstep(.068, .119, altitude));
+          color = vec4(mix(air, vec3(.51, .722, 1.), .36) * alpha, alpha);
+          if (r < 1. + size.z * .5) {
+            vec3 p = vec3(at, sqrt(max(.00001, 1. - r * r)));
+            float coverage = clamp((1. - r) / size.z + .5, 0., 1.);
+            color = mix(color, vec4(shade(p, north), 1.), coverage);
+          }
+        }
+        if (kind == 4 && abs(at.y) < .54) {
+          vec4 ring = rings(at, north);
+          color = at.y > 0. ? ring + color * (1. - ring.a) : color + ring * (1. - color.a);
+        }
+      }`, 'kind volume world palette ice light axis phase size haze air');
+    gl.deleteShader(vertex);
+
+    const image2D = gl.TEXTURE_2D, image3D = gl.TEXTURE_3D;
+    function bind(unit, target, tex) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(target, tex);
+    }
+    function make(unit, volume, mipmaps, wrap) {
+      const target = volume ? image3D : image2D, tex = gl.createTexture();
+      bind(unit, target, tex);
+      gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(target, gl.TEXTURE_WRAP_T, volume ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return tex;
+    }
+    // Volumetric noise follows the rotating surface, including both poles.
+    const rng = random(31913);
+    make(0, true, true, true);
+    const volume = new Uint8Array(32 ** 3 * 4);
+    for (let i = 0; i < volume.length; i++) volume[i] = rng() * 256;
+    gl.texImage3D(image3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, volume);
+    gl.generateMipmap(image3D);
+    const craters = make(1, false, false, true);
+    gl.texImage2D(image2D, 0, gl.RG8, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, null);
+    make(2, false, true, false);
+    gl.texImage2D(image2D, 0, gl.RGBA8, 1024, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, iceProfile());
+    gl.generateMipmap(image2D);
+    make(3, false, false, false);
+    const colors = new Uint8Array(1024 * 3 * bodies.length);
+    for (let i = 0; i < bodies.length; i++) colors.set(ramp(bodies[i].palette), i * 3072);
+    gl.texImage2D(image2D, 0, gl.RGB8, 1024, 8, 0, gl.RGB, gl.UNSIGNED_BYTE, colors);
+    gl.useProgram(bake.p);
+    gl.uniform1i(bake.volume, 0);
+    gl.uniform1i(bake.pits, 1);
+    gl.useProgram(view.p);
+    gl.uniform1i(view.volume, 0);
+    gl.uniform1i(view.ice, 2);
+    gl.uniform1i(view.palette, 3);
+    gl.uniform1i(view.world, 4);
+    const framebuffer = gl.createFramebuffer(), maps = new Map();
+    const resolution = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384 ? 2560 : 1536;
+    let terrain = false;
+    function activate(kind) {
+      if (!terrain && (kind === 0 || kind === 5 || kind === 7)) {
+        bind(1, image2D, craters);
+        gl.texImage2D(image2D, 0, gl.RG8, 1280, 640, 0, gl.RG, gl.UNSIGNED_BYTE, impacts(1280));
+        terrain = true;
+      }
+      let map = maps.get(kind);
+      if (!map) {
+        if (maps.size === 2) {
+          const first = maps.keys().next().value;
+          map = maps.get(first);
+          maps.delete(first);
+          bind(4, image2D, map);
+        } else {
+          map = make(4, false, true, true);
+          gl.texImage2D(image2D, 0, gl.RGBA8, resolution, resolution / 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, image2D, map, 0);
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Planet map');
+        gl.viewport(0, 0, resolution, resolution / 2);
+        gl.useProgram(bake.p);
+        gl.uniform1i(bake.kind, kind);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.generateMipmap(image2D);
+      } else {
+        maps.delete(kind);
+        bind(4, image2D, map);
+      }
+      maps.set(kind, map);
+    }
+
+    let current, previousX, previousY, previousTurn, previousD;
+    let limit = 1280, slow = 0;
+    return function render(ctx, kind, x, y, radius, lightX, lightY, turns, fixed) {
+      if (gl.isContextLost()) return false;
+      const body = bodies[kind], { tilt, haze, s } = body;
+      const m = ctx.getTransform(), px = radius * Math.hypot(m.a, m.b);
+      const moving = current === kind && (turns !== previousTurn || lightX !== previousX || lightY !== previousY);
+      const d = Math.max(384, Math.min(moving && !fixed ? limit : 1280, Math.ceil(px / 96) * 192));
+      const sample = moving && !fixed && d === previousD && d > 384;
+      const start = sample ? performance.now() : 0;
+      const w = Math.ceil((kind === 4 ? 1.11 : .56) * d) * 2, h = Math.ceil(.56 * d) * 2;
+      if (current !== kind || d !== previousD || moving) {
+        if (current !== kind) activate(kind);
+        if (canvas.width !== w) canvas.width = w;
+        if (canvas.height !== h) canvas.height = h;
+        gl.viewport(0, 0, w, h);
+        gl.useProgram(view.p);
+        const lz = .36 + .20 * lightY, k = Math.sqrt(1 - lz * lz);
+        const lx = k * (Math.cos(tilt) * lightX + Math.sin(tilt) * lightY);
+        const ly = k * (Math.cos(tilt) * lightY - Math.sin(tilt) * lightX);
+        const rgb = parseInt(body.accent.slice(1), 16);
+        gl.uniform1i(view.kind, kind);
+        gl.uniform1f(view.haze, haze);
+        gl.uniform3f(view.air, (rgb >> 16) / 255, ((rgb >> 8) & 255) / 255, (rgb & 255) / 255);
+        gl.uniform2f(view.axis, s, Math.sqrt(1 - s * s));
+        gl.uniform3f(view.light, lx, ly, lz);
+        gl.uniform3f(view.phase, turns, Math.sin(TAU * turns), Math.cos(TAU * turns));
+        gl.uniform3f(view.size, w, h, 2 / d);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        current = kind;
+        previousD = d;
+        previousTurn = turns;
+        previousX = lightX;
+        previousY = lightY;
+      }
+      const scale = 2 * radius / d;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+      ctx.drawImage(canvas, -w * scale / 2, -h * scale / 2, w * scale, h * scale);
+      ctx.restore();
+      // Software WebGL can block on drawImage. Only reduce the moving
+      // projection after repeated slow blits. Paused frames stay full-size.
+      if (sample) {
+        const elapsed = performance.now() - start;
+        if (elapsed < 12) slow = 0;
+        else if (++slow >= 3) {
+          limit = Math.max(384, Math.round(d * Math.sqrt(8 / elapsed) / 64) * 64);
+          slow = 0;
+        }
+      }
+      return true;
+    };
+  }
+
+  let gpu, cpuBody;
+  // Radius is the globe, in caller units. The atmosphere fades by 1.12 R.
+  // Atlas has an inclined equatorial ring out to 2.19 R. Positive phase
+  // (radians) carries a surface feature leftward along the local equator.
+  function portrait(ctx, kind, x, y, radius, lightX, lightY, rotation = 0, fixed = false) {
+    if (!(radius > 0) || !bodies[kind]) return;
+    const length = Math.hypot(lightX, lightY);
+    lightX = length ? lightX / length : -1;
+    lightY = length ? lightY / length : 0;
+    const turns = rotation / TAU % 1;
+    try {
+      if (gpu === undefined) gpu = closeup();
+      if (gpu && gpu(ctx, kind, x, y, radius, lightX, lightY, turns, fixed)) return;
+    } catch (error) {
+      console.warn('Using the software planet renderer', error);
+      gpu = null;
+    }
+    if (cpuBody?.kind !== kind) cpuBody = create(kind, { ...bodies[kind], d: 416, w: 512 });
+    drawBody(ctx, cpuBody, x, y, radius, lightX, lightY, turns);
+  }
+
+
+  window.PlanetArt = { draw, portrait, color: kind => bodies[kind].accent };
 })();

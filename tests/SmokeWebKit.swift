@@ -245,6 +245,24 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     $('air-play').click();
     assert(draft().name==='Созвездие' && station().paused, 'Radio preserves the studio');
     $('dismiss').click();
+    const savedStation=JSON.stringify(station());
+    $('scenes').click();
+    await until(()=>document.querySelectorAll('#gallery img.loaded').length===4, 'Offline scene gallery');
+    $('scene-calm').click();
+    $('scene-galaxy').click();
+    assert($('field').dataset.scene==='galaxy' && $('bodies').hidden, 'Galaxy flight');
+    await new Promise(resolve=>setTimeout(resolve,130));
+    for (const name of ['planet','aurora','orbits']) {
+      $('compact-scenes').click();
+      assert($('field').dataset.scene===name, 'Next camera '+name);
+      if(name==='planet'){
+        const label=$('world-name').textContent;
+        $('world-next').click();
+        assert($('world-name').textContent!==label, 'Change planet');
+      }
+      await new Promise(resolve=>setTimeout(resolve,210));
+    }
+    assert(!$('bodies').hidden && JSON.stringify(station())===savedStation, 'Preserved paused station');
     checkOutput();
     await probe.ctx.close();
     return card;
@@ -267,7 +285,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · Night Line, earlier albums, radio, ratings, seek, cover, sixteen voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · Night Line, earlier albums, radio, ratings, four scenes, seek, cover, sixteen voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     func check(card: String? = nil) {

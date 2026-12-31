@@ -23,7 +23,7 @@ const source = fs.readFileSync(require.resolve('../src/planets.js'), 'utf8');
 vm.compileFunction(source, ['window', 'document'])(window, document);
 const { draw, color } = window.PlanetArt;
 
-function render(id, lightX, seconds, lightY = 0) {
+function render(id, lightX, seconds, lightY = 0, renderer = draw) {
   const layers = [];
   const ctx = {
     globalAlpha: 1,
@@ -33,7 +33,7 @@ function render(id, lightX, seconds, lightY = 0) {
       layers.push({ width, height, data: data.slice() });
     }
   };
-  draw(ctx, id, 0, 0, 48, lightX, lightY, seconds);
+  renderer(ctx, id, 0, 0, 48, lightX, lightY, seconds);
   return layers;
 }
 
@@ -110,5 +110,19 @@ test('The ocean, giant and retrograde moon cross the texture seam continuously',
     assert.deepEqual(frame(0).data, frame(period).data);
     const delta = peakChange(frame(period - 1/240), frame(period + 1/240));
     assert.ok(delta > 0 && delta < 12, 'Change across a turn for ' + id + ' is ' + delta);
+  }
+});
+
+test('Close-ups also work without WebGL, stay periodic and preserve the original miniature', () => {
+  const portrait=window.PlanetArt.portrait;
+  for(let id=0;id<8;id++) {
+    const miniature=render(id,1,0)[0];
+    const frame=(x,angle)=>render(id,x,angle,0,portrait)[0];
+    const initial=frame(1,0);
+    assert.ok(initial.width>miniature.width&&initial.height>miniature.height);
+    assert.ok(contrast(initial)>10&&contrast(frame(-1,0))<-10);
+    assert.notDeepEqual(frame(1,.7).data,initial.data);
+    assert.deepEqual(frame(1,2*Math.PI).data,initial.data);
+    assert.deepEqual(render(id,1,0)[0].data,miniature.data);
   }
 });

@@ -1,0 +1,91 @@
+"""Render the offline gallery and the Night Line film with Orbita's own code."""
+from pathlib import Path
+import argparse
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+CREATE = r"""async () => {
+    await document.fonts.ready;
+    const piece=OrbitaScore.clone(OrbitaNight[0].score);
+    // The coda starts two bars before the final statement of the theme.
+    const start=22*piece.meter;
+    const events=OrbitaScore.events(piece,start,piece.loop.length)
+      .map(e=>({...e,time:(e.beat-start)*60/piece.bpm}));
+    piece.loop.notes=piece.loop.notes.filter(n=>n.beat>=start).map(n=>({...n,beat:n.beat-start}));
+    for(const p of piece.planets)p.offset=(p.offset+start)%p.period;
+    const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+    const save=(blob,name)=>{
+      const url=URL.createObjectURL(blob);
+      Object.assign(document.createElement('a'),{href:url,download:name}).click();
+      setTimeout(()=>URL.revokeObjectURL(url),20000);
+    };
+    const seconds=27;
+    const options={piece,events,seconds,titled:false};
+    window.stills=async()=>{
+      const wall=canvas(1610,910),target=wall.getContext('2d');
+      target.fillStyle='#070a10';target.fillRect(0,0,wall.width,wall.height);
+      const scenes=OrbitaScene.names;
+      for(const [i,scene] of scenes.entries()){
+        const view=await OrbitaMovie.create({...options,camera:{scene,planet:4},canvas:canvas(1280,720)});
+        view.draw([3.74,14.4,4.8,10.5][i]);
+        const x=i%2*810, y=Math.floor(i/2)*460;
+        target.drawImage(view.canvas,x,y,800,450);
+        const thumb=canvas(510,300);
+        const c=thumb.getContext('2d',{alpha:false});
+        c.imageSmoothingQuality='high';
+        c.drawImage(view.canvas,28,0,1224,720,0,0,510,300);
+        window[scene+'Image']=thumb;
+        view.dispose();
+      }
+      window.wall=wall;
+    };
+    window.capture=async name=>{
+      const thumb=name!=='scenes';
+      const source=thumb?window[name+'Image']:wall;
+      const blob=await new Promise(ok=>source.toBlob(ok,thumb?'image/webp':'image/png',.91));
+      if(!blob)throw new Error('Empty image');
+      save(blob,name+(thumb?'.webp':'.png'));
+    };
+    window.film=async()=>{
+      const movie=await OrbitaMovie.create({...options,canvas:canvas(1280,720),tour:true});
+      const wav=await new OrbitaAudio().render(events,seconds,piece.space/100);
+      let last=0;
+      const blob=await OrbitaFilm.render({...movie,wav,seconds,progress(t){
+        if(t>=last+.1){last=t;console.log(Math.round(t*100)+'%');}
+      }});
+      movie.dispose();
+      save(blob,'voyage.'+blob.type.split('/')[1]);
+    };
+    return [events.length,await OrbitaFilm.support(1280,720)];
+}"""
+
+
+def generate(folder, video):
+    folder.mkdir(exist_ok=True,parents=True)
+    with sync_playwright() as pw, pw.chromium.launch(args=['--mute-audio']) as browser:
+        p = browser.new_page(offline=True)
+        p.set_default_timeout(120000)
+        p.on('console', lambda message: print(message.text[:160], flush=True))
+        errors = []
+        p.on('pageerror', lambda e: errors.append(str(e)))
+        p.goto((ROOT/'index.html').as_uri()+'#studio')
+        print(p.evaluate(CREATE), flush=True)
+        names = ['voyage'] if video else ['orbits','galaxy','planet','aurora','scenes']
+        if not video:
+            p.evaluate('stills()')
+        for name in names:
+            with p.expect_download(timeout=300000) as download:
+                p.evaluate('film()') if video else p.evaluate('name=>capture(name)',name)
+            file = download.value
+            out=folder/file.suggested_filename
+            file.save_as(out)
+            print(out,out.stat().st_size,flush=True)
+        assert not errors,errors
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path, nargs='?', default=ROOT/'.scratch'/'scenes')
+    parser.add_argument('--video', action='store_true')
+    args=parser.parse_args()
+    generate(args.folder,args.video)

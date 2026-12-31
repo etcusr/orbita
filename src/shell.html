@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#090c12">
-  <meta name="description" content="Три альбома, 16 инструментов и музыка планет. Подыграйте клавишами 1–8 и запишите свою мелодию.">
+  <meta name="description" content="Музыкальный планетарий с радио, четырьмя анимированными сценами и 16 инструментами. Подыграйте клавишами 1–8 и запишите свою мелодию.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
   <meta property="og:title" content="Орбита · Музыка сфер">
-  <meta property="og:description" content="Слушайте новый альбом «Ночная линия». Выбирайте инструменты и играйте на клавишах под звёздным небом.">
+  <meta property="og:description" content="Летите сквозь галактику под музыку вашего радио. Выбирайте планеты, играйте и снимайте клипы под полярным сиянием.">
   <meta property="og:url" content="https://etcusr.github.io/orbita/">
   <link rel="alternate" hreflang="ru" href="https://etcusr.github.io/orbita/">
   <link rel="alternate" hreflang="en" href="https://etcusr.github.io/orbita/en/">
@@ -78,6 +78,21 @@
           <button id="less" class="square less" aria-keyshortcuts="Shift+N" title="Меньше похожих (Shift + N)" aria-label="Меньше похожих" aria-pressed="false"><i data-icon="less" data-size="17"></i></button>
         </div>
       </section>
+      <div id="viewfinder">
+        <button id="scenes" class="with-icon pill" aria-label="Сцены" title="Сцены (C) · Следующая сцена (X)" aria-haspopup="dialog" aria-keyshortcuts="C">
+          <i data-icon="scenery" data-size="19"></i><span>Сцены</span><i data-icon="down" data-size="14"></i>
+        </button>
+        <div id="world-select" hidden>
+          <button id="world-back" aria-label="Предыдущая планета" title="Предыдущая планета ([)"><i data-icon="left" data-size="15"></i></button>
+          <button id="world-name" aria-live="polite"></button>
+          <button id="world-next" aria-label="Следующая планета" title="Следующая планета (])"><i data-icon="right" data-size="15"></i></button>
+        </div>
+        <div id="world-zoom" hidden>
+          <button id="world-out" aria-label="Отдалить" title="Отдалить (−)"><i data-icon="minus" data-size="15"></i></button>
+          <button id="world-reset" aria-label="Вернуть камеру в центр" title="Вернуть камеру в центр (0)">1×</button>
+          <button id="world-in" aria-label="Приблизить" title="Приблизить (+)"><i data-icon="plus" data-size="15"></i></button>
+        </div>
+      </div>
       <section id="echo-copy" aria-live="polite" hidden>
         <div class="eyebrow"><span id="echo-round"></span></div>
         <h2 id="echo-state"></h2>
@@ -250,6 +265,7 @@
     <div id="compact" hidden>
       <button id="compact-play" class="square" aria-label="Играть"></button>
       <button id="compact-next" class="square" aria-label="Следующая пьеса" title="Следующая пьеса (→)" hidden><i data-icon="next" data-size="18"></i></button>
+      <button id="compact-scenes" class="square" aria-label="Следующая сцена" title="Следующая сцена (X)" aria-keyshortcuts="X"><i data-icon="scenery" data-size="20"></i></button>
       <button id="exit-focus" class="square" title="Показать интерфейс (F)" aria-label="Показать интерфейс"><i data-icon="shrink"></i></button>
     </div>
     <div id="notice" role="status" hidden></div>

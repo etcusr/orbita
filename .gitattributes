@@ -7,5 +7,6 @@
 /assets/fonts/*-OFL.txt -text
 *.ttf binary
 *.png binary
+*.webp binary
 *.mp4 binary
 *.m4a binary

@@ -108,7 +108,56 @@
     ctx.fill();
   }
 
-  function comet(ctx, path, body, note, now, options) {
+  // A note first catches the advancing limb. Short curved flecks turn
+  // around it toward the wake; no free-flying particles need updating.
+  function strike(ctx,body,note,now,scale) {
+    const t=(now-note.start)/note.attack;
+    if (t<0||t>=1) return;
+    const {x,y,r,orbit,color}=body;
+    const size=.49+.51*scale;
+    const a=body.a*TAU;
+    const heading=orbit&&Number.isFinite(a)
+      ? Math.atan2(orbit.ry*Math.cos(a)+(orbit.slope||0)*Math.sin(a),-orbit.rx*Math.sin(a))
+      : -Math.PI*.31;
+    const energy=note.power*(1-t)*(1-t);
+    const reach=1-(1-t)**3;
+    const radius=r+size*(.84+reach*2.7);
+    const hx=x+radius*Math.cos(heading),hy=y+radius*Math.sin(heading);
+    glow(ctx,hx,hy,(note.live?31:21)*size,color,.78*energy);
+    glint(ctx,hx,hy,(note.live?9.6:6.5)*size*(1-t*.54),energy);
+    // A tapered arc, broken up by the little glints travelling along it.
+    ctx.beginPath();
+    for(let i=0;i<34;i++) {
+      const u=(i>16?33-i:i)/8-1;
+      const theta=heading+u*(.65+reach*1.52);
+      const d=radius+size*(i>16?-1:1)*(1-u*u)*1.4;
+      ctx.lineTo(x+d*Math.cos(theta),y+d*Math.sin(theta));
+    }
+    ctx.closePath();
+    ctx.fillStyle='#ffedbf';
+    ctx.globalAlpha=.78*energy;
+    ctx.fill();
+    const count=note.live?12:6;
+    for(let i=0;i<count;i++) {
+      const grain=grains[(note.fleck+i*37)&255];
+      const u=t*(1.46-.61*grain.brightness);
+      if (u>=1) continue;
+      const turn=(i%2?-1:1)*(.13+.29*grain.u+(1-(1-u)**2)*(.48+grain.speed*4.8));
+      const d=radius+size*reach*(2+grain.u*11+grain.v*3);
+      const px=x+d*Math.cos(heading+turn),py=y+d*Math.sin(heading+turn);
+      const alpha=note.power*(1-u*u)*(.58+.39*Math.sin(grain.phase+u*grain.freq));
+      if (i%4===0) glint(ctx,px,py,(1.8+2.6*grain.u)*size,alpha);
+      else {
+        const w=grain.size*size*1.3;
+        ctx.globalAlpha=alpha;
+        ctx.fillStyle=i%3?'#ffe9b1':color;
+        ctx.fillRect(px-w*.5,py-w*.5,w,w);
+      }
+    }
+  }
+
+
+  function comet(ctx, path, body, note, now, options, balance) {
     const {cx, cy, scale} = options;
     const {r, color} = body;
     const {live, start, born, offset} = note;
@@ -116,7 +165,7 @@
     const age = (now - born) / 1000;
     const life = (now - start) / note.duration;
     const size = .32 + .68 * scale;
-    const length = (live ? 355 : 275) * scale;
+    const length = (live ? 332 : 275) * scale * (note.drum ? .73 : 1);
     const growth = .14 + .86 * (1 - (1 - clamp(age / .84)) ** 3);
     const shimmer = age * 3.2 + offset;
     const fade = (1 - life) ** 2;
@@ -134,9 +183,9 @@
     light.addColorStop(.70, '#ffbe6e91');
     light.addColorStop(1, '#ffbf6900');
 
-    const strength = fade * (live ? 1.24 : 1);
+    const strength = fade * (live ? 1.18 : 1) * note.power * balance;
     glow(ctx, body.x, body.y, r + (live ? 54 : 36) * size, color, .38 * bloom);
-    glow(ctx, head.x, head.y, (live ? 36 : 27) * size, color, .59 * fade);
+    glow(ctx, head.x, head.y, (live ? 36 : 27) * size, color, .59 * fade * note.power);
     ribbon(ctx, path, 13.5, .23, wash, .036 * strength, .48);
     ribbon(ctx, path, 10.1, .32, wash, .043 * strength, .37);
     ribbon(ctx, path, 7, .19, wash, .064 * strength, .27);
@@ -150,8 +199,8 @@
 
     // Independent velocities and lifetimes make the dust drift even if
     // playback stops at the exact moment the note is struck.
-    const count = Math.ceil((live ? 235 : 149) * Math.min(1, size));
-    const tail = (1 - life) * (1 - life * life) * (.13 + .87 * ease(age / .26));
+    const count = Math.ceil((live ? 169 : 132) * Math.min(1, size));
+    const tail = balance * note.power * (1 - life) * (1 - life * life) * (.13 + .87 * ease(age / .26));
     const spread = size * (live ? 1.3 : 1) * (.30 + .70 * ease(age / .48));
     for (let i = 0; i < count; i++) {
       const grain = grains[(i + offset) & 255];
@@ -195,7 +244,7 @@
     ctx.lineTo(x + d * tx, y + d * ty);
   }
 
-  function link(ctx, a, b, event, now, options) {
+  function link(ctx, a, b, event, now, options, balance) {
     const {cx, cy, radius, scale} = options;
     const size = .5 + .5 * scale;
     const dx = b.x - a.x, dy = b.y - a.y;
@@ -208,7 +257,7 @@
     const travel = 220 + 400 * clamp(d / (770 * scale));
     const wave = clamp(age / travel);
     const alpha = (1 - ease((age - 160) / (LINK_MS - 160))) * ease(d / (55 * size));
-    const power = alpha * (event.live ? 1 : .79);
+    const power = alpha * balance * (event.live ? .96 : .79);
     const ink = ctx.createLinearGradient(x, y, x + d * tx, y + d * ty);
     ink.addColorStop(0, a.color);
     ink.addColorStop(.27, '#ffedba');
@@ -259,13 +308,19 @@
 
     // Feed attacks in playback order, immediately before their first frame.
     // A retrigger adds light without resetting particles already in flight.
-    flash(id, nowMs, live = false) {
+    flash(id, nowMs, live = false, event) {
       if (!Number.isInteger(id) || id < 0 || id >= 8 || !Number.isFinite(nowMs)) return;
       const old = this.notes.get(id);
       if (old?.live && Math.abs(nowMs - old.start) < 40) live = true;
       const continuous = old && nowMs >= old.start && nowMs - old.start < 1000;
+      const drum = event?.voice === 15;
+      const velocity = Number.isFinite(event?.velocity) ? clamp(event.velocity) : live ? .84 : .72;
+      const gate = Number.isFinite(event?.gate) ? clamp(event.gate * .5) : .45;
       const note = {
-        id, start:nowMs, live, duration:live ? LIVE_MS : TRAIL_MS,
+        id, start:nowMs, live, drum, duration:drum ? 1790 : live ? LIVE_MS : TRAIL_MS,
+        attack:(drum ? 260 : (live ? 405 : 316) + gate * 182),
+        power:.47 + .53 * Math.sqrt(velocity),
+        fleck:((event?.midi||0) * 7 + id * 31 + (old?.fleck||0) + 71) & 255,
         born:continuous ? old.born : nowMs,
         offset:continuous ? old.offset : (id * 59 + 31 * this.strikes++) & 255,
       };
@@ -298,19 +353,29 @@
       this.showLinks = options.mode === 'constellation';
       if (!this.active(nowMs)) return;
       const body = id => positions.find(pos => pos.p.id === id);
+      // Leave space between simultaneous voices without dimming a solo.
+      let voices = 0;
+      for (const note of this.notes.values()) {
+        const age = nowMs - note.start;
+        if (age >= 0 && age < note.duration) voices += (1 - age / note.duration) ** 2;
+      }
+      const balance = 1 / (1 + .097 * Math.max(0,voices - 1));
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       if (this.showLinks) {
         for (const edge of this.links) {
           if (nowMs < edge.start || nowMs - edge.start >= LINK_MS) continue;
           const a = body(edge.from), b = body(edge.to);
-          if (a && b) link(ctx, a, b, edge, nowMs, options);
+          if (a && b) link(ctx, a, b, edge, nowMs, options, balance);
         }
       }
       for (const note of this.notes.values()) {
         if (nowMs < note.start || nowMs - note.start >= note.duration) continue;
         const obj = body(note.id);
-        if (obj) comet(ctx, this.path, obj, note, nowMs, options);
+        if (obj) {
+          comet(ctx, this.path, obj, note, nowMs, options, balance);
+          strike(ctx,obj,note,nowMs,options.scale);
+        }
       }
       ctx.restore();
     }
