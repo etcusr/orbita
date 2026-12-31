@@ -113,7 +113,8 @@ test('custom entries play complete takes, including very slow extended performan
   fast.loop={...S.createLoop(),length:4};
   const radio=new Radio();
   assert.ok(radio.load('mine',[slow,fast,sketch()]));
-  assert.equal(radio.source,'mix');
+  assert.equal(radio.source,'mine');
+  assert.equal(radio.hasMix,false);
   assert.deepEqual(radio.items.map(t=>t.beats),[96,140,64]);
   near(radio.total,144+52.5+64*60/72);
   assert.deepEqual(radio.items.map(t=>S.events(t.score,0,t.beats).length>0),[true,true,true]);
@@ -229,4 +230,242 @@ test('the queue is bounded on restore and invalid edits never change its content
   assert.ok(radio.remove(0));
   assert.ok(radio.add(sketch()));
   assert.equal(radio.length,Radio.limit);
+});
+
+const reload=radio=>new Radio(JSON.parse(JSON.stringify(radio.serialize(true))));
+
+test('switching sources, following a link and reloading preserve the selected occurrence in a personal mix',()=>{
+  let radio=new Radio();
+  assert.equal(radio.hasMix,false);
+  assert.equal(radio.load('mix'),false);
+  assert.ok(radio.move(0,2));
+  assert.ok(radio.append('water'));
+  const personal=sketch();
+  personal.name='Личная запись';
+  assert.ok(radio.add(personal));
+  radio.pick(radio.length-2);
+  radio.position=5.5;
+  const state=radio.serialize(true);
+  assert.equal(state.source,'mix');
+  assert.equal(radio.hasMix,true);
+  assert.equal(state.mix,undefined);
+  for (const source of ['album','classic','mine']) {
+    assert.ok(radio.load(source,[sketch()]));
+    assert.equal(radio.source,source);
+    assert.equal(radio.hasMix,true);
+    const stored=radio.serialize(true);
+    assert.deepEqual(stored.mix,{items:state.items,index:state.index});
+    assert.equal(JSON.stringify(stored).split(personal.name).length,2);
+    radio=reload(radio);
+    assert.equal(radio.source,source);
+    assert.deepEqual(radio.serialize(true),stored);
+  }
+  assert.ok(radio.link('eclipse'));
+  assert.equal(radio.source,'classic');
+  assert.ok(radio.load('mix'));
+  assert.equal(radio.position,0);
+  assert.equal(radio.current.id,'water');
+  assert.equal(radio.index,state.index);
+  assert.deepEqual(radio.serialize(true),{...state,position:0});
+  assert.equal(reload(radio).load('mix'),true);
+});
+
+test('old storage infers a collection, while an edited order stays personal even when it matches the album',()=>{
+  for (const [source,items] of [['album',Radio.album],['classic',Radio.classics]]) {
+    const old=new Radio({items:ids(items),index:1,position:2.5});
+    assert.equal(old.source,source);
+    assert.equal(old.hasMix,false);
+    old.move(1,2);
+    old.move(2,1);
+    const restored=reload(old);
+    assert.equal(restored.source,'mix');
+    assert.equal(restored.hasMix,true);
+    assert.deepEqual(ids(restored.items),ids(items));
+    assert.equal(restored.index,1);
+    assert.equal(restored.position,2.5);
+  }
+});
+
+test('appending after the current track keeps its time and only() retains the exact sounding snapshot',()=>{
+  const radio=new Radio({items:['water','polar','garden'],index:1,position:13.125});
+  const before=radio.current;
+  const draft=S.clone(album.tracks[2].score);
+  assert.ok(radio.append('kite',true));
+  assert.ok(radio.append({score:draft},true));
+  assert.ok(radio.append('eclipse'));
+  assert.deepEqual(ids(radio.items),['water','polar',undefined,'kite','garden','eclipse']);
+  assert.equal(radio.index,1);
+  assert.equal(radio.position,13.125);
+  assert.equal(radio.current,before);
+  assert.deepEqual(radio.cue().score,draft);
+  draft.loop.notes.length=0;
+  assert.ok(radio.cue().score.loop.notes.length);
+  assert.equal(radio.mixCode(),null);
+  assert.ok(radio.only());
+  assert.equal(radio.current,before);
+  assert.equal(radio.index,0);
+  assert.equal(radio.position,13.125);
+  assert.equal(radio.mixCode(),'polar');
+  assert.equal(radio.only(),false);
+});
+
+test('a shared link round trips duplicates without exposing the saved private queue',()=>{
+  let radio=new Radio({items:['kite',{score:sketch()},'garden'],index:1,position:5.25,repeat:true});
+  const privateItems=radio.serialize(true).items;
+  const code='garden,water,water,beacon';
+  assert.ok(radio.openMix(code));
+  assert.equal(radio.mixCode(),code);
+  assert.equal(radio.source,'shared');
+  assert.equal(radio.name,'Подборка');
+  assert.equal(radio.hasMix,true);
+  assert.equal(radio.index,0);
+  assert.equal(radio.position,0);
+  assert.equal(radio.repeat,false);
+  assert.deepEqual(JSON.parse(radio.exportList()),{orbita:1,queue:code.split(',')});
+  radio.pick(2);
+  radio.position=22;
+  radio=reload(radio);
+  assert.equal(radio.source,'shared');
+  assert.equal(radio.index,2);
+  assert.equal(radio.position,22);
+  assert.ok(radio.openMix('polar'));
+  assert.equal(radio.only(),false);
+  assert.equal(radio.remove(0),false);
+  assert.equal(radio.move(0,0),false);
+  assert.equal(radio.append('unknown'),false);
+  assert.ok(radio.load('mix'));
+  assert.equal(radio.index,1);
+  assert.deepEqual(radio.serialize(true).items,privateItems);
+  assert.equal(radio.mixCode(),null);
+});
+
+test('invalid links never change the playing queue, its settings or the last personal order',()=>{
+  const radio=new Radio({items:['water','garden'],index:1,paused:true,autoplay:false});
+  const full=Array(Radio.limit).fill('water').join(',');
+  assert.ok(radio.openMix(full));
+  assert.equal(radio.length,Radio.limit);
+  assert.equal(radio.mixCode(),full);
+  radio.position=7;
+  radio.repeat=true;
+  const before=radio.serialize(true);
+  for (const code of ['',null,false,123,['water'],'unknown','water,','water,,kite',',water',
+    ' water','Water','water\n','garden,polar ', 'water,{},tram','__proto__',full+',kite']) {
+    assert.equal(radio.openMix(code),false);
+    assert.deepEqual(radio.serialize(true),before);
+  }
+  assert.equal(radio.append('water',true),false);
+  assert.deepEqual(radio.serialize(true),before);
+});
+
+test('files contain only public IDs and validated snapshots with their full performance data',()=>{
+  const sender=new Radio({items:['garden','kite','garden'],repeat:true,index:1,position:19});
+  const draft=S.clone(album.tracks[2].score);
+  const expected=S.clone(draft);
+  draft.extra='private';
+  draft.planets[1].extra='private';
+  draft.loop.notes[0].extra='private';
+  assert.ok(sender.add(draft));
+  const data=JSON.parse(sender.exportList());
+  assert.deepEqual(data,{orbita:1,queue:['garden','kite','garden',{score:expected}]});
+  const receiver=new Radio({items:['water','tram'],index:1,repeat:true,autoplay:false,paused:true});
+  assert.ok(receiver.importList(data));
+  assert.equal(receiver.source,'shared');
+  assert.equal(receiver.hasMix,true);
+  assert.equal(receiver.index,0);
+  assert.equal(receiver.position,0);
+  assert.equal(receiver.repeat,false);
+  assert.equal(receiver.autoplay,false);
+  assert.equal(receiver.paused,true);
+  assert.equal(receiver.mixCode(),null);
+  data.queue.at(-1).score.loop.notes.length=0;
+  assert.equal(reload(receiver).exportList(),sender.exportList());
+  assert.ok(receiver.load('mix'));
+  assert.equal(receiver.mixCode(),'water,tram');
+  assert.equal(receiver.index,1);
+});
+
+test('one damaged entry rejects an entire file before any playback or saved state changes',()=>{
+  const radio=new Radio({items:['tram','kite','polar'],index:2});
+  assert.ok(radio.openMix('garden,kite'));
+  radio.pick(1);
+  radio.position=15;
+  radio.repeat=true;
+  const original=radio.serialize(true), current=radio.current;
+  const silent=sketch();
+  silent.planets.forEach(p=>p.volume=0);
+  const badLoop=S.clone(album.tracks[1].score);
+  badLoop.loop.notes[0].strength=101;
+  const invalid=[null,false,0,'unknown',{},sketch(),{score:null},{score:silent},{score:badLoop},
+    {score:{...sketch(),bpm:161}},{score:sketch(),id:'garden'},{id:'tram'}];
+  const files=[null,[],{},'{}',{orbita:1,queue:[]},{orbita:1,queue:'water'},
+    {orbita:1,queue:['water'],paused:true},{orbita:1,score:sketch()},{orbita:2,queue:['water']},
+    {orbita:'1',queue:['water']},{orbita:1,queue:Array(Radio.limit+1).fill('kite')},
+    ...invalid.map(entry=>({orbita:1,queue:['water',entry,'tram']}))];
+  for (const data of files) {
+    assert.equal(radio.importList(data),false);
+    assert.equal(radio.current,current);
+    assert.deepEqual(radio.serialize(true),original);
+  }
+});
+
+test('editing a library or a shared selection replaces the personal order only after a successful change',()=>{
+  const actions=[
+    r=>r.append('water'), r=>r.add(sketch()), r=>r.remove(1),
+    r=>r.move(1,0), r=>r.shuffle(()=>0), r=>r.only()
+  ];
+  for (const source of ['mine','shared']) for (const change of actions) {
+    const radio=new Radio({items:['garden','tram'],index:1});
+    if (source==='mine') radio.load('mine',S.presets.slice(0,3));
+    else radio.openMix('water,kite,beacon');
+    assert.equal(radio.source,source);
+    radio.pick(2);
+    radio.position=11;
+    change(radio);
+    assert.equal(radio.source,'mix');
+    const changed=radio.serialize(true);
+    assert.equal(changed.mix,undefined);
+    radio.load('album');
+    const restored=reload(radio);
+    assert.ok(restored.load('mix'));
+    assert.deepEqual(restored.serialize(true),{...changed,position:0});
+  }
+});
+
+test('a damaged stored mix is recovered independently of the active collection',()=>{
+  const state=new Radio().serialize(true);
+  state.mix={items:['unknown','kite',null,'garden','kite'],index:4};
+  const radio=new Radio(state);
+  assert.equal(radio.source,'album');
+  assert.ok(radio.load('mix'));
+  assert.equal(radio.mixCode(),'kite,garden,kite');
+  assert.equal(radio.index,2);
+  state.mix={items:['unknown',null],index:0};
+  const fallback=new Radio(state);
+  assert.equal(fallback.hasMix,false);
+  assert.equal(fallback.load('mix'),false);
+  assert.equal(fallback.source,'album');
+});
+
+test('a replaced or damaged catalogue cannot overwrite a separate personal mix',()=>{
+  const mix={items:['garden',{score:sketch()},'garden'],index:2};
+  for (const [source,collection] of [['album',Radio.album],['classic',Radio.classics]]) {
+    const items=['retired',collection[3].id,null,collection[0].id];
+    const updated=reload(new Radio({source,items,index:1,position:4.25,mix}));
+    assert.equal(updated.source,source);
+    assert.deepEqual(ids(updated.items),ids(collection));
+    assert.equal(updated.index,3);
+    assert.equal(updated.position,4.25);
+    assert.ok(updated.load('mix'));
+    assert.deepEqual(updated.serialize(true).items,mix.items);
+    assert.equal(updated.index,2);
+    const missing=new Radio({source,items,index:0,position:12,mix});
+    assert.equal(missing.current,collection[0]);
+    assert.equal(missing.position,0);
+    assert.deepEqual(missing.serialize(true).mix,mix);
+  }
+  const damaged=reload(new Radio({source:'unknown',items:['kite','tram'],index:1,mix}));
+  assert.equal(damaged.mixCode(),'kite,tram');
+  assert.ok(damaged.load('mix'));
+  assert.deepEqual(damaged.serialize(true).items,mix.items);
+  assert.equal(damaged.index,2);
 });

@@ -1,5 +1,6 @@
 """End-to-end album playback with and without a browser autoplay grant."""
 import re
+import json
 from playwright.sync_api import sync_playwright,expect
 from browser import ROOT, open_test, state, ERRORS, NETWORK
 URL=(ROOT/'index.html').as_uri()
@@ -202,6 +203,12 @@ def guarded(browser):
     title(p,'Тихая вода')
     p.click('#queue-open')
     playback(p,False)
+    p.focus('#autoplay')
+    p.keyboard.press('Space')
+    expect(p.locator('#autoplay')).not_to_be_checked()
+    playback(p,False)
+    p.keyboard.press('Space')
+    expect(p.locator('#autoplay')).to_be_checked()
     p.click('#q-play')
     playback(p,True)
     p.click('#q-play')
@@ -215,12 +222,123 @@ def guarded(browser):
     print('On a fresh origin, playback waits for Play or Space under a restrictive autoplay policy')
 
 
+def mixes(browser):
+    ctx=browser.new_context(offline=True,viewport=dict(width=390,height=844),is_mobile=True,has_touch=True)
+    # Keep copy tests isolated from the computer's clipboard.
+    ctx.add_init_script('Object.defineProperty(navigator,"clipboard",{value:{writeText:async url=>window.copied=url}})')
+    p=open_test(ctx,URL+'#track=balcony')
+    title(p,'Балкон на Луну')
+    playback(p,True)
+    p.tap('#queue-open')
+    p.tap('#q-edit')
+    p.tap('#q-only')
+    assert queue(p)['items']==['balcony']
+    p.tap('#q-undo')
+    assert len(queue(p)['items'])==6 and queue(p)['index']==2
+    p.tap('#q-only')
+    p.tap('#q-repeat')
+    p.tap('#q-pick')
+    p.tap('#q-item-4')
+    p.tap('#q-item-0')
+    p.tap('#q-classic')
+    p.tap('#q-after')
+    p.tap('#q-item-7')
+    mix=['balcony','midnight','polar','water']
+    assert queue(p)['items']==mix and not queue(p)['repeat']
+    title(p,'Балкон на Луну')
+    playback(p,True)
+    p.tap('#q-edit')
+    p.tap('#q-share-list')
+    url=p.evaluate('window.copied')
+    assert url=='https://etcusr.github.io/orbita/#mix='+','.join(mix)
+    p.tap('#q-next')
+    p.tap('#q-play')
+    p.tap('#q-album')
+    title(p,'Тихая вода')
+    p.reload()
+    playback(p,False)
+    p.tap('#queue-open')
+    p.tap('#q-mix')
+    title(p,'После полуночи')
+    assert queue(p)['items']==mix and queue(p)['index']==1
+    p.evaluate("location.hash='mix=beacon,tram'")
+    title(p,'Радиомаяк')
+    assert queue(p)['source']=='shared' and queue(p)['mix']['items']==mix
+    p.tap('#queue-open')
+    p.tap('#q-mix')
+    title(p,'После полуночи')
+    p.tap('#dismiss')
+    p.evaluate("location.hash='album'")
+    title(p,'Тихая вода')
+    p.goto(URL+'?click=1#track=polar')
+    title(p,'Полярная ночь')
+    playback(p,True)
+    p.tap('#play')
+    seek(p,9)
+    p.reload()
+    expect(p.locator('#clock')).to_have_text('00:09')
+    playback(p,False)
+    p.goto(URL+'?copy=1#'+url.split('#')[1])
+    title(p,'Балкон на Луну')
+    assert queue(p)['index']==0 and queue(p)['items']==mix
+    ctx.close()
+    print('Mixed playlists, add next, undo, sharing, direct links and saved pause passed')
+
+
+def private_file(browser):
+    ctx=browser.new_context(offline=True)
+    p=open_test(ctx,URL+'#studio')
+    p.click('#save')
+    p.fill('#save-name','My <sky> & «stars»')
+    p.click('#commit')
+    draft=state(p)
+    p.click('#queue-open')
+    p.click('#q-edit')
+    p.click('#q-pick')
+    p.click('#q-mine')
+    p.click('#q-item-0')
+    p.click('#q-edit')
+    expect(p.locator('#q-share-list')).to_be_hidden()
+    expect(p.locator('#q-private')).to_be_visible()
+    assert queue(p)['items'][-1]=={'score':draft['score']}
+    with p.expect_download() as download:
+        p.click('#q-file-save')
+    data=download.value.path().read_bytes()
+    assert json.loads(data)=={'orbita':1,'queue':queue(p)['items']}
+    assert state(p)==draft
+    ctx.close()
+
+    ctx=browser.new_context(offline=True)
+    p=open_test(ctx,URL)
+    p.click('#queue-open')
+    p.click('#q-play')
+    p.click('#q-edit')
+    def select(data):
+        p.locator('#q-file').set_input_files({'name':'test.json','mimeType':'application/json','buffer':data})
+    for bad in [b'{}',b'invalid',b'{"orbita":1,"queue":["water",null]}',b' '*1048577]:
+        before=queue(p)
+        select(bad)
+        expect(p.locator('#q-info')).to_contain_text(re.compile('JSON|1 МБ'))
+        assert queue(p)==before
+    select(data)
+    expect(p.locator('#q-item-6 b')).to_have_text(draft['score']['name'])
+    p.click('#q-item-6')
+    playback(p,True)
+    expect(p.locator('#q-link')).to_be_hidden()
+    assert queue(p)['items']==json.loads(data)['queue']
+    assert state(p) is None and p.evaluate('localStorage.getItem("orbita.v1.library")') is None
+    ctx.close()
+    print('Private playlist round trip, file validation, no private links or library changes passed')
+
+
 if __name__=='__main__':
     with sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=no-user-gesture-required']) as browser:
             album(browser)
             work(browser)
             touch(browser)
+            mixes(browser)
+            private_file(browser)
         with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=document-user-activation-required']) as browser:
             guarded(browser)
     assert not ERRORS and not NETWORK,(ERRORS,NETWORK)

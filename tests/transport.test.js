@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const S = global.OrbitaScore = require('../src/score.js');
+const Radio = require('../src/radio.js');
 const Transport = require('../src/transport.js');
 
 function player(t) {
@@ -17,6 +18,75 @@ function player(t) {
   return {clock,synth,score};
 }
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
+
+// Model the player re-arming the next piece synchronously in changeTrack.
+// The audio clock crosses the boundary before the main thread gets a turn.
+async function lateTransition(t) {
+  const {clock,synth}=player(t);
+  const radio=new Radio(), visits=[];
+  function arm() {
+    clock.sequence(radio.current.beats,radio.cue(),next=>{
+      radio.pick(next.index);
+      visits.push(next.score.name);
+      arm();
+    });
+  }
+  clock.sync(S.clone(radio.current.score));
+  arm();
+  await clock.play();
+  const edge=clock.startTime+Radio.duration(radio.current);
+  synth.time=edge-.07;
+  clock.pump();
+  synth.time=edge+.004;
+  return {clock,synth,radio,arm,visits,edge};
+}
+
+test('a late repeat command cannot overwrite the plan armed by a track change',async t=>{
+  const {clock,synth,radio,arm,visits,edge}=await lateTransition(t);
+  const second=radio.items[1];
+  radio.repeat=true;
+  arm();
+  assert.deepEqual(visits,[second.score.name]);
+  assert.equal(clock.plan.beats,second.beats);
+  assert.deepEqual(clock.plan.next,radio.cue());
+  near(clock.seconds,.004);
+  const chord=S.events(second.score,0,1e-8);
+  assert.deepEqual(synth.voices.filter(v=>Math.abs(v.when-edge)<1e-8).map(v=>v.event),chord);
+  synth.time=edge+Radio.duration(second);
+  clock.pump();
+  assert.deepEqual(visits,[second.score.name,second.score.name]);
+});
+
+test('advancing before a reorder binds the audible piece to its new slot',async t=>{
+  const {clock,synth,radio,arm,visits,edge}=await lateTransition(t);
+  const second=radio.items[1], fourth=radio.items[3];
+  clock.advance();
+  radio.move(1,2);
+  arm();
+  assert.deepEqual(visits,[second.score.name]);
+  assert.equal(radio.index,2);
+  assert.deepEqual(clock.score,radio.current.score);
+  assert.deepEqual(clock.plan.next,radio.cue());
+  synth.time=edge+Radio.duration(second);
+  clock.pump();
+  assert.deepEqual(visits,[second.score.name,fourth.score.name]);
+  assert.equal(radio.current,fourth);
+});
+
+test('removing the newly audible slot starts its successor once and clears the old preview',async t=>{
+  const {clock,synth,radio,arm,visits}=await lateTransition(t);
+  const second=radio.items[1], third=radio.items[2];
+  clock.advance();
+  radio.remove(radio.index);
+  clock.sync(S.clone(radio.current.score),true);
+  arm();
+  clock.pump();
+  assert.deepEqual(visits,[second.score.name]);
+  assert.equal(radio.current,third);
+  assert.deepEqual(clock.score,third.score);
+  assert.deepEqual(clock.plan.next,radio.cue());
+  assert.deepEqual(synth.voices.map(v=>v.event),S.events(third.score,0,clock.cursor));
+});
 
 test('live lookahead matches the start, order and wall time of exported events',async t=>{
   const {clock,synth,score}=player(t);

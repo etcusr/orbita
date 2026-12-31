@@ -117,7 +117,9 @@
       // Disarming a playlist for editing must never swap out the edited score,
       // even between a scheduled downbeat and a late UI frame.
       const now=this.engine.now();
-      if (beats!==null) this.advance(now);
+      // These arguments describe the piece that was current on entry. If its
+      // boundary passed, onAdvance has already chosen the new piece's plan.
+      if (beats!==null && this.advance(now)) return this.pump();
       const old=this.plan;
       if (beats===null) {
         if (!old) return;
@@ -141,14 +143,18 @@
       }
       this.pump();
     }
-    advance(now) {
-      if (this.advancing) return;
+    // Queue controls call this before moving or removing a slot, while the
+    // indices in an already audible transition still identify the right song.
+    advance(now=this.engine.now()) {
+      if (this.advancing || !Number.isFinite(now)) return false;
+      let advanced=false;
       // Re-arm synchronously in onAdvance. A long suspension can span several
       // pieces: carry the original audio time through them without recursion.
       while (this.playing && this.plan) {
         const plan=this.plan;
         const boundary=timeAt(this,plan.beats);
         if (now<boundary) break;
+        advanced=true;
         this.plan=null;
         this.startTime=boundary;
         this.baseBeat=this.baseSeconds=0;
@@ -163,6 +169,7 @@
         try { plan.onAdvance?.(plan.next); }
         finally { this.advancing=false; }
       }
+      return advanced;
     }
     clicks(track,begin,end) {
       const now=this.engine.now();

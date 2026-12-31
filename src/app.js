@@ -44,11 +44,22 @@
   }
   const savedQueue=read('queue');
   const radio=new OrbitaRadio(savedQueue);
-  const linked=radio.link(location.hash.match(/^#track=([a-z]+)$/)?.[1]);
+  // Links select a program once. Reloading after a pause or an edit should
+  // restore that state, even when the page first opened on a shared track.
+  function programLink(hash) {
+    const valid=hash==='#album'?radio.load('album'):
+      hash.startsWith('#mix=')?radio.openMix(hash.slice(5)):
+      radio.link(hash.match(/^#track=([a-z]+)$/)?.[1]);
+    if (valid) {
+      try {history.replaceState(history.state,'',location.pathname+location.search);} catch {}
+    }
+    return valid;
+  }
+  const linked=programLink(location.hash);
   const listening=()=>origin==='radio';
   // An old, untouched startup preset can be upgraded. A user's open draft
   // always wins unless they explicitly chose to listen or followed a link.
-  const startRadio=linked||location.hash==='#album'||(location.hash!=='#studio'&&
+  const startRadio=linked||(location.hash!=='#studio'&&
     (savedQueue?.active??(!lastWork||(!dirty&&origin==='preset'&&index===0))));
   if (startRadio) {
     score=S.clone(radio.current.score);
@@ -87,7 +98,12 @@
   const roll=new OrbitaRoll({edit,hit:audition,notify});
   const player=new OrbitaListening({
     radio,clock,active:listening,show,play,seek,listen,persist:saveRadio,reschedule:schedule,
-    library,score:()=>score,draft:()=>lastWork,studio:openWork,notify
+    library,score:()=>score,draft:()=>lastWork,studio:openWork,notify,
+    pause:()=>{
+      wasPlaying=false;
+      if (clock.playing||clock.pending) play();
+      else if (listening()) { radio.paused=true; saveRadio(); }
+    }
   });
   let wasPlaying=false;
   const echo=new OrbitaEcho({
@@ -1034,7 +1050,7 @@
     if (dialog.open) {
       if (player.shown && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && !e.target.matches('input[type=text],select')) {
         if (e.code==='KeyQ') {e.preventDefault();dialog.close();return;}
-        if (e.code==='Space' && !(tabbed&&e.target.matches('button'))) {
+        if (e.code==='Space' && !e.target.matches('input[type=checkbox]') && !(tabbed&&e.target.matches('button,a'))) {
           e.preventDefault();$('q-play').click();return;
         }
         if (!e.target.matches('input')&&['ArrowLeft','ArrowRight'].includes(e.code)) {
@@ -1122,6 +1138,21 @@
     else if (e.code==='KeyV'||(e.code==='KeyF'&&!keys.layout)) toggleFocus();
     else if (e.code==='KeyR') $('shuffle').click();
     else if (e.key==='?') showHelp();
+  });
+  window.addEventListener('hashchange',()=>{
+    const work=location.hash==='#studio';
+    clock.advance();
+    if (!work&&!programLink(location.hash)) return;
+    if (echo.active) echo.stop(false);
+    if (dialog.open) dialog.close();
+    if (work) {
+      if (lastWork) openWork();
+      else {clock.pause();openScore(S.presets[0],'preset',0);}
+    } else {
+      const live=clock.playing||clock.pending;
+      listen(radio.index,live);
+      if (!live) {radio.paused=false; saveRadio(); autoPlay();}
+    }
   });
   window.addEventListener('pagehide',()=>{if (echo.active) echo.stop(false);clock.pause();saveRadio();});
   document.addEventListener('visibilitychange',()=>{

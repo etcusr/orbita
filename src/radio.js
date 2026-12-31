@@ -24,13 +24,37 @@
   }
   function unpack(item) {
     if (typeof item==='string') return builtins.get(item);
-    try { return custom(item?.score); } catch { return null; }
+    if (!item || Array.isArray(item) || typeof item!=='object' ||
+        Object.keys(item).length!==1 || !Object.hasOwn(item,'score')) return null;
+    try { return custom(item.score); } catch { return null; }
   }
-  function decoded(list) {
-    if (!Array.isArray(list)) return [];
-    return list.slice(0,limit).map(unpack).filter(Boolean);
+  const pack=items=>items.map(t=>t.id||{score:S.clone(t.score)});
+  // Local storage may still include a retired link. Keep the same occurrence
+  // selected after filtering. An imported file, in contrast, must be complete.
+  function recover(state,catalogue) {
+    const rows=Array.isArray(state?.items)?state.items.slice(0,limit):[];
+    // A published source can be rebuilt in full after a catalogue change.
+    // Match its selection by ID, even when the track has moved.
+    const entries=rows.map(unpack);
+    const items=catalogue?catalogue.slice():entries.filter(Boolean);
+    if (!items.length) return null;
+    const current=Number.isInteger(state.index)&&entries[state.index];
+    const index=!current?-1:catalogue?items.indexOf(current):entries.slice(0,state.index).filter(Boolean).length;
+    const position=index>=0 && Number.isFinite(state.position) && state.position>=0 &&
+      state.position<current.beats?state.position:0;
+    return {items,index:Math.max(0,index),position};
   }
   const sources={album:album.tracks,classic:classics};
+  function sourceOf(items,source) {
+    // Older versions only saved the items. An explicit personal order stays
+    // personal even if it happens to match a published collection exactly.
+    if (source==='mix' || source==='shared') return source;
+    if (source==='mine' && items.every(t=>!t.id)) return source;
+    for (const [key,list] of Object.entries(sources)) {
+      if (list.length===items.length && items.every((t,i)=>t===list[i])) return key;
+    }
+    return 'mix';
+  }
   class Radio {
     static album=album.tracks;
     static classics=classics;
@@ -38,29 +62,29 @@
     static duration=duration;
     static find(id){ return builtins.get(id); }
     constructor(state) {
-      const entries=Array.isArray(state?.items)?state.items.slice(0,limit).map(unpack):[];
-      const found=Number.isInteger(state?.index)&&entries[state.index];
-      this.items=entries.filter(Boolean);
-      if (!this.items.length) this.items=album.tracks.slice();
-      this.index=found?entries.slice(0,state.index).filter(Boolean).length:0;
+      const key=state?.source;
+      const current=recover(state,key==='album'||key==='classic'?sources[key]:null);
+      this.items=current?.items??album.tracks.slice();
+      this.index=current?.index??0;
+      this.position=current?.position??0;
+      this.source=current?sourceOf(this.items,key):'album';
+      this.savedMix=recover(state?.mix);
+      // When the source tag itself is damaged, keep both lists available.
+      if (this.source==='mix' && this.savedMix) this.source='shared';
       this.repeat=state?.repeat===true;
       this.autoplay=state?.autoplay!==false;
       this.paused=state?.paused===true;
-      this.position=found&&Number.isFinite(state?.position)&&state.position>=0&&state.position<this.current.beats?state.position:0;
     }
     get current(){return this.items[this.index];}
     get length(){return this.items.length;}
     get total(){return this.items.reduce((t,item)=>t+duration(item),0);}
-    get source() {
-      for (const [key,list] of Object.entries(sources)) {
-        if (list.length===this.length && this.items.every((t,i)=>t===list[i])) return key;
-      }
-      return 'mix';
-    }
-    get name(){return {album:album.name,classic:'Классика',mix:'Моя очередь'}[this.source];}
+    get hasMix(){return this.source==='mix'||!!this.savedMix;}
+    get name(){return {album:album.name,classic:'Классика',mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
     serialize(active) {
-      return {items:this.items.map(t=>t.id||{score:S.clone(t.score)}),index:this.index,repeat:this.repeat,
+      const state={source:this.source,items:pack(this.items),index:this.index,repeat:this.repeat,
         autoplay:this.autoplay,paused:this.paused,position:this.position,active};
+      if (this.savedMix) state.mix={items:pack(this.savedMix.items),index:this.savedMix.index};
+      return state;
     }
     pick(i) {
       if (!Number.isInteger(i)||!this.items[i]) return false;
@@ -74,14 +98,41 @@
       const {beats,score}=this.items[index];
       return {index,beats,score:S.clone(score)};
     }
-    load(key,library=[]) {
-      let next=sources[key];
-      if (key==='mine' && Array.isArray(library)) next=decoded(library.map(score=>({score})));
-      if (!next?.length || !Array.isArray(next)) return false;
-      this.items=next.slice();
+    select(source,items,index=0) {
+      if (!items?.length) return false;
+      if (source==='mix') this.savedMix=null;
+      else if (this.source==='mix') this.savedMix={items:this.items,index:this.index};
+      this.source=source;
+      this.items=items;
       this.repeat=false;
-      this.pick(0);
-      return true;
+      return this.pick(index);
+    }
+    load(key,library=[]) {
+      if (key==='mix') {
+        const mix=this.source==='mix'?this:this.savedMix;
+        return !!mix && this.select(key,mix.items,mix.index);
+      }
+      if (key==='mine' && Array.isArray(library)) {
+        return this.select(key,library.slice(0,limit).map(score=>unpack({score})).filter(Boolean));
+      }
+      if (key==='album' || key==='classic') return this.select(key,sources[key].slice());
+      return false;
+    }
+    mixCode() {
+      return this.items.every(t=>t.id)?this.items.map(t=>t.id).join(','):null;
+    }
+    openMix(code) {
+      if (typeof code!=='string') return false;
+      return this.importList({orbita:1,queue:code.split(',',limit+1)});
+    }
+    exportList() {
+      return JSON.stringify({orbita:1,queue:pack(this.items)});
+    }
+    importList(data) {
+      if (!data || typeof data!=='object' || Array.isArray(data) || Object.keys(data).length!==2 ||
+          data.orbita!==1 || !Array.isArray(data.queue) || !data.queue.length || data.queue.length>limit) return false;
+      const items=Array.from(data.queue,unpack);
+      return items.every(Boolean) && this.select('shared',items);
     }
     link(id) {
       const row=builtins.get(id);
@@ -92,10 +143,25 @@
       return true;
     }
     add(score) {
+      return this.append({score});
+    }
+    edited() {
+      this.source='mix';
+      this.savedMix=null;
+    }
+    append(item,next=false) {
       if (this.length>=limit) return false;
-      const item=unpack({score});
-      if (!item) return false;
-      this.items.push(item);
+      const row=unpack(item);
+      if (!row) return false;
+      this.items.splice(next?this.index+1:this.length,0,row);
+      this.edited();
+      return true;
+    }
+    only() {
+      if (this.length<2) return false;
+      this.items=[this.current];
+      this.index=0;
+      this.edited();
       return true;
     }
     remove(i) {
@@ -103,6 +169,7 @@
       this.items.splice(i,1);
       if (i<this.index) this.index--;
       else if (i===this.index) this.pick(i%this.length);
+      this.edited();
       return true;
     }
     move(i,j) {
@@ -111,6 +178,7 @@
       this.items.splice(j,0,this.items.splice(i,1)[0]);
       if (count===i) this.index=j;
       else this.index+=Number(j<=count&&count<i)-Number(i<count&&count<=j);
+      this.edited();
       return true;
     }
     shuffle(random=Math.random) {
@@ -123,6 +191,7 @@
       }
       if (this.length>2 && this.items.every((t,i)=>t===previous[i])) this.move(1,2);
       this.repeat=false;
+      this.edited();
     }
   }
   return Radio;
