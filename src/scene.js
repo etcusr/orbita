@@ -47,6 +47,10 @@
       this.ctx = this.canvas.getContext('2d');
       this.bodies = container.querySelector('#bodies');
       this.bg = document.createElement('canvas');
+      this.space = document.createElement('canvas');
+      this.view={overhead:false,nebula:true};
+      this.elevation=0;
+      this.flight=null;
       this.hover = null;
       this.pointed = null;
       this.selected = null;
@@ -64,6 +68,21 @@
       this.input();
     }
 
+    setView(options={},instant=false) {
+      const {overhead,nebula}=this.view;
+      this.view={overhead:options?.overhead===true,nebula:options?.nebula!==false};
+      if (overhead!==this.view.overhead) {
+        const to=Number(this.view.overhead);
+        if (instant||this.motion.matches||!this.w) {
+          this.flight=null;
+          this.elevation=to;
+        } else {
+          this.flight={start:performance.now(),from:this.elevation,to};
+        }
+      }
+      if (this.score && (nebula!==this.view.nebula||overhead!==this.view.overhead)) this.layout();
+    }
+
     layout() {
       if (!this.score) return;
       const {clientWidth:w,clientHeight:h} = this.actions.renderSize||this.container;
@@ -72,20 +91,42 @@
       this.h = h;
       this.dpr = this.actions.renderSize?1:Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(5000000 / (w*h))));
       for (const canvas of [this.canvas,this.bg]) {
-        canvas.width = Math.round(w*this.dpr);
-        canvas.height = Math.round(h*this.dpr);
+        if (canvas.width!==Math.round(w*this.dpr)) canvas.width = Math.round(w*this.dpr);
+        if (canvas.height!==Math.round(h*this.dpr)) canvas.height = Math.round(h*this.dpr);
         canvas.getContext('2d').setTransform(this.dpr,0,0,this.dpr,0,0);
       }
+      if (this.view.nebula) {
+        const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*h)));
+        const key=w+'-'+h+'-'+ratio+'-'+this.palette;
+        if (key!==this.spaceKey) {
+          this.space.width=Math.round(w*ratio);
+          this.space.height=Math.round(h*ratio);
+          const c=this.space.getContext('2d');
+          c.setTransform(ratio,0,0,ratio,0,0);
+          OrbitaNebula.draw(c,w,h,this.palette);
+          this.spaceKey=key;
+        }
+      }
+      this.project();
+      this.actions.invalidate();
+    }
+
+    project() {
+      const {w,h,elevation}=this;
       const narrow = w < 700 || this.actions.renderSize?.vertical;
       this.scale = clamp(Math.min(w*.437/590,h/545),narrow?.44:.51,1.56);
+      this.scale*=1-elevation*.16;
       this.cx = w/2;
-      this.cy = h*(narrow?.5:.524);
+      this.cy = h*(narrow?.5:.5+.024*(1-elevation));
       const count = this.score.planets.length;
       const edgeKind = this.score.planets[count-1].id;
       const padding = radii[edgeKind] * this.scale * (edgeKind===4?1.26:1.09) + 4;
-      const height = clamp(h - this.cy - padding,h*.36,h*(narrow?.41:.416));
-      const width = Math.min(w*(narrow?.424:.437), h*1.41);
-      const slope = Math.min(width*(narrow?.19:.228), height*.62);
+      const flatH=clamp(h-this.cy-padding,h*.36,h*(narrow?.41:.416));
+      const flatW=Math.min(w*(narrow?.424:.437),h*1.41);
+      const overheadRadius=Math.min(w*.418,h*.42);
+      const height=flatH+(overheadRadius-flatH)*elevation;
+      const width=flatW+(overheadRadius-flatW)*elevation;
+      const slope=Math.min(width*(narrow?.19:.228),height*.62)*(1-elevation);
       const ry = Math.sqrt(height**2 - slope**2);
       const first = Math.max(.2, .308-.014*count);
       this.sunRadius = Math.min(46*this.scale, height*(first-.033), width*.123);
@@ -97,6 +138,8 @@
         return o;
       });
       const c = this.bg.getContext('2d');
+      c.clearRect(0,0,w,h);
+      if (this.view.nebula) c.drawImage(this.space,0,0,w,h);
       const band = Math.max(1, Math.floor(count*.72));
       if (count>=3) {
         const a = this.orbits[band-1], b = this.orbits[band];
@@ -109,12 +152,13 @@
       c.strokeStyle=gradient;
       c.lineWidth=.85;
       for (const o of this.orbits) c.stroke(o.path);
-      this.actions.invalidate();
     }
 
     load(score) {
       const old = this.orbits.map(o=>o.id).join('-');
       this.score = score;
+      const palette=this.palette;
+      this.palette=OrbitaNebula.palette(score);
       const shape = score.planets.map(p=>p.id).join('-');
       if (this.actions.renderSize) {
         this.layout();
@@ -140,8 +184,8 @@
           this.bodies.append(btn);
           this.buttons.set(p.id,btn);
         }
-        this.layout();
       }
+      if (old!==shape || palette!==this.palette) this.layout();
       for (const p of score.planets) {
         const btn = this.buttons.get(p.id);
         const description = pitch(score,p.degree);
@@ -161,7 +205,7 @@
     }
 
     active(now) {
-      return this.pulses.size>0 || (this.mode!=='off'&&!this.motion.matches&&this.lights.active(now));
+      return !!this.flight||this.pulses.size>0 || (this.mode!=='off'&&!this.motion.matches&&this.lights.active(now));
     }
 
     flash(id,live=false,now=performance.now()) {
@@ -172,6 +216,13 @@
 
     draw(beat, time, now) {
       if (!this.w) return;
+      if (this.flight) {
+        const {from,to,start}=this.flight;
+        const t=this.motion.matches?1:clamp((now-start)/820,0,1);
+        this.elevation=from+(to-from)*t*t*t*(t*(t*6-15)+10);
+        if (t===1) this.flight=null;
+        this.project();
+      }
       const c=this.ctx, {w,h,scale}=this;
       c.clearRect(0,0,w,h);
       c.drawImage(this.bg,0,0,w,h);
@@ -184,7 +235,7 @@
         if (age>1.3) this.pulses.delete(id);
         else energy=Math.max(energy,Math.exp(-age*3.4));
       }
-      OrbitaSun.sun(c,this.cx,this.cy,this.sunRadius,reduce?0:energy);
+      OrbitaSun.sun(c,this.cx,this.cy,this.sunRadius,reduce?0:energy,reduce?0:time);
       for (let i=0; i<this.score.planets.length; i++) {
         const p=this.score.planets[i], o=this.orbits[i], id=p.id;
         const a=angleAt(p,beat);
@@ -192,11 +243,12 @@
         const color=PlanetArt.color(id);
         const active=this.selected===id || this.hover?.id===id || this.drag?.id===id || this.pointed===id;
         const muted=p.muted || p.volume===0;
-        const r0=radii[id]*scale*(1+.075*Math.sin(a*tau));
+        const depth=Math.sin(a*tau)*o.rx*(1-this.elevation);
+        const r0=radii[id]*scale*(1+.105*depth/o.rx);
         const marginX=(w*.5-o.rx-2)/(id===4?2.16:1);
         const marginY=(h-this.cy-Math.hypot(o.ry,o.slope)-2)/(id===4?1.1:1);
         const radius=Math.min(r0,o.ry*.56,marginX,marginY);
-        positions.push({p,a,orbit:o,...pos,r:Math.max(7,radius),active,muted,color});
+        positions.push({p,a,orbit:o,...pos,depth,r:Math.max(7,radius),active,muted,color});
         c.save();
         if (active) {
           c.strokeStyle=color;
@@ -245,7 +297,7 @@
       }
       this.lights.draw(c,positions,now,{cx:this.cx,cy:this.cy,radius:this.sunRadius,scale,mode:this.mode,reduce});
       const labels=[];
-      for (const {p,x,y,r,active,muted,color} of positions) {
+      for (const {p,x,y,r,active,muted,color} of [...positions].sort((a,b)=>a.depth-b.depth)) {
         const id=p.id;
         const d=distance(this.cx-x,this.cy-y);
         const age=Math.max(0,now-(this.pulses.get(id)??-1e5))/1000;
@@ -270,26 +322,42 @@
         c.restore();
         if (this.actions.renderSize) continue;
         const btn=this.buttons.get(id);
-        const size=Math.max(42,r*2+8);
-        if (btn.style.width!==size.toFixed(0)+'px') btn.style.width=btn.style.height=size.toFixed(0)+'px';
-        btn.style.transform='translate3d('+(x-size/2)+'px,'+(y-size/2)+'px,0)';
+        const size=Math.round(Math.max(42,r*2+8));
+        if (btn.style.width!==size+'px') btn.style.width=btn.style.height=size+'px';
+        const snap=value=>Math.round(value*this.dpr)/this.dpr;
+        btn.style.transform='translate3d('+snap(x-size/2)+'px,'+snap(y-size/2)+'px,0)';
         const above=y<this.cy-8 && p.id!==4;
         const width=p.name.length*(w<721?3.5:4.5)+3;
-        const left=clamp(x,width+4,w-width-4);
+        let left=clamp(x,width+4,w-width-4);
         const delta=r+(w<721?13:17)+(id===4?r*.13:0);
         let shift=(above?-1:1)*delta;
         const blocked = dy => {
           const cy=y+dy;
-          if (cy<9 || cy>h-9 || distance(left-this.cx,cy-this.cy)<this.sunRadius+19) return true;
+          if (cy<9 || cy>h-9 || distance(Math.max(0,Math.abs(left-this.cx)-width),cy-this.cy)<this.sunRadius+10) return true;
           if (labels.some(l=>Math.abs(l.x-left)<l.w+width+4 && Math.abs(l.y-cy)<17)) return true;
-          return positions.some(q=>q.p.id!==id &&
-            distance(Math.max(0,Math.abs(left-q.x)-width),cy-q.y)<q.r+10);
+          return positions.some(q=>{
+            if (q.p.id===id) return false;
+            const dx=left-q.x,dy=cy-q.y;
+            if (distance(Math.max(0,Math.abs(dx)-width),dy)<q.r+10) return true;
+            // Text beside Atlas also has to clear its inclined rings.
+            return q.p.id===4 && Math.abs(dx)<q.r*1.94+width &&
+              Math.abs(dy+dx*.38)<q.r*.4+width*.38+6;
+          });
         };
         if (blocked(shift) && !blocked(-shift)) shift=-shift;
+        if (blocked(shift)&&!active&&!muted&&id!==4&&btn!==document.activeElement) {
+          // On tighter orbits a label can often fit beside the planet.
+          const anchor=left, sign=x<this.cx?-1:1;
+          for (const dir of [sign,-sign]) {
+            left=x+dir*(width+r+5);
+            if (left>width+5&&left<w-width-5&&!blocked(0)) { shift=0;break; }
+            left=anchor;
+          }
+        }
         const label=(this.names && !focused && !blocked(shift)) || active || (p.muted&&!focused);
         if (label) labels.push({x:left,y:y+shift,w:width});
-        btn.style.setProperty('--shift',shift+'px');
-        btn.style.setProperty('--align',(left-x)+'px');
+        btn.style.setProperty('--shift',snap(shift)+'px');
+        btn.style.setProperty('--align',snap(left-x)+'px');
         btn.classList.toggle('label',label);
         btn.classList.toggle('active',active);
       }

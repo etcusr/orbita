@@ -147,7 +147,15 @@
     }
   });
   sky.names=read('names',true)!==false;
-  const effects=[...$('lights-panel').children];
+  const effects=[...$('lights-panel').querySelectorAll('[data-effect]')];
+  function setView(view,instant=false) {
+    sky.setView(view,instant);
+    for (const id of ['nebula','overhead']) $(id).setAttribute('aria-pressed',sky.view[id]);
+  }
+  for (const id of ['nebula','overhead']) on(id,()=>{
+    setView({...sky.view,[id]:!sky.view[id]});
+    write('view',sky.view);
+  });
   function setLights(mode) {
     sky.mode=effects.some(b=>b.dataset.effect===mode)?mode:'constellation';
     for (const b of effects) b.setAttribute('aria-pressed',String(b.dataset.effect===sky.mode));
@@ -674,6 +682,7 @@
         <p><strong>Сочиняйте без спешки.</strong> Нажмите P и сыграйте на клавишах. Когда отпустите все клавиши аккорда, курсор перейдёт к следующей ячейке. Стрелка вправо пропускает шаг. Пробел включит музыку.</p>
         <p><strong>Переместите ноту.</strong> Потяните её по сетке или выберите стрелками и сдвиньте с Shift. Enter добавляет или убирает ноту. Клавиши [ и ] меняют силу выбранной ноты. В крупной сетке Page Up и Page Down листают фрагменты.</p>
         <p><strong>Сыграйте с орбитами.</strong> Каждая планета играет одну ноту при встрече со светлой точкой. «Соло» оставит только вашу партию.</p>
+        <p><strong>Смените ракурс.</strong> Нажмите O, чтобы увидеть орбиты сверху. В меню со звёздами можно включить туманность. Её цвет зависит от тональности музыки. Открытка и видео сохранят выбранный вид.</p>
         <p><strong>Придумайте ритм.</strong> Нажмите на орбиту, чтобы поставить ноту, и на точку, чтобы её убрать. Перетащите планету вдоль орбиты, чтобы сместить партию во времени.</p>
         <p><strong>Выберите планету.</strong> Меняйте инструмент, высоту ноты и число долей за оборот. Кнопки с цифрами в настройках включают и выключают ноты.</p>
         <p><strong>Сохраните находку.</strong> Коллекция хранится в этом браузере. Через «Экспорт» можно скачать звук, дорожки MIDI или файл системы.</p>
@@ -694,6 +703,7 @@
         <div>Сдвинуть выбранную планету <kbd>Shift + ← →</kbd></div>
         <div>Случайная система <kbd>R</kbd></div>
         <div>Скрыть интерфейс <kbd>V</kbd></div>
+        <div>Вид сверху <kbd>O</kbd></div>
         <div>Включить или выключить звук <kbd>M</kbd></div>
         <div>Отменить правку <kbd>⌘ / Ctrl + Z</kbd></div>
       </div>
@@ -921,7 +931,7 @@
   };
 
   function showExport() {
-    OrbitaExport({score,mode:sky.mode,audio,dialog,modalBody,show,notify});
+    OrbitaExport({score,mode:sky.mode,view:sky.view,audio,dialog,modalBody,show,notify});
   }
 
   on('help',showHelp);
@@ -1118,6 +1128,7 @@
     }
     if (e.repeat || (control && tabbed)) return;
     if (e.code==='KeyQ') { player.open();return; }
+    if (e.code==='KeyO') { $('overhead').click();return; }
     if (e.code==='KeyT') { toggleRecord();return; }
     if (e.code==='KeyP') { stepMode();return; }
     if (e.code==='KeyB') { metronome(!clock.metronome);return; }
@@ -1172,6 +1183,7 @@
   updateNames();
   updateFocusLabel();
   setLights(read('lights','constellation'));
+  setView(read('view'),true);
   updateVolume(volume);
   updatePlayer();
   const startAt=radio.position;

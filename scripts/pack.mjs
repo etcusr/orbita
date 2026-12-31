@@ -21,7 +21,7 @@ const scripts = async names => (await Promise.all(names.map(name=>read(name+'.js
 let [shell,styles,icon,samples,engine,controls,manrope,prata] = await Promise.all([
   read('src/shell.html'), read('src/style.css'), readData('assets/orbita.svg','image/svg+xml'),
   read('assets/samples.js'),
-  scripts(['src/icons','src/score','src/sun','src/planets','src/constellation','src/scene','src/keys','src/audio','src/transport']),
+  scripts(['src/icons','src/score','src/sun','src/nebula','src/planets','src/constellation','src/scene','src/keys','src/audio','src/transport']),
   scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/album','src/radio','src/covers','src/listening','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
 ]);
 styles+='\n'+await read('src/performance.css');

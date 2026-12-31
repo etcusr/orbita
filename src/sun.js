@@ -1,4 +1,5 @@
-/* A static, seeded photosphere and a transparent corona. Rebuilt only on page load. */
+/* Granulation, dark magnetic patches and streams of plasma. The photosphere
+   is cached. Only the corona and the arches above the limb evolve in time. */
 (function () {
   'use strict';
   function rng(seed) {
@@ -44,22 +45,28 @@
       const d = Math.max(0, r-1);
       const grain = random()-.5;
       if (r < 1.16) {
-        const warp = noise(u*7,v*7)*4;
-        const f=.28*noise(u*12+warp,v*12-warp)+.22*noise(u*31,v*31)+.23*noise(u*68,v*68)
-          +.15*noise(u*142,v*142)+.12*random()-.5;
-        const edgeR = 1+.08*f+.027*(n-.5);
+        const depth=Math.sqrt(Math.max(0,1-r*r));
+        const warp = noise(u*5,v*5)*3.2;
+        const lon=u*(1.46-.49*depth),lat=v*(1.51-.54*depth);
+        const plasma=noise(lon*4.6+warp,lat*4.6-warp);
+        const f=.31*noise(lon*12+warp,lat*12-warp)+.24*noise(lon*31,lat*31)+.20*noise(lon*68,lat*68)
+          +.11*noise(u*142,v*142)+.14*random()-.5;
+        const edgeR = 1+.046*f+.018*(n-.5);
         if (r<edgeR) {
-          const heat = 1-Math.pow(r, 2.8);
+          const cluster = Math.max(0,.27-plasma-.39*f);
+          const heat=.72*depth+.28*plasma-cluster*1.25;
+          const magnetic=Math.max(0,1-Math.abs(plasma-.32)*12)*(1-depth*.55);
           pixels[i] = 255;
-          pixels[i+1] = 190+heat*68+f*145;
-          pixels[i+2] = 93+heat*137+f*285;
+          pixels[i+1] = 129+heat*120+f*138+magnetic*35;
+          pixels[i+2] = 25+heat*132+f*201+magnetic*54;
+          pixels[i] -= cluster*69;
           pixels[i+3] = 255;
           continue;
         }
       }
       const density = Math.pow(n+.52, 2.7);
       const flame = d<.45 ? noise(u*48,v*48)*noise(a*18,d*6) : 0;
-      const alpha = ((.85+1.5*flame)*Math.exp(-d*16) + (.24*density+.12)*Math.exp(-d*2.7) +
+      const alpha = ((.88+1.5*flame)*Math.exp(-d*16) + (.31*density+.10)*Math.exp(-d*2.7) +
         .135*Math.exp(-d*.86)) * Math.min(1, (5-r)*1.5);
       pixels[i] = 255;
       pixels[i+1] = 133+45*Math.exp(-d*6)+grain*20;
@@ -90,8 +97,37 @@
     return canvas;
   }
 
+  const jets=Array.from({length:15},(_,i)=>({
+    angle:i*2.39996, speed:.23+.113*(i%4), phase:Math.sin(i*37)*3,
+    arc:.15+.16*(Math.sin(i*6.77)+1)*.5
+  }));
+  function prominences(c,r,time,pulse) {
+    for (const {angle,speed,phase,arc} of jets) {
+      const t=.5+.5*Math.sin(time*speed+phase);
+      if (t<.39) continue;
+      const height=r*arc*t*(1+.08*pulse);
+      const span=r*(.08+t*arc*.44);
+      c.save();
+      c.rotate(angle+.012*time);
+      c.translate(r*.965,0);
+      const lean=height*Math.cos(time*.28+phase)*.7;
+      c.lineCap='round';
+      for (let j=0;j<4;j++) {
+        const top=height*(1.36-j*.085);
+        c.beginPath();
+        c.moveTo(-.04*r,-span);
+        c.bezierCurveTo(top*.85,lean-span*1.71,top,lean+span*(1.38+j*.095),-.025*r,span*.58);
+        c.strokeStyle=j?'#ff8e27':'#ff6234';
+        c.lineWidth=j?Math.max(.45,r*.016):r*.08;
+        c.globalAlpha=(t-.39)*(j?.65:.17);
+        c.stroke();
+      }
+      c.restore();
+    }
+  }
   let sphere;
-  function sun(c,x,y,r,pulse) {
+  function sun(c,x,y,r,pulse,time=0) {
+    if (r<=0) return;
     sphere ??= sprite();
     c.save();
     c.translate(x,y);
@@ -103,8 +139,14 @@
     halo.addColorStop(1,'rgba(224,102,40,0)');
     c.fillStyle=halo;
     c.fillRect(-7*r,-7*r,14*r,14*r);
-    const k=1+pulse*.044;
+    const k=1+pulse*.037;
+    c.save();
+    c.globalCompositeOperation='source-over';
+    c.imageSmoothingQuality='high';
+    c.rotate(.012*time);
     c.drawImage(sphere,-5*r*k,-5*r*k,10*r*k,10*r*k);
+    c.restore();
+    prominences(c,r*k,time,pulse);
     const flare = c.createLinearGradient(-r*6,0,r*6,0);
     flare.addColorStop(0,'rgba(250,142,54,0)');
     flare.addColorStop(.42,'rgba(255,196,98,.38)');
@@ -112,7 +154,8 @@
     flare.addColorStop(1,'rgba(250,142,54,0)');
     c.globalAlpha = .54+pulse*.43;
     c.fillStyle=flare;
-    c.fillRect(-6*r,-.5,12*r,1.1);
+    c.fillRect(-6*r,-.5,5*r,1.1);
+    c.fillRect(r,-.5,5*r,1.1);
     c.globalAlpha*=.25;
     c.fillRect(-5*r,-2,10*r,4);
     c.restore();

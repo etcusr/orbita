@@ -1,7 +1,7 @@
 /* Each export freezes the score and effect mode at the moment it opens. */
 (function() {
   'use strict';
-  function showExport({score,mode,audio,dialog,modalBody,show,notify}) {
+  function showExport({score,mode,view:camera,audio,dialog,modalBody,show,notify}) {
     const S=window.OrbitaScore;
     const $=id=>document.getElementById(id);
     const piece=S.clone(score);
@@ -79,7 +79,7 @@
         }
         canvas.width=width;
         canvas.height=height;
-        const view=await OrbitaMovie.create({piece,canvas,events:timeline(),seconds:length,mode,titled:$('titled').checked});
+        const view=await OrbitaMovie.create({piece,canvas,events:timeline(),seconds:length,mode,camera,titled:$('titled').checked});
         if (!current()) return;
         view.draw(2.6);
         preview=view;
@@ -155,7 +155,7 @@
       btn.textContent=type==='video'?'Готовлю звук…':'Готовлю файл…';
       try {
         let blob;
-        if (type==='html') blob=OrbitaCard(piece,$('message').value.trim(),mode);
+        if (type==='html') blob=OrbitaCard(piece,$('message').value.trim(),mode,camera);
         if (type==='json') blob=new Blob([JSON.stringify({orbita:1,score:piece},null,2)],{type:'application/json'});
         if (type==='mid') blob=new Blob([OrbitaMidi.encode(piece,events,beatsCount)],{type:'audio/midi'});
         if (type==='wav') blob=await audio.render(events,seconds(),piece.space/100);

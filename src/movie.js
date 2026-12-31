@@ -97,7 +97,7 @@
     c.restore();
   }
 
-  async function create({piece,events,canvas,seconds,mode='constellation',titled=true}) {
+  async function create({piece,events,canvas,seconds,mode='constellation',camera,titled=true}) {
     const {width:w,height:h}=canvas;
     const vertical=h>w;
     const background=backdrop(w,h,await artwork());
@@ -112,6 +112,7 @@
       invalidate(){},readOnly:true,renderSize:{clientWidth:w,clientHeight:viewHeight,vertical}
     });
     sky.mode=mode;
+    sky.setView(camera,true);
     sky.load(piece);
     const lettering=surface(w,h);
     if (titled) title(lettering.getContext('2d'),piece.name,w,vertical?1020:630,vertical);

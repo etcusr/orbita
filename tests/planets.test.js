@@ -23,7 +23,7 @@ const source = fs.readFileSync(require.resolve('../src/planets.js'), 'utf8');
 vm.compileFunction(source, ['window', 'document'])(window, document);
 const { draw, color } = window.PlanetArt;
 
-function render(id, lightX, seconds) {
+function render(id, lightX, seconds, lightY = 0) {
   const layers = [];
   const ctx = {
     globalAlpha: 1,
@@ -33,7 +33,7 @@ function render(id, lightX, seconds) {
       layers.push({ width, height, data: data.slice() });
     }
   };
-  draw(ctx, id, 0, 0, 48, lightX, 0, seconds);
+  draw(ctx, id, 0, 0, 48, lightX, lightY, seconds);
   return layers;
 }
 
@@ -69,4 +69,46 @@ test('The ringed giant casts a moving shadow across transparent ring gaps', () =
   const inner = profile.findIndex(a => a > 160);
   const gap = profile.findIndex((a, i) => i > inner && a < 20);
   assert.ok(inner > 0 && gap > inner && profile.slice(gap).some(a => a > 100));
+});
+
+test('The antialiased limb has a transparent gutter on all four sides', () => {
+  for (let id = 0; id < 8; id++) {
+    const [{width, height, data}] = render(id, 1, 0);
+    const alpha = (x, y) => data[(y * width + x) * 4 + 3];
+    let soft = 0;
+    for (let x = 0; x < width; x++) {
+      assert.equal(alpha(x, 0) + alpha(x, height-1) + alpha(0, x) + alpha(width-1, x), 0);
+      for (let y = 0; y < height; y++) {
+        const a = alpha(x, y);
+        if (a > 0 && a < 255) soft++;
+      }
+    }
+    assert.ok(soft > 2 * width, 'A continuous antialiased outline for ' + id);
+  }
+});
+
+function peakChange(a, b) {
+  let peak = 0;
+  for (let i = 0; i < a.data.length; i++) peak = Math.max(peak, Math.abs(a.data[i] - b.data[i]));
+  return peak;
+}
+
+test('At grazing incidence the ring shadow moves without shimmering across the giant', () => {
+  const frame = angle => render(4, Math.cos(angle), 0, Math.sin(angle))[0];
+  // Hold rotation still. A small change in light direction used to switch
+  // whole pixels between sun and shadow near each equinox.
+  let movement = 0;
+  for (const angle of [-.57, -.40, -.31, -.23, -.17, 2.61, 2.66, 2.77]) {
+    movement = Math.max(movement, peakChange(frame(angle), frame(angle + .002)));
+  }
+  assert.ok(movement > 3 && movement < 14, 'Peak shadow movement ' + movement);
+});
+
+test('The ocean, giant and retrograde moon cross the texture seam continuously', () => {
+  for (const [id, period] of [[3, 82], [4, 49], [7, 70]]) {
+    const frame = t => render(id, -.8, t, -.6)[0];
+    assert.deepEqual(frame(0).data, frame(period).data);
+    const delta = peakChange(frame(period - 1/240), frame(period + 1/240));
+    assert.ok(delta > 0 && delta < 12, 'Change across a turn for ' + id + ' is ' + delta);
+  }
 });

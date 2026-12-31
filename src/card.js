@@ -31,6 +31,7 @@
     });
     keys.update(score);
     sky.mode=card.effect||'constellation';
+    sky.setView(card.view,true);
     function draw(now) {
       raf=0;
       clock.pulses((id,live,age)=>{
@@ -58,8 +59,8 @@
     state();
   }
 
-  window.OrbitaCard = function card(score,message,effect='constellation') {
-    const music=JSON.stringify({orbita:1,score,message,effect}).replaceAll('<','\\u003c');
+  window.OrbitaCard = function card(score,message,effect='constellation',view) {
+    const music=JSON.stringify({orbita:1,score,message,effect,view}).replaceAll('<','\\u003c');
     const src=document.getElementById('engine').textContent;
     const css=document.getElementById('theme').textContent;
     const logo=document.querySelector('link[rel="icon"]').getAttribute('href');

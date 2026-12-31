@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 3.2
+# Orbita 3.3
 
 **[Listen to Before Dawn](https://etcusr.github.io/orbita/en/#album)** · [Download the album](https://etcusr.github.io/orbita/examples/dawn-en.m4a) · [Open the studio](https://etcusr.github.io/orbita/en/#studio) · [Watch a 15-second take](https://etcusr.github.io/orbita/examples/keys.mp4)
 
@@ -61,6 +61,7 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | Shift + planet key | Open that planet’s settings |
 | Space | Play or pause |
 | Q | Open or close the queue |
+| O | Switch between the tilted and top views |
 | T | Start or end a take. Playback continues when you finish |
 | P | Enter notes and chords one step at a time |
 | L | Show or hide the recorded part |
@@ -117,7 +118,9 @@ Tap an empty spot on an orbit to add a bright point. Tap it again to remove it. 
 
 Try changing just one period in **Cassiopeia**. The six planets take 8, 12, 16, 16, 24 and 32 beats to complete a turn. They all return to their starting positions after 96 beats, or 80 seconds at 72 BPM. Change Atlas from 24 to 20 beats and the next full alignment takes **6 minutes 40 seconds**.
 
-Use the stars button to switch between constellations, comet trails and a quiet sky. Your device’s reduced motion setting turns off surface rotation, colored trails and the star’s pulse. You can keep playing with the controls hidden.
+Press **O** for a top view. Edit notes directly on the circular orbits as the music plays. Press **O** again to tilt the system back. The stars button lets you choose the view, constellations and comet trails. You can also switch off the nebula, which changes color with the key. Videos and postcards keep your chosen view and effects.
+
+With reduced motion enabled, the view changes instantly. Surface rotation, colored trails and the star’s pulse stop. You can keep playing with the controls hidden.
 
 ## Save and export
 
@@ -181,7 +184,7 @@ python3 -B scripts/album.py --english
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
 - `src/audio.js` tunes five samples and handles stereo placement, early reflections and reverb. The WAV renderer mixes the parts in advance and runs them through the same effects.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/app.js` connects them to undo history, the collection and the panels.
-- `src/sun.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, planet surfaces, rings, shadows and lines of light in Canvas 2D.
+- `src/sun.js`, `src/nebula.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, nebula, planet surfaces, rings, shadows and lines of light in Canvas 2D.
 - `src/export.js` coordinates exports. `src/card.js` builds postcards. `src/midi.js` writes tracks without a MIDI device. `src/movie.js`, `src/film.js` and `src/mux.js` assemble video frame by frame.
 
 ### Assets

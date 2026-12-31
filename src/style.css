@@ -356,6 +356,7 @@ textarea { min-height:90px; width:100%; resize:vertical; font:inherit; border:1p
   .dedication .primary { height:49px; font-size:.92rem }
 }
 .body span,.body small { margin-left:var(--align,0px) }
+.body span { max-width:min(36vw,155px); overflow:hidden; text-overflow:ellipsis }
 #formats { grid-template-columns:repeat(4,1fr) }
 #formats button { font-size:.82rem }
 #editor { z-index:1 }
