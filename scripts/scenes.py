@@ -1,7 +1,9 @@
-"""Render the offline gallery and the Cassiopeia film with Orbita's own code."""
+"""Render the offline gallery, procedural hemisphere and Cassiopeia film."""
 from pathlib import Path
 import argparse
+import subprocess
 import sys
+import tempfile
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,12 +95,35 @@ def screens(browser, folder):
         p.close()
 
 
-def generate(folder, video, screen=False):
+def globe(browser, folder):
+    """Encode the procedural night hemisphere as a transparent WebP."""
+    with tempfile.TemporaryDirectory() as temp:
+        raw=Path(temp)/'limb.rgba'
+        subprocess.run(['node',str(ROOT/'scripts/limb.mjs'),str(raw)],check=True)
+        p=browser.new_page(offline=True)
+        p.set_content('<input type=file><canvas width=2688 height=960></canvas>')
+        p.set_input_files('input',str(raw))
+        with p.expect_download() as download:
+            p.evaluate("""async()=>{
+                const bytes=await document.querySelector('input').files[0].arrayBuffer();
+                const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
+                c.putImageData(new ImageData(new Uint8ClampedArray(bytes),canvas.width),0,0);
+                const webp=await new Promise(ok=>canvas.toBlob(ok,'image/webp',.94));
+                Object.assign(document.createElement('a'),{href:URL.createObjectURL(webp),download:'limb.webp'}).click();
+            }""")
+        dest=folder/'limb.webp'
+        download.value.save_as(dest)
+        print(dest,dest.stat().st_size)
+
+
+def generate(folder, video, screen=False, limb=False):
     folder.mkdir(exist_ok=True,parents=True)
     flags=['--mute-audio']
     if sys.platform=='darwin':
         flags.extend(['--use-angle=metal','--enable-gpu'])
     with sync_playwright() as pw, pw.chromium.launch(args=flags) as browser:
+        if limb:
+            return globe(browser, folder)
         if screen:
             return screens(browser, folder)
         p = browser.new_page(offline=True)
@@ -127,5 +152,6 @@ if __name__ == '__main__':
     kind=parser.add_mutually_exclusive_group()
     kind.add_argument('--video', action='store_true')
     kind.add_argument('--screen', action='store_true')
+    kind.add_argument('--limb', action='store_true')
     args=parser.parse_args()
-    generate(args.folder,args.video,args.screen)
+    generate(args.folder,args.video,args.screen,args.limb)

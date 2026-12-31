@@ -21,6 +21,7 @@
     constructor({edit,hit,notify}) {
       Object.assign(this,{edit,hit,notify});
       this.canvas=$('piano-roll');
+      this.line=$('head');
       this.cursor={i:0,b:0};
       this.empty=S.createLoop();
       this.position=this.start=0;
@@ -383,6 +384,7 @@
     }
 
     tick(beat) {
+      if (this.position===beat) return;
       this.position=beat;
       if (!this.open || !this.width) return;
       if (this.zoomed && this.follow && !this.visible(this.playhead())) this.paint();
@@ -390,9 +392,16 @@
     }
 
     head() {
-      const now=this.playhead(), line=$('head');
-      line.hidden=this.entering||!this.visible(now);
-      if (!line.hidden) line.style.transform='translateX('+(this.label+(now-this.start)*this.unit)+'px)';
+      const now=this.playhead(), line=this.line;
+      const hidden=this.entering||!this.visible(now);
+      if (line.hidden!==hidden) line.hidden=hidden;
+      if (hidden) return;
+      const x=this.label+(now-this.start)*this.unit;
+      // A long score advances only a fraction of a pixel per frame.
+      const next=this.zoomed?x:Math.round(x*4)/4;
+      if (this.lineX===next) return;
+      this.lineX=next;
+      line.style.transform='translateX('+next+'px)';
     }
 
     // Hit the whole cell on a snapped grid. Free notes keep their exact
@@ -615,9 +624,11 @@
       $('step-mode').setAttribute('aria-pressed',this.entering);
       const list=$('part-list');
       const count=l.length/this.span;
-      if (list.childElementCount!==count) {
+      if (list.childElementCount!==count||this.partSpan!==this.span) {
+        this.partSpan=this.span;
         list.replaceChildren(...Array.from({length:count},(_,index)=>{
           const b=document.createElement('button');
+          b.setAttribute('aria-label','Перейти к доле '+(1+index*this.span));
           b.onclick=()=>this.jump(index-this.start/this.span);
           b.onkeydown=e=>{
             if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
@@ -632,9 +643,9 @@
       }
       const occupied=new Set(l.notes.map(n=>this.slice(n.beat)));
       for (const [i,b] of [...list.children].entries()) {
-        b.setAttribute('aria-label','Перейти к доле '+(1+i*this.span));
-        b.tabIndex=i===part?0:-1;
-        b.setAttribute('aria-pressed',i===part);
+        const tab=i===part?0:-1;
+        if (b.tabIndex!==tab) b.tabIndex=tab;
+        if (b.getAttribute('aria-pressed')!==String(i===part)) b.setAttribute('aria-pressed',i===part);
         b.classList.toggle('occupied',occupied.has(i*this.span));
       }
       $('part-prev').disabled=$('part-next').disabled=count===1;

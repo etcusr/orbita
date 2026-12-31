@@ -21,9 +21,11 @@ const scripts = async names => (await Promise.all(names.map(name=>read(name+'.js
 let [shell,styles,icon,samples,engine,controls,manrope,prata] = await Promise.all([
   read('src/shell.html'), read('src/style.css'), readData('assets/orbita.svg','image/svg+xml'),
   read('assets/samples.js'),
-  scripts(['src/icons','src/score','src/sun','src/nebula','src/planets','src/constellation','src/scene','src/galaxy','src/aurora','src/portrait','src/horizon','src/rise','src/worlds','src/keys','src/synth','src/audio','src/transport']),
+  scripts(['src/icons','src/score','src/sun','src/nebula','src/planets','src/quality','src/trajectory','src/belt','src/debris','src/constellation','src/scene','src/galaxy','src/aurora','src/portrait','src/horizon','src/rise','src/worlds','src/keys','src/synth','src/audio','src/transport']),
   scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/arrange','src/night','src/standard','src/album','src/composer','src/radio','src/taste','src/covers','src/listening','src/sounds','src/air','src/camera','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
 ]);
+const limb=await readData('assets/limb.webp','image/webp');
+engine=engine.replace('/* planet limb */',()=>limb);
 styles+='\n'+await read('src/performance.css');
 styles+='\n'+await read('src/expression.css');
 styles+='\n'+await read('src/listening.css');

@@ -131,6 +131,18 @@ def rapid(p):
     until(p,'snapshots.size===0')
     p.keyboard.press('c')
 
+    # Close the gallery and open the shutter in one turn, before the
+    # browser delivers the gallery's queued close event to the shared dialog.
+    p.keyboard.press('c')
+    expect(p.locator('#gallery')).to_be_visible()
+    p.evaluate("""()=>{
+        for (const code of ['KeyC','KeyU']) {
+            document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true,cancelable:true}));
+        }
+    }""")
+    ready(p,'tall' if p.viewport_size['height']>p.viewport_size['width'] else 'wide')
+    close(p)
+
 
 if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=no-user-gesture-required']

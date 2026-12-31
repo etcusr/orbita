@@ -2,7 +2,7 @@
    Changing the key only requires a new color pass over the shared density. */
 (function(root) {
   'use strict';
-  const width=928, height=496;
+  const fullWidth=928, fullHeight=496;
   const palettes=[
     ['#2bcfa8','#4b5cce'], ['#9974ed','#b5568f'], ['#36c1dd','#8365c4'],
     ['#e68596','#664ab2'], ['#ff7848','#8e3569'], ['#ad83fe','#257dca'],
@@ -15,9 +15,9 @@
   function palette(s) {
     return s.key===2&&s.scale===1?11:s.key;
   }
-  let density,pending;
+  let density,pending,previewDensity;
   const cache=new Map();
-  function cloud() {
+  function cloud(width=fullWidth,height=fullHeight) {
     const field=new Uint8ClampedArray(width*height*5);
     const rand=OrbitaSun.rng(80222);
     const noise=new Float32Array(65536);
@@ -91,16 +91,25 @@
       if(row===height)return field;
     };
   }
+  const listeners=new Set();
   function develop(until) {
     pending??=cloud();
     density=pending(until);
-    if(density)pending=null;
+    if(density){
+      pending=previewDensity=null;
+      for(const listener of listeners)listener();
+      listeners.clear();
+    }
   }
   // Direct links to other scenes can leave the entire density field to be
   // calculated on the first camera switch. Work a few rows at a time while
   // the page is idle. A draw at any point completes the identical field.
   function warm(deadline){
-    if(density||root.document.hidden)return;
+    if(density)return;
+    if(root.document.hidden){
+      root.document.addEventListener?.('visibilitychange',()=>warm(),{once:true});
+      return;
+    }
     const budget=deadline?Math.min(3,deadline.timeRemaining()-1):3;
     if(budget>=1||deadline?.didTimeout)develop(performance.now()+Math.max(1,budget));
     if(!density){
@@ -111,10 +120,16 @@
     if(!density&&root.requestIdleCallback) root.requestIdleCallback(warm,{timeout:160});
     else warm();
   },160);
-  function sheet(key,orbits) {
-    const id=key+(orbits?palettes.length:0);
+  function sheet(key,orbits,live) {
+    // When the page opens directly on a moving camera the full turbulence
+    // field may still be under construction. Cover those first few frames
+    // with the same cloud at an eighth the resolution in each direction.
+    const quick=live&&!density;
+    const id=key+(orbits?palettes.length:0)+(quick?2*palettes.length:0);
     if(cache.has(id))return cache.get(id);
-    if(!density)develop();
+    const width=quick?fullWidth/8:fullWidth,height=quick?fullHeight/8:fullHeight;
+    if(!density&&!quick)develop();
+    const field=quick?(previewDensity??=cloud(width,height)()):density;
     const layer=document.createElement('canvas');
     layer.width=width; layer.height=height;
     const c=layer.getContext('2d');
@@ -122,12 +137,16 @@
     const colors=Array.from({length:256},(_,i)=>[0,1,2].map(n=>
       (channel(main,n)*(1-i/255)+channel(edge,n)*i/255)));
     const image=c.createImageData(width,height), pixels=image.data;
-    for(let i=orbits?0:3,j=0;i<density.length;i+=5,j+=4) {
-      const d=density[i]/255;
-      const rgb=colors[density[i+1]];
-      const hot=orbits?Math.max(0,d-.49)**2*196+density[i+2]*.34:Math.max(0,d-.61)**2*248;
+    const feather=orbits?.49:.61, peak=orbits?196:248;
+    for(let i=orbits?0:3,j=0;i<field.length;i+=5,j+=4) {
+      const d=field[i]/255;
+      const rgb=colors[field[i+1]];
+      const lit=Math.max(0,d-feather);
+      const hot=lit*lit*peak+(orbits?field[i+2]*.34:0);
       const gain=orbits ? .53+.58*d : .57+.43*d;
-      for(let k=0;k<3;k++)pixels[j+k]=rgb[k]*gain+hot;
+      pixels[j]=rgb[0]*gain+hot;
+      pixels[j+1]=rgb[1]*gain+hot;
+      pixels[j+2]=rgb[2]*gain+hot;
       pixels[j+3]=d*(orbits?151:99);
     }
     c.putImageData(image,0,0);
@@ -176,16 +195,20 @@
       ctx.fillRect(x,y,d,d);
     }
   }
-  function draw(ctx,w,h,key,orbits=false) {
+  function draw(ctx,w,h,key,orbits=false,live=false) {
     ctx.save();
     ctx.globalCompositeOperation='lighter';
     ctx.save();
     if (key%3===1) {ctx.translate(w,0);ctx.scale(-1,1);}
     if (key%3===0) {ctx.translate(w,h);ctx.scale(-1,-1);}
-    ctx.drawImage(sheet(key,orbits),0,0,w,h);
+    if(orbits&&h>w*1.04) {
+      ctx.transform(0,1,1,0,0,0);
+      ctx.drawImage(sheet(key,true,live),0,0,h,w);
+    }else ctx.drawImage(sheet(key,orbits,live),0,0,w,h);
     ctx.restore();
     stars(ctx,w,h,key,orbits);
     ctx.restore();
   }
-  root.OrbitaNebula={draw,palette};
+  root.OrbitaNebula={draw,palette,ready:()=>!!density,
+    notify(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 })(globalThis);

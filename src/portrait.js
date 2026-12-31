@@ -126,7 +126,7 @@
       z:ratio*.9474*sin(a),size:.084*(1+.21*sin(a)),kind:id===4?7:0};
   }
 
-  function moon(c,m,cx,cy,r,lx,ly,lz,t,dark=0) {
+  function moon(c,m,cx,cy,r,lx,ly,lz,t,dark=0,live=false) {
     const x=cx+m.x*r,y=cy+m.y*r,size=r*m.size;
     const d=(lx*m.x+ly*m.y)*Math.sqrt(1-lz*lz)+lz*m.z;
     if (d<0) dark=max(dark,.86*(1-smooth(.83,1.52,m.x*m.x+m.y*m.y+m.z*m.z-d*d)));
@@ -136,7 +136,7 @@
     }
     if (dark<1) {
       c.globalAlpha=1-dark;
-      PlanetArt.draw(c,m.kind,x,y,size,lx,ly,t*.72+6*m.kind);
+      PlanetArt.draw(c,m.kind,x,y,size,lx,ly,t*.72+6*m.kind,live);
       c.globalAlpha=1;
     }
   }
@@ -184,7 +184,8 @@
 
   class Portrait {
     prepare(f,id) {
-      const key=id+':'+Math.round(f.w)+':'+Math.round(f.h)+':'+f.dpr;
+      const quick=!f.fixed&&!f.reduce&&OrbitaNebula.ready&&!OrbitaNebula.ready();
+      const key=id+':'+Math.round(f.w)+':'+Math.round(f.h)+':'+f.dpr+(quick?':quick':'');
       if (key===this.key) return;
       const w=f.w*1.22, h=f.h*1.22;
       const scale=min(f.dpr,Math.sqrt(1760000/(w*h)));
@@ -198,11 +199,11 @@
       c.save();
       const wide=w>=h, width=max(w,h), height=min(w,h);
       if (!wide) { c.translate(w,0); c.rotate(Tau/4); }
-      OrbitaNebula.draw(c,width,height,colours[id]);
+      OrbitaNebula.draw(c,width,height,colours[id],false,quick);
       c.translate(width*.025,height*.055);
       c.scale(.97,.911);
       c.globalAlpha=.72;
-      OrbitaNebula.draw(c,width,height,colours[id]);
+      OrbitaNebula.draw(c,width,height,colours[id],false,quick);
       c.restore();
       for(let j=0;j<w*h/115;j++){
         const s=.2+random()**6*1.35;
@@ -269,7 +270,7 @@
       c.globalCompositeOperation='source-over';
       sun(c,sx,sy,star,light,t,blind,this.corona??=corona());
       const pass=m=>{
-        moon(c,m,cx,cy,r,lx,ly,lz,t,m===near?dark:0);
+        moon(c,m,cx,cy,r,lx,ly,lz,t,m===near?dark:0,!f.fixed&&!f.reduce&&f.dpr);
         if (m===near&&d<star*2+m.size*r) contact(c,m,cx,cy,r,sx,sy,d,star,light,blind);
       };
       const front=far&&far.z>near.z?far:near;

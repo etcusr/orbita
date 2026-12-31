@@ -1,0 +1,91 @@
+"""Compare offline builds on the same musical passage and viewport.
+
+The browser runs on the host. A phone-sized viewport does not emulate its
+processor or thermals. Draw timings measure JS submission, not GPU completion.
+"""
+import argparse, json, statistics, sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+ap=argparse.ArgumentParser()
+ap.add_argument('paths',nargs='*',default=['index.html'])
+ap.add_argument('-s','--scenes',default='orbits,galaxy,planet,aurora,horizon,rise',help='Comma-separated scene names')
+ap.add_argument('-t','--seconds',type=float,default=6)
+ap.add_argument('-w','--width',type=int,default=390)
+ap.add_argument('-H','--height',type=int,default=844)
+ap.add_argument('-d','--dpr',type=float,default=3)
+ap.add_argument('--profile',action='store_true')
+ap.add_argument('--quality',choices=['auto','smooth','detail'],default='auto')
+ap.add_argument('--cpu',action='store_true')
+ap.add_argument('--json')
+args=ap.parse_args()
+if args.seconds<1:ap.error('Measure at least one second')
+ready="""profile=>{
+  const sample=[],tracks={},draw=OrbitaScene.prototype.draw;
+  const time=(obj,key,name)=>{
+    const old=obj[key];
+    if(typeof old!=='function')return;
+    obj[key]=function(...args){
+      const start=performance.now();
+      const ret=old.apply(this,args);
+      if(sample.length) tracks[name]=(tracks[name]||0)+(performance.now()-start);
+      return ret;
+    };
+  };
+  if(profile) {
+    for(const [object,method,key=method] of [[OrbitaLights.prototype,'draw','lights'],[OrbitaSun,'sun'],[OrbitaSky.prototype,'background'],[PlanetArt,'draw','planets'],[window.OrbitaBelt?.prototype||{},'draw','rocks'],[OrbitaSky.prototype,'project']]) time(object,method,key);
+  }
+  window.startProbe=sec=>new Promise((res,fail)=>{
+    const begin=performance.now(),abort=setTimeout(()=>fail(Error('No frames')),sec*1200+5000);
+    OrbitaScene.prototype.draw=function(beat,tm,now){
+      const t=performance.now();
+      const out=draw.call(this,beat,tm,now);
+      sample.push([now,t,performance.now()-t]);
+      if (t-begin>=sec*1000){
+        clearTimeout(abort);
+        OrbitaScene.prototype.draw=draw;
+        res({size:[this.w,this.h,this.dpr],profile:tracks,frames:sample,level:this.tier});
+      }
+      return out;
+    };
+  });
+}"""
+opts=['--mute-audio','--autoplay-policy=no-user-gesture-required']
+if args.cpu:opts+=['--disable-webgl','--disable-gpu']
+elif sys.platform=='darwin':opts+=['--enable-gpu','--use-angle=metal']
+data=[]
+with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
+    for scene in args.scenes.split(','):
+        for src in args.paths:
+            p=b.new_page(viewport=dict(width=args.width,height=args.height),has_touch=True,is_mobile=True,offline=True,device_scale_factor=args.dpr)
+            errors=[]
+            p.on('pageerror',lambda e: errors.append(str(e)))
+            p.add_init_script('localStorage.setItem("orbita.v1.quality",JSON.stringify('+json.dumps(args.quality)+'))')
+            p.goto(Path(src).resolve().as_uri()+'?audio=live&auto=off&scene='+scene+'#night')
+            p.evaluate('document.fonts.ready')
+            if p.is_visible('#listen-start'):p.tap('#listen-start')
+            p.evaluate("""()=>new Promise((resolve,reject)=>{
+                 const start=performance.now();
+                 function poll(){
+                     if(document.querySelector('#seek').valueAsNumber>=1.8)resolve();
+                     else if(performance.now()-start>12000)reject(Error('No playback'));
+                     else requestAnimationFrame(poll);
+                 }
+                 poll();
+            })""")
+            p.evaluate(ready,args.profile)
+            assert p.evaluate('document.querySelector("#field").dataset.scene')==scene
+            z=p.evaluate('sec=>startProbe(sec)',args.seconds)
+            assert not errors,errors
+            raw=z.pop('frames')
+            dt=[b[0]-a[0] for a,b in zip(raw,raw[1:])]
+            work=[r[2] for r in raw]
+            def percentile(arr,frac):return round(sorted(arr)[int(frac*(len(arr)-1))],1)
+            z.update(scene=scene,build=src,fps=round(1000/statistics.mean(dt),1),
+                     interval95=percentile(dt,.95),long=sum(d>40 for d in dt),
+                     js50=percentile(work,.5),js95=percentile(work,.95),
+                     mean=round(statistics.mean(work),2))
+            z['profile']={k:round(v/len(work),3) for k,v in z['profile'].items()}
+            print(json.dumps(z),flush=True)
+            data.append(dict(**z,frames=raw))
+            p.close()
+if args.json:Path(args.json).write_text(json.dumps(data))

@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.6.1
+# Orbita 4.7
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
@@ -34,7 +34,7 @@ During playback the camera follows the musical phrases. [Fly through the galaxy 
 
 Press **C** or open **Scenes** above the keys. The default setting, **To music**, typically changes the view every 10–24 seconds. Choose **More often**, **Less often**, **Per track**, or turn off **Auto scenes** to keep your favourite view. Seeking, pausing and editing in the studio won’t trigger a series of transitions. Orbita saves camera preferences separately from your scores in this browser.
 
-- On the [orbits](https://etcusr.github.io/orbita/en/#orbits), glints mark where the next notes will sound. Each strike sends a flare towards the planet that played it. Play softly to see shorter arcs on the Sun. Drag a planet around its ring to shift the rhythm.
+- In [Orbits](https://etcusr.github.io/orbita/en/#orbits), fly over city lights and into the asteroid belt. Nearby planets grow as they approach. Glints mark upcoming notes. Each strike sends a flare towards the planet that played it. Drag a planet around its ring to shift the rhythm. Press **O** for an overhead view.
 - In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and fly between clouds of glowing gas. The nearest filaments sweep past the camera while the spiral arms stay in the distance. Tap the sky to play. From left to right, the sky follows the keys below it.
 - In the [planet close-up](https://etcusr.github.io/orbita/en/#planet=5), a moon of Atlas briefly eclipses the star. Drag sideways to spin the globe or vertically to move the light. Look for cities on the night side of [Mira](https://etcusr.github.io/orbita/en/#planet=4). Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
 - Under the [northern lights](https://etcusr.github.io/orbita/en/#aurora), a village lights up on the far shore of a mountain lake. Each part illuminates a different stretch of sky. Drag along the shore to shift the view.
@@ -42,6 +42,8 @@ Press **C** or open **Scenes** above the keys. The default setting, **To music**
 - At the [observatory](https://etcusr.github.io/orbita/en/#rise) the sun rises over a glacier. Each key aims a beam at a different star. Drag along the mountains to change the view.
 
 In every scene except Orbits, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo. Reduced motion in the gallery or your device settings suspends automatic transitions.
+
+**Scenes → Graphics** defaults to **Auto**. Orbita measures frame intervals for each scene on your device. If a scene slows down, it simplifies particles and trails first, then lowers the resolution of the moving layer. Detail returns gradually once the frame rate recovers. Try **Smooth** on your phone or select **Detail** for full resolution. These settings leave music, snapshots and exported video unchanged.
 
 Press **U** or choose **Scenes → Snapshot** to capture the view without controls or labels. The music keeps playing as you reframe the same instant for a [1920 × 1080 desktop](https://etcusr.github.io/orbita/examples/horizon.png), a [1080 × 1920 phone](https://etcusr.github.io/orbita/examples/observatory.png) or a 1440 × 1440 square. Download the PNG or touch and hold the picture on your phone.
 
@@ -319,6 +321,7 @@ npm run test:browser
 npm run test:webkit
 python3 -B tests/playthrough.py
 python3 -B tests/autoflight.py
+python3 -B tests/frames.py --profile
 python3 -B scripts/showcase.py
 python3 -B scripts/scenes.py
 python3 -B scripts/scenes.py --video
@@ -329,7 +332,8 @@ python3 -B scripts/scenes.py --video
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
-- `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 38-second film or `--screen` for both player screenshots. The default destination is `.scratch/scenes`.
+- `tests/frames.py` measures frame intervals and JavaScript time on the same passage of Night Line. Pass several HTML paths to compare builds. The default viewport is 390 × 844. Timings reflect the machine running the test.
+- `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 38-second film or `--screen` for both player screenshots. Run `python3 -B scripts/scenes.py --limb assets` to regenerate the planetary night side from `scripts/limb.mjs`. The default destination is `.scratch/scenes`.
 
 ### Render the albums
 

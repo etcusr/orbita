@@ -113,6 +113,7 @@
     const vertical=h>w;
     const shots=tour?itinerary(seconds,piece):[{at:0,scene:OrbitaScene.valid(camera?.scene)?camera.scene:'orbits'}];
     const background=shots.some(s=>s.scene==='orbits')?backdrop(w,h,await artwork()):null;
+    if(background)await OrbitaDebris.ready();
     const c=canvas.getContext('2d',{alpha:false});
     const lettering=surface(w,h);
     if (titled) title(lettering.getContext('2d'),piece.name,w,vertical?1020:630,vertical);
@@ -120,14 +121,16 @@
     let next=0, previous=-1, reserved=-Infinity;
     function open(shot) {
       reserve?.();
-      const wide=shot.scene!=='orbits';
-      const viewHeight=wide?h:vertical?(titled?790:872):(titled?610:704);
-      shot.top=wide?0:vertical?(titled?136:200):(titled?1:-8);
+      // The planet paths clear the lettering. The horizon and gas clouds
+      // cover the whole frame even in a vertical movie.
+      const inset=shot.scene==='orbits'&&titled;
+      const top=inset&&vertical?104:0;
+      const bottom=inset?(vertical?307:114):0;
       const holder=document.createElement('div');
-      const view=shot.view=surface(w,viewHeight);
+      const view=shot.view=surface(w,h);
       holder.append(view);
       const sky=shot.sky=new OrbitaScene(holder,{
-        invalidate(){},readOnly:true,renderSize:{clientWidth:w,clientHeight:viewHeight,vertical}
+        invalidate(){},readOnly:true,renderSize:{clientWidth:w,clientHeight:h-top-bottom,top,bottom,vertical}
       });
       sky.mode=mode;
       const prefs=tour?{...camera,x:0,y:0,spin:0,zoom:1,speed:1,calm:false}:camera;
@@ -178,7 +181,7 @@
       c.scale(scale,scale);
       c.translate(-w*.5,-h*.5);
       if(scene==='orbits')c.drawImage(background,0,0);
-      c.drawImage(view,0,shot.top);
+      c.drawImage(view,0,0);
       c.restore();
     }
     function draw(time) {
@@ -205,13 +208,9 @@
       paint(a,time,1,1+mix*.19);
       if(mix>0) paint(b,time,mix,1+.065*(1-mix));
       if (titled) {
-        if (a.scene!=='orbits'||mix>0) {
-          const shade=c.createLinearGradient(0,.61*h,0,h);
-          shade.addColorStop(0,'#03050a00');shade.addColorStop(1,'#03050aec');
-          c.globalAlpha=a.scene==='orbits'?mix:1;
-          c.fillStyle=shade;c.fillRect(0,0,w,h);
-          c.globalAlpha=1;
-        }
+        const shade=c.createLinearGradient(0,.61*h,0,h);
+        shade.addColorStop(0,'#03050a00');shade.addColorStop(1,'#03050aec');
+        c.fillStyle=shade;c.fillRect(0,0,w,h);
         c.drawImage(lettering,0,0);
         beads(c,piece.planets,levels,w,vertical?1134:687,time);
       }
@@ -240,6 +239,7 @@
     return async (w,h) => {
       const canvas=surface(w,h),c=canvas.getContext('2d',{alpha:false});
       if(scene==='orbits') {
+        await OrbitaDebris.ready();
         c.drawImage(backdrop(w,h,await artwork()),0,0);
         const holder=document.createElement('div'),target=surface(w,h);
         holder.append(target);
@@ -255,7 +255,7 @@
           c.drawImage(target,0,0);
         } finally {
           sky.dispose();
-          for(const image of [target,sky.bg,sky.space])image.width=image.height=1;
+          for(const image of [target,sky.space])image.width=image.height=1;
         }
       } else {
         const renderer=OrbitaScene.renderer(scene);

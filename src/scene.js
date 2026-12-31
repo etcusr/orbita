@@ -4,66 +4,7 @@
   const tau = Math.PI*2;
   const radii = [14, 23, 31, 39, 50, 29, 34, 24];
   const distance = (x,y) => Math.hypot(x,y);
-  const at = (o,a) => ({
-    x:o.x+Math.cos(a*tau)*o.rx,
-    y:o.y+Math.sin(a*tau)*o.ry - Math.cos(a*tau)*o.slope
-  });
-  const turn = (o,x,y) => {
-    const u = (x-o.x)/o.rx, v = (y-o.y+o.slope*u)/o.ry;
-    return mod(Math.atan2(v,u)/tau, 1);
-  };
-
-  function orbitRing(o) {
-    const path = new Path2D();
-    for (let k=0;k<360;k++) {
-      const pt = at(o,k/360);
-      if (k===0) path.moveTo(pt.x,pt.y);
-      else path.lineTo(pt.x,pt.y);
-    }
-    path.closePath();
-    return path;
-  }
-
-  // Several narrow streams of debris share the projected plane. Larger
-  // chips have one sunlit edge, with the brightest belt on the near side.
-  function belt(ctx,o,scale,elevation) {
-    const random=OrbitaSun.rng(7341);
-    const colors=['#bea597','#b0c1db','#fae6c6','#b39689','#9fa5b6'];
-    const size=.39+.61*scale;
-    const count=Math.floor(2980*(.39+.61*scale/(1-elevation*.16)));
-    ctx.save();
-    ctx.transform(o.rx,-o.slope,0,o.ry,o.x,o.y);
-    const ring=ctx.createRadialGradient(0,0,.92,0,0,1.08);
-    ring.addColorStop(0,'#deb88b00');ring.addColorStop(.4,'#deb88b07');
-    ring.addColorStop(.55,'#c7b5b910');ring.addColorStop(1,'#c7b5b900');
-    ctx.strokeStyle=ring;ctx.lineWidth=.16;
-    ctx.beginPath();ctx.arc(0,0,1,0,tau);ctx.stroke();
-    ctx.restore();
-    for(let i=0;i<count;i++){
-      const a=random()*tau;
-      const x=Math.cos(a),y=Math.sin(a);
-      const front=1+.22*y;
-      const lane=i%4;
-      const t=random()+random()+random()-1.5;
-      const r=1+(lane===0 ? -.034 : lane===1 ? .032 : 0)+t*(lane ? .028 : .041);
-      const px=o.x+x*r*o.rx,py=o.y+(y*o.ry-x*o.slope)*r+(random()-.5)*scale*7;
-      const clumps=.81+.18*Math.sin(a*7)+.19*Math.sin(a*19);
-      const d=(.54+1.25*random()**5)*size*front;
-      ctx.fillStyle=colors[i%colors.length];
-      ctx.globalAlpha=Math.min(.91,(.16+.61*random())*clumps*front);
-      ctx.fillRect(px,py,d,d*.76);
-      if(i%37)continue;
-      const k=size*front*(.79+random()*.72);
-      ctx.globalAlpha=.86;
-      ctx.fillStyle='#50494b';
-      ctx.beginPath();ctx.moveTo(px-k,py);ctx.lineTo(px-k*.52,py-k);
-      ctx.lineTo(px+k*.8,py-k*.53);ctx.lineTo(px+k,py+k*.33);
-      ctx.lineTo(px,py+k);ctx.closePath();ctx.fill();
-      ctx.fillStyle='#dec2a7';
-      ctx.fillRect(px-(x+.64)*k,py-(y+.59)*k,k*1.25,k*.82);
-    }
-    ctx.globalAlpha=1;
-  }
+  const {point:at,turn,tangent}=OrbitaTrajectory;
 
   // Loop notes are sorted by beat. Look up only the two short slices
   // straddling playhead and loop seam, even for a thousand-note take.
@@ -108,8 +49,8 @@
       // occultation. Carry the last glow to the leading limb until impact.
       if (lead<.51&&gap<6*size&&!body.arriving) {
         body.arriving=true;
-        const theta=body.a*tau;
-        const angle=Math.atan2(o.ry*Math.cos(theta)+o.slope*Math.sin(theta),-o.rx*Math.sin(theta));
+        const v=tangent(o,body.a);
+        const angle=Math.atan2(v.y,v.x);
         const u=(1-lead/.51)*clamp((6*size-gap)/(8*size),0,1);
         const px=body.x+body.r*Math.cos(angle),py=body.y+body.r*Math.sin(angle);
         const r=(10+11*u)*size;
@@ -136,7 +77,8 @@
       body.lastY=y;
       // A sliver of illuminated orbit points into the next cue.
       if (first) {
-        const speed=tau*distance(-o.rx*Math.sin(a*tau),o.ry*Math.cos(a*tau)+o.slope*Math.sin(a*tau));
+        const v=tangent(o,a);
+        const speed=tau*distance(v.x,v.y);
         const span=Math.min(.085,lead/p.period,(15+37*t)*size/speed);
         const start=at(o,a-span);
         const ink=c.createLinearGradient(start.x,start.y,x,y);
@@ -178,8 +120,8 @@
   }
 
   // A sparse near layer moves farther than the distant star field. The
-  // belt, planets and labels never shift, including during orbit edits.
-  const pad=7;
+  // steady parallax does not disturb an orbit edit.
+  const pad=24;
   const starSprites=[];
   function stellar(tint) {
     const canvas=document.createElement('canvas');
@@ -275,7 +217,6 @@
       this.canvas = container.querySelector('canvas');
       this.ctx = this.canvas.getContext('2d');
       this.bodies = container.querySelector('#bodies');
-      this.bg = document.createElement('canvas');
       this.space = document.createElement('canvas');
       this.view={overhead:false,nebula:true};
       this.elevation=0;
@@ -288,6 +229,8 @@
       this.strength = new Float32Array(8);
       this.pan={x:0,y:0,dx:0,dy:0,stamp:null};
       this.lights=new OrbitaLights();
+      this.debris=new OrbitaDebris();
+      this.quality=new OrbitaQuality();
       this.mode='constellation';
       this.drag = null;
       this.buttons = new Map();
@@ -321,25 +264,48 @@
       if (!w || !h) return;
       this.w = w;
       this.h = h;
-      this.dpr = this.actions.renderSize?1:Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(5000000 / (w*h))));
-      for (const canvas of [this.canvas,this.bg]) {
-        if (canvas.width!==Math.round(w*this.dpr)) canvas.width = Math.round(w*this.dpr);
-        if (canvas.height!==Math.round(h*this.dpr)) canvas.height = Math.round(h*this.dpr);
-        canvas.getContext('2d').setTransform(this.dpr,0,0,this.dpr,0,0);
+      // Keep input, planet labels and the editing area on their inset
+      // rectangle, but let the night sky continue behind the player and keys.
+      const screen=!this.actions.renderSize&&this.container.closest('main');
+      const box=screen&&this.container.getBoundingClientRect();
+      const bounds=screen&&screen.getBoundingClientRect();
+      this.top=screen?Math.max(0,box.top-bounds.top):this.actions.renderSize?.top||0;
+      this.bottom=screen?Math.max(0,bounds.bottom-box.bottom):this.actions.renderSize?.bottom||0;
+      const full=this.full=h+this.top+this.bottom;
+      const canvas=this.canvas;
+      if(screen) {
+        canvas.style.top=-this.top+'px';
+        canvas.style.height=full+'px';
       }
-      if (this.view.nebula) {
-        const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*h)));
-        const key=w+'-'+h+'-'+ratio+'-'+this.palette;
-        if (key!==this.spaceKey) {
+      const density=Math.min(2,window.devicePixelRatio||1,Math.max(1,Math.sqrt(4240000/(w*full))));
+      this.dpr=this.actions.renderSize?1:this.pixelRatio(density,w,full);
+      if(canvas.width!==Math.round(w*this.dpr))canvas.width=Math.round(w*this.dpr);
+      if(canvas.height!==Math.round(full*this.dpr))canvas.height=Math.round(full*this.dpr);
+      this.ctx.setTransform(this.dpr,0,0,this.dpr,0,this.top*this.dpr);
+      if(this.view.nebula){
+        const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*full)));
+        const quick=!this.actions.renderSize&&!this.motion.matches&&!OrbitaNebula.ready();
+        const key=w+'-'+full+'-'+ratio+'-'+this.palette+'-'+quick;
+        if(key!==this.spaceKey){
           this.space.width=Math.round((w+2*pad)*ratio);
-          this.space.height=Math.round((h+2*pad)*ratio);
+          this.space.height=Math.round((full+2*pad)*ratio);
           const c=this.space.getContext('2d');
           c.setTransform(ratio,0,0,ratio,0,0);
-          OrbitaNebula.draw(c,w+2*pad,h+2*pad,this.palette,true);
+          const W=w+2*pad,H=full+2*pad;
+          const night=c.createRadialGradient(.5*W,.53*H,0,.5*W,.5*H,.59*Math.max(W,H));
+          night.addColorStop(0,'#0e1226aa');
+          night.addColorStop(.55,'#0b102b75');night.addColorStop(1,'#080d1626');
+          c.fillStyle=night;c.fillRect(0,0,W,H);
+          OrbitaNebula.draw(c,W,H,this.palette,true,quick);
+          if(quick&&!this.ready) this.ready=OrbitaNebula.notify(()=>{
+            this.ready=null;
+            if(!this.alternate&&this.view.nebula) this.layout();
+          });
           this.stars=nearStars(w,h,this.palette);
           this.spaceKey=key;
         }
       }
+
       // On very small phones the upper-right orbit can run under the
       // scene picker. Measure once per layout, never on a playback frame.
       const picker=!this.actions.renderSize&&document.getElementById('scenes');
@@ -348,8 +314,14 @@
         const b=picker.getBoundingClientRect(),box=this.container.getBoundingClientRect();
         if(b.width&&b.bottom>box.top) this.picker={left:b.left-box.left-4,bottom:b.bottom-box.top+10};
       }
-      this.project();
+      this.project(this.pose?.phase||0,this.lastMove);
+      this.debris.layout(this);
       this.actions.invalidate();
+    }
+
+    pixelRatio(dpr,w,h) {
+      if(this.tier!==2)return dpr;
+      return Math.min(dpr,Math.max(.8,Math.min(Math.max(1,dpr*.75),Math.sqrt(1080000/(w*h)))));
     }
 
     aim(x=this.w/2,y=this.h/2) {
@@ -381,52 +353,50 @@
           pan.stamp=null;
         }
       }
-      c.drawImage(this.space,pan.x*5-pad,pan.y*3-pad,w+2*pad,h+2*pad);
+      const {drift,rise,dolly}=this.pose;
+      const W=w+2*pad,H=this.full+2*pad,zoom=1+.025*(1+dolly);
+      c.drawImage(this.space,pan.x*5-pad-14*drift-W*(zoom-1)*.5,
+        pan.y*3-pad+9*rise-this.top-H*(zoom-1)*.5,W*zoom,H*zoom);
       if (effects) foreground(c,this.stars,pan,time,this.scale,this.orbits);
     }
 
 
-    project() {
+    project(time=0,move=false) {
       const {w,h,elevation}=this;
-      const narrow = w < 700 || this.actions.renderSize?.vertical;
-      this.scale = clamp(Math.min(w*.437/590,h/545),narrow?.44:.51,1.56);
-      this.scale*=1-elevation*.16;
-      this.cx = w/2;
-      this.cy = h*(narrow?.5:.5+.024*(1-elevation));
-      const count = this.score.planets.length;
-      const edgeKind = this.score.planets[count-1].id;
-      const padding = radii[edgeKind] * this.scale * (edgeKind===4?1.26:1.09) + 4;
-      const vertical=this.actions.renderSize?.photo&&h>w;
-      const flatH=Math.min(vertical?w*.401:h,clamp(h-this.cy-padding,h*.36,h*(narrow?.41:.416)));
-      const flatW=Math.min(w*(narrow?.424:.437),h*1.41);
-      const overheadRadius=Math.min(w*.418,h*.42);
-      const height=flatH+(overheadRadius-flatH)*elevation;
-      const width=flatW+(overheadRadius-flatW)*elevation;
-      const slope=Math.min(width*(narrow?.19:.228),height*.62)*(1-elevation);
-      const ry = Math.sqrt(height**2 - slope**2);
-      const first = Math.max(.2, .308-.014*count);
-      this.sunRadius = Math.min(46*this.scale, height*(first-.033), width*.123);
-      this.orbits = this.score.planets.map((p,i) => {
-        let factor = count===1 ? .65 : first+(1-first)*Math.pow(i/(count-1),1.08);
-        if (count===2) factor = [.45,.9][i];
-        const o = { id:p.id, x:this.cx, y:this.cy, rx:width*factor, ry:ry*factor, slope:slope*factor };
-        o.path = orbitRing(o);
-        return o;
-      });
-      const c = this.bg.getContext('2d');
-      c.clearRect(0,0,w,h);
-      const band = Math.max(1, Math.floor(count*.72));
-      if (count>=3) {
-        const a = this.orbits[band-1], b = this.orbits[band];
-        belt(c, {x:this.cx,y:this.cy,rx:(a.rx+b.rx)/2,ry:(a.ry+b.ry)/2,slope:(a.slope+b.slope)/2}, this.scale, elevation);
+      const narrow=w<700||this.actions.renderSize?.vertical;
+      const pose=this.pose=OrbitaTrajectory.camera(time,move,elevation);
+      this.scale=clamp(Math.min(w*.437/590,h/545),narrow?.43:.53,1.56)
+        *(1-elevation*.16)*(1.08+pose.dolly*.046);
+      const count=this.score.planets.length,edge=this.score.planets[count-1].id;
+      const padding=radii[edge]*this.scale*(edge===4?1.31:1.04)+5;
+      const tracks=OrbitaTrajectory.tracks({w,h,count,padding,elevation,narrow,pose});
+      const {cx,cy,width,height,first,orbits}=tracks;
+      this.cx=cx;this.cy=cy;
+      this.sunRadius=Math.min(53*this.scale,height*(first-.014),width*.144);
+      this.orbits=orbits;
+      for(let i=0;i<count;i++){
+        const o=orbits[i];
+        o.id=this.score.planets[i].id;
+        o.path=OrbitaTrajectory.path(o);
       }
-      const gradient = c.createLinearGradient(0,0,0,h);
-      gradient.addColorStop(0,'rgba(215,217,225,.19)');
-      gradient.addColorStop(.58,'rgba(215,217,225,.34)');
-      gradient.addColorStop(1,'rgba(215,217,225,.45)');
-      c.strokeStyle=gradient;
+    }
+
+    plane(c,move) {
+      const {w,h,pose,view,orbits}=this;
+      const detail=this.detail??1;
+      const t=move?pose.phase:0;
+      if(view.nebula) {
+        this.debris.stream(c,this,t,detail);
+        if(move)this.debris.particles(c,this,t,detail);
+      }
+      const g=c.createLinearGradient(w*.36,h*.03,w*.64,h);
+      g.addColorStop(0,'#83abd838');
+      g.addColorStop(.42,'#e3eff349');
+      g.addColorStop(.65,'#ffded858');
+      g.addColorStop(1,'#fed8b888');
+      c.strokeStyle=g;
       c.lineWidth=.85;
-      for (const o of this.orbits) c.stroke(o.path);
+      for(const o of orbits)c.stroke(o.path);
     }
 
     load(score) {
@@ -497,13 +467,22 @@
         const t=this.motion.matches?1:clamp((now-start)/820,0,1);
         this.elevation=from+(to-from)*t*t*t*(t*(t*6-15)+10);
         if (t===1) this.flight=null;
-        this.project();
       }
-      const c=this.ctx, {w,h,scale}=this;
+      const c=this.ctx, {w,h}=this;
       const reduce=this.motion.matches, effects=!reduce&&this.mode!=='off';
-      c.clearRect(0,0,w,h);
+      const move=effects&&this.view.nebula;
+      const phase=move?time*(this.speed||1):0;
+      if(!this.drag||this.flight||!this.pose) {
+        if(this.pose?.phase!==phase||this.flight||this.lastElevation!==this.elevation||this.lastMove!==move) {
+          this.project(phase,move);
+          this.lastElevation=this.elevation;
+          this.lastMove=move;
+        }
+      }
+      const {scale}=this;
+      c.clearRect(0,-this.top,w,this.full);
       this.background(c,time,now,effects);
-      c.drawImage(this.bg,0,0,w,h);
+      this.plane(c,move);
       const focused=document.body.classList.contains('focused');
       const positions=[];
       let energy=0;
@@ -532,11 +511,14 @@
         const color=PlanetArt.color(id);
         const active=this.selected===id || this.hover?.id===id || this.drag?.id===id || this.pointed===id;
         const muted=p.muted || p.volume===0;
-        const depth=Math.sin(a*tau)*o.rx*(1-this.elevation);
-        const r0=radii[id]*scale*(1+.105*depth/o.rx);
-        const marginX=(w*.5-o.rx-2)/(id===4?2.16:1);
-        const marginY=(h-this.cy-Math.hypot(o.ry,o.slope)-2)/(id===4?1.1:1);
-        const radius=Math.min(r0,o.ry*.56,marginX,marginY);
+        const near=Math.sin(a*tau)*(1-this.elevation);
+        const depth=near*o.rx;
+        const r0=radii[id]*scale*(1+.21*near)/(1-o.k*near*.52);
+        // Only the nearby viewport edge can occlude a disc. This also
+        // avoids shrinking the whole orbit to fit the rings of Atlas.
+        const marginX=(Math.min(pos.x,w-pos.x)-2)/(id===4?1.87:1);
+        const marginY=(Math.min(pos.y,h-pos.y)-2)/(id===4?1.07:1);
+        const radius=Math.min(r0,o.ry*.67,marginX,marginY);
         positions.push({p,a,orbit:o,...pos,depth,r:Math.max(7,radius),active,muted,color});
         c.save();
         if (active) {
@@ -548,12 +530,14 @@
         if (!muted && !reduce) {
           // A tapering arc shows direction of travel, even before the first note.
           c.lineCap='round';
-          for (let j=0;j<20;j++) {
-            const point=at(o,a-.007*j), next=at(o,a-.007*(j+1));
-            const weight=1-j/20;
+          const segments=this.tier===2?9:this.tier===1?14:20;
+          const step=.14/segments;
+          for (let j=0;j<segments;j++) {
+            const point=at(o,a-step*j), next=at(o,a-step*(j+1));
+            const weight=1-j/segments;
             c.beginPath();
             c.moveTo(point.x,point.y);
-            const mid=at(o,a-.007*(j+.5));
+            const mid=at(o,a-step*(j+.5));
             c.lineTo(mid.x,mid.y);
             c.lineTo(next.x,next.y);
             c.strokeStyle=color;
@@ -588,8 +572,10 @@
         cues(c,positions,beat,this.score.loop,scale);
       }
       this.lights.draw(c,positions,now,{cx:this.cx,cy:this.cy,radius:this.sunRadius,scale,mode:this.mode,reduce});
+      this.debris.limb(c,this,this.pose.phase,energy);
+      if(move)this.debris.encounter(c,this,this.pose.phase,this.detail??1);
       const labels=[];
-      for (const {p,x,y,r,active,muted,color} of [...positions].sort((a,b)=>a.depth-b.depth)) {
+      for (const {p,x,y,r,active,muted,color,depth} of [...positions].sort((a,b)=>a.depth-b.depth)) {
         const id=p.id;
         const d=distance(this.cx-x,this.cy-y);
         const age=Math.max(0,now-(this.pulses.get(id)??-1e5))/1000;
@@ -610,11 +596,17 @@
         }
         c.save();
         if (muted) c.globalAlpha=.45;
-        PlanetArt.draw(c,id,x,y,r,(this.cx-x)/d,(this.cy-y)/d,reduce?0:time);
+        if(depth<0&&d<this.sunRadius+r*(id===4?2.16:1.04)){
+          c.beginPath();
+          c.rect(0,-this.top,w,this.full);
+          c.arc(this.cx,this.cy,this.sunRadius,0,tau);
+          c.clip('evenodd');
+        }
+        PlanetArt.draw(c,id,x,y,r,(this.cx-x)/d,(this.cy-y)/d,reduce?0:time,this.actions.renderSize?false:this.dpr);
         c.restore();
         if (this.actions.renderSize) continue;
         const btn=this.buttons.get(id);
-        const size=Math.round(Math.max(42,r*2+8));
+        const size=Math.round(Math.max(42,radii[id]*scale*2+8));
         if (btn.style.width!==size+'px') btn.style.width=btn.style.height=size+'px';
         const snap=value=>Math.round(value*this.dpr)/this.dpr;
         btn.style.transform='translate3d('+snap(x-size/2)+'px,'+snap(y-size/2)+'px,0)';
@@ -649,8 +641,9 @@
         }
         const label=(this.names && !focused && !blocked(shift)) || active || (p.muted&&!focused);
         if (label) labels.push({x:left,y:y+shift,w:width});
-        btn.style.setProperty('--shift',snap(shift)+'px');
-        btn.style.setProperty('--align',snap(left-x)+'px');
+        const sy=snap(shift),sx=snap(left-x);
+        if(btn.sy!==sy) {btn.style.setProperty('--shift',sy+'px');btn.sy=sy;}
+        if(btn.sx!==sx) {btn.style.setProperty('--align',sx+'px');btn.sx=sx;}
         btn.classList.toggle('label',label);
         btn.classList.toggle('active',active);
       }

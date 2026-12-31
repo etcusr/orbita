@@ -1,5 +1,12 @@
 /* The player, record controls and fixed keys stay above every scene. */
 body #app main #field.cinema { inset:0; overflow:hidden; background:#050710 }
+#field:not(.cinema) #sky { pointer-events:none }
+body:not(.focused,.postcard,.zoom-roll) #field[data-scene=orbits] ~ .toolbar .square {
+  background:#05091096
+}
+.docked #field[data-scene=orbits] ~ #heading {
+  text-shadow:0 1px 5px #030610
+}
 #field.cinema::after {
   content:""; position:absolute; inset:0; pointer-events:none;
   background:linear-gradient(180deg,#040710aa,transparent 23%,transparent 73%,#030610cf 100%),
@@ -126,7 +133,7 @@ body.postcard #app main #field.cinema { bottom:0 }
   #scene-list button svg { top:6px; right:6px; width:19px; height:19px }
   #scene-list button::after { background:linear-gradient(0deg,#02050cf5,#02050c88 34%,transparent 68%) }
   #scene-list img { object-fit:cover; aspect-ratio:1.55 }
-  #scene-speed,#scene-period { font-size:1rem }
+  #scene-speed,#scene-period,#scene-quality { font-size:1rem }
   .scene-options { grid-template-columns: minmax(0,1fr) minmax(125px,1fr); gap:6px 8px }
   .scene-options .select { min-width:0 }
   .scene-options select { padding-left:9px; padding-right:21px }

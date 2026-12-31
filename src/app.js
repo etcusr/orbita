@@ -317,18 +317,18 @@
     echo.tick();
     camera.tick(clock.beat);
     clock.pulses((id,live,age,event)=>{
-      sky.flash(id,live,now-age,event);
+      if (!roll.zoomed) sky.flash(id,live,now-age,event);
       keys.flash(id,live);
       sounds.flash(id);
     });
     const time=clock.seconds, beat=clock.beat;
-    player.tick();
-    const timeStr=duration(time);
-    if ($('clock').textContent!==timeStr) $('clock').textContent=timeStr;
-    sky.draw(beat,time,now);
+    player.tick(false,time);
+    // The full-size roll hides the entire scene. Keep following the audio
+    // and flashing the playable keys without drawing behind the editor.
+    if (!roll.zoomed) sky.draw(beat,time,now);
     roll.tick(beat);
     if (clock.metronome) $('metro').classList.toggle('beat',clock.playing && beat%1<.15);
-    const p=selected();
+    const p=sky.selected!=null&&selected();
     if (p) {
       const current=Math.floor(S.mod(beat+p.offset,p.period));
       if (current!==lastStep) {
@@ -337,7 +337,7 @@
         lastStep=current;
       }
     }
-    if (clock.playing||sky.active(now)||echo.playing) invalidate();
+    if (clock.playing||echo.playing||(!roll.zoomed&&sky.active(now))) invalidate();
   }
   function updatePlayer() {
     const playing=clock.playing;
@@ -443,7 +443,7 @@
     try {
       await audio.unlock();
       audio.play(ev);
-      sky.flash(p.id,live,performance.now(),ev);
+      if (!roll.zoomed) sky.flash(p.id,live,performance.now(),ev);
       keys.flash(p.id,live);
       if (dialog.open && $('mapped')) {
         const row=$('mapped').children[score.planets.indexOf(p)]?.firstChild;

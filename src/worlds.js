@@ -76,14 +76,26 @@
       const size=[this.w,this.h,this.density(name,this.w,this.h)];
       return this.scenery.prepare(this.renderer(name),size);
     }
+    graphics(mode) {
+      this.quality.choose(mode);
+      this.layout();
+    }
     layout() {
       this.cold=true;
+      this.tier=this.actions.renderSize?0:this.quality.level(this.scene);
+      this.detail=[1,.72,.44][this.tier];
+      this.quality.restart();
       if(!this.alternate) return super.layout();
       if(!this.score) return;
       const {clientWidth:w,clientHeight:h}=this.actions.renderSize||this.container;
       if(!w||!h) return;
       this.w=w;this.h=h;
-      this.dpr=this.density(this.scene,w,h);
+      if(!this.actions.renderSize){
+        this.canvas.style.removeProperty('height');
+        this.canvas.style.removeProperty('top');
+      }
+      this.sourceDpr=this.density(this.scene,w,h);
+      this.dpr=this.pixelRatio(this.sourceDpr,w,h);
       const width=Math.round(w*this.dpr),height=Math.round(h*this.dpr);
       if(this.canvas.width!==width) this.canvas.width=width;
       if(this.canvas.height!==height) this.canvas.height=height;
@@ -234,6 +246,9 @@
     }
     draw(beat,time,now) {
       if(!this.w) return;
+      if(!this.actions.renderSize&&this.quality.sample(this.scene,now,
+          !this.cold&&!this.fade&&!this.flight&&!this.traces.size&&!this.motion.matches&&
+          !document.hidden&&this.actions.running?.()))this.layout();
       if(this.cold) {
         this.cold=false;
         this.still=null;
@@ -253,7 +268,10 @@
         this.still=key;
         c.save();
         const focus=this.scene==='planet'?this.planet:this.pointed;
-        this.renderer().draw(c,{w,h,dpr,score,mode,beat,now,time:this.elapsed,reduce,
+        // Keep static mountain textures independent of the animated layer.
+        // A temporary drop in frame rate must not start another worker.
+        const ratio=types[this.scene].factory?this.sourceDpr:dpr;
+        this.renderer().draw(c,{w,h,dpr:ratio,pixelRatio:dpr,detail:this.detail,score,mode,beat,now,time:this.elapsed,reduce,
           hits,energy,focus,fixed:!!this.actions.renderSize,entering:!!this.fade,...this.viewpoint()});
         if(this.taps.length) this.trails(c,now);
         c.restore();
@@ -262,7 +280,8 @@
       this.painted=true;
     }
     blend(now,waiting=false) {
-      const {w,h,ctx:c,fade}=this;
+      const {w,ctx:c,fade}=this;
+      const h=this.alternate?this.h:this.full;
       const near=fade.kind==='near',back=fade.kind==='back';
       if(waiting)fade.wait??=now;
       else fade.start??=now;
@@ -272,6 +291,7 @@
       const fit=Math.max(w/fade.frame.width,h/fade.frame.height);
       const width=fit*fade.frame.width,height=fit*fade.frame.height;
       c.save();
+      if(!this.alternate)c.translate(0,-this.top);
       const drift=fade.wait==null?0:.09*(1-Math.exp((fade.wait-now)/850));
       const scale=1+drift+(near?.057:back?.13:.31)*k;
       c.globalAlpha=1-k;
@@ -412,6 +432,8 @@
     }
     dispose() {
       this.scenery?.cancel();
+      this.debris.dispose();
+      this.ready?.();
       clearTimeout(this.saveTimer);
       this.resize?.disconnect();
       for(const renderer of this.renderers.values()) renderer.dispose?.();

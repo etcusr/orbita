@@ -48,6 +48,7 @@
     get shown(){return $('dialog').open&&!!($('gallery')||$('photo'));}
     init() {
       const saved=this.read('camera'), prior=this.read('cycle');
+      this.sky.quality.choose(this.read('quality','auto'));
       this.sky.configure(saved);
       // Earlier builds saved automatic=false with every camera gesture.
       // Old versions with only an on/off switch inherit musical timing.
@@ -186,6 +187,7 @@
         $('scene-calm').disabled=s.systemMotion.matches;
         $('scene-speed').disabled=s.motion.matches;
         $('scene-speed').value=String(s.speed);
+        $('scene-quality').value=s.quality.mode;
       }
     }
     save() {
@@ -248,10 +250,13 @@
         url=null;
       };
       const dialog=$('dialog');
-      const done=()=>{
+      const done=event=>{
+        // A queued close from the gallery can arrive after this same
+        // dialog has reopened for a new snapshot. Keep that preview alive.
+        if(event&&dialog.open&&body.isConnected)return;
         revision++;
         release();
-        this.closePhoto=null;
+        if(this.closePhoto===done)this.closePhoto=null;
         dialog.removeEventListener('close',done);
       };
       this.closePhoto=done;
@@ -311,6 +316,12 @@
           <div class="select"><select id="scene-period" aria-label="Частота смены сцен"></select>${icon('down',15)}</div>
           <label for="scene-speed">Скорость камеры</label>
           <div class="select"><select id="scene-speed"></select>${icon('down',15)}</div>
+          <label for="scene-quality">Графика</label>
+          <div class="select"><select id="scene-quality">
+            <option value="auto">Авто</option>
+            <option value="smooth">Плавность</option>
+            <option value="detail">Детализация</option>
+          </select>${icon('down',15)}</div>
           <label class="calm"><input id="scene-calm" type="checkbox">Уменьшить движение</label>
           <button id="scene-photo" class="with-icon action" title="Снимок (U)" aria-keyshortcuts="U">${icon('camera',18)}Снимок</button>
         </div>
@@ -320,6 +331,10 @@
       $('scene-period').onchange=e=>{this.period=e.target.value;this.save();};
       for(const speed of speeds) $('scene-speed').add(new Option(format(speed),String(speed)));
       $('scene-speed').onchange=e=>{s.speed=Number(e.target.value);this.save();};
+      $('scene-quality').onchange=e=>{
+        s.graphics(e.target.value);
+        this.write('quality',s.quality.mode);
+      };
       $('scene-auto').onchange=e=>{s.automatic=e.target.checked;this.save();};
       $('scene-calm').onchange=e=>{
         s.calm=e.target.checked;

@@ -215,11 +215,11 @@ body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:105px }
 .docked #heading-copy { container-type:inline-size }
 .docked #heading #title { font-size:clamp(1.02rem,var(--fit,100cqi),var(--display,2.1rem)) }
 .docked #heading { --display:clamp(1.9rem,2.72vw,3.3rem) }
-.docked #field.cinema ~ #heading::before {
-  content:''; position:absolute; inset:-5% -8% -18% -13%; z-index:-1; pointer-events:none;
+.docked #heading::before {
+  content:''; position:absolute; inset:-5% max(-8%,calc(-1 * var(--pad))) -18% -13%; z-index:-1; pointer-events:none;
   background:radial-gradient(ellipse at 42% 42%,#06081493 5%,#06081466 60%,transparent 80%)
 }
-.docked #field.cinema ~ #heading { isolation:isolate }
+.docked #heading { isolation:isolate }
 .docked main:has(#editor.west:not([hidden])) #heading { visibility:visible }
 .docked main { --under:max(146px,calc(135px + 3vh)); --space-below:82px }
 .docked :is(#editor,#editor.west) {

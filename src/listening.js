@@ -65,7 +65,8 @@
     static file(track){return files.get(track?.id);}
     constructor({radio,clock,active,show,play,pause,seek,listen,persist,reschedule,library,score,draft,studio,notify}) {
       Object.assign(this,{radio,clock,active,show,play,pause,seek,listen,persist,reschedule,library,score,draft,studio,notify});
-      this.beat=-1;
+      this.second=this.sliderStep=-1;
+      this.slider=$('seek');
       this.manage=false;
       this.deadline=0;
       this.station=null;
@@ -199,23 +200,39 @@
         this.position();
       }
     }
-    tick(force=false) {
-      if (!this.active()) return;
-      const t=this.clock.seconds;
-      if (!force && Math.abs(t-this.beat)<1/25) return;
-      const duration=R.duration(this.radio.current);
-      const time=mmss(Math.min(t,Math.round(duration)));
-      if (force||Math.floor(t)!==Math.floor(this.beat)) {
-        const text=time+' из '+mmss(Math.round(duration));
-        $('seek').setAttribute('aria-valuetext',text);
-        if (this.shown) $('q-elapsed').textContent=time;
+    tick(force=false,t=this.clock.seconds) {
+      // Seeking in beats can turn an exact second into e.g. 14.999999999999998.
+      // Share a single display time between the studio, player and queue.
+      const second=Math.floor(t+1e-9);
+      const changed=second!==this.second;
+      if (changed) {
+        this.second=second;
+        $('clock').textContent=mmss(second).padStart(5,'0');
       }
-      this.beat=t;
-      $('seek').value=t;
-      $('track-line').style.setProperty('--played',Math.min(100,t/duration*100).toFixed(2)+'%');
-      if (this.shown) {
-        $('q-seek').value=t;
-        $('q-seek').style.setProperty('--progress',Math.min(100,t/duration*100)+'%');
+      if (!this.active()) return;
+      // Both native ranges have a 50 ms step. Keep their value as close
+      // to the audio clock as possible, including on slow or missed frames.
+      const step=Math.round(t*20);
+      const move=force||step!==this.sliderStep;
+      if (!move && !changed) return;
+      const duration=R.duration(this.radio.current);
+      const queue=this.shown;
+      if (force||changed) {
+        const time=mmss(Math.min(second,Math.round(duration)));
+        const text=time+' из '+mmss(Math.round(duration));
+        this.slider.setAttribute('aria-valuetext',text);
+        if (queue) $('q-elapsed').textContent=time;
+      }
+      if (!move) return;
+      this.sliderStep=step;
+      this.slider.value=t;
+      const progress=Math.min(100,t/duration*100).toFixed(2)+'%';
+      // Limit inherited style changes to the waveform and its two canvases.
+      this.slider.parentElement.style.setProperty('--played',progress);
+      if (queue) {
+        const slider=$('q-seek');
+        slider.value=t;
+        slider.style.setProperty('--progress',progress);
       }
     }
     // A native media surface can be absent, or support only some actions.

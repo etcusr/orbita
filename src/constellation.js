@@ -25,35 +25,81 @@
     size:.70 + 1.22 * random() ** 2, brightness:.41 + .59 * random(),
   }));
 
-  function glow(ctx, x, y, r, color, alpha) {
-    if (alpha < .008) return;
+  // Lighter blending lets all grains of a given colour share one
+  // fillStyle. Refer to the original indices so size, speed, and
+  // placement stay the same even when the point count changes.
+  const LIVE_GRAINS = 169;
+  const scattering = [[], [], [], []];
+  for (let i = 0; i < LIVE_GRAINS; i++) {
+    scattering[i % 17 === 0 ? 3 : Math.min(i % 5, 2)].push(i);
+  }
+
+  // The same nine soft lights recur dozens of times per frame. Rasterize
+  // each once. The glint itself stays sharp at any scale or export size.
+  const halos = new Map();
+  function radial(ctx, x, y, r, color) {
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, color);
     g.addColorStop(.24, color + '88');
     g.addColorStop(1, color + '00');
-    ctx.fillStyle = g;
+    return g;
+  }
+
+  function halo(color) {
+    let image = halos.get(color);
+    if (!image) {
+      image = typeof document === 'undefined' ? new OffscreenCanvas(96, 96) : document.createElement('canvas');
+      image.width = image.height = 96;
+      const c = image.getContext('2d');
+      c.fillStyle = radial(c, 48, 48, 48, color);
+      c.fillRect(0, 0, 96, 96);
+      halos.set(color, image);
+    }
+    return image;
+  }
+
+  function glow(ctx, x, y, r, color, alpha) {
+    if (alpha < .008) return;
     ctx.globalAlpha = alpha;
-    ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    if (ctx.drawImage && (typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined')) {
+      ctx.drawImage(halo(color), x - r, y - r, 2 * r, 2 * r);
+    } else {
+      ctx.fillStyle = radial(ctx, x, y, r, color);
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
   }
 
   // Four-point glints remain distinct from the round score markers.
+  function star(path, x, y, r) {
+    const h = r * .19;
+    path.moveTo(x, y - r);
+    path.lineTo(x + h, y - h);
+    path.lineTo(x + r * 1.3, y);
+    path.lineTo(x + h, y + h);
+    path.lineTo(x, y + r);
+    path.lineTo(x - h, y + h);
+    path.lineTo(x - r * 1.3, y);
+    path.lineTo(x - h, y - h);
+    path.closePath();
+  }
+  const spark = typeof Path2D === 'function' ? new Path2D() : null;
+  if (spark) star(spark, 0, 0, 1);
+
   function glint(ctx, x, y, r, alpha) {
     if (alpha < .055) return;
     glow(ctx, x, y, 2.45 * r, '#ffb759', alpha * .50);
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#fff5db';
-    const h = r * .19;
-    ctx.beginPath();
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + h, y - h);
-    ctx.lineTo(x + r * 1.3, y);
-    ctx.lineTo(x + h, y + h);
-    ctx.lineTo(x, y + r);
-    ctx.lineTo(x - h, y + h);
-    ctx.lineTo(x - r * 1.3, y);
-    ctx.lineTo(x - h, y - h);
-    ctx.closePath();
-    ctx.fill();
+    if (spark && ctx.transform) {
+      ctx.save();
+      ctx.transform(r, 0, 0, r, x, y);
+      ctx.fill(spark);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      star(ctx, x, y, r);
+      ctx.fill();
+    }
   }
 
   // Project the curved wake in the same sheared coordinates as the orbits.
@@ -68,21 +114,27 @@
     const shear = fallback ? 0 : orbit.slope || 0;
     const initial = fallback ? Math.atan2(y - cy, x - cx) : body.a * TAU;
     const cos = Math.cos(initial), sin = Math.sin(initial);
+    const k=orbit?.k||0, start=1/(1-k*sin);
+    const velocity=theta=>{
+      const a=Math.cos(theta),b=Math.sin(theta),d=1-k*b;
+      return Math.hypot(rx*(b-k),ry*a+shear*(b-k))/(d*d);
+    };
     const step = Math.min(length, .62 * (rx + ry)) * growth / SEGMENTS;
     let angle = initial;
     for (let i = 0; i <= SEGMENTS; i++) {
       const dt = i ? step : r * .87;
       const limit = i ? .048 : .65;
-      const speed = Math.hypot(rx * Math.sin(angle), ry * Math.cos(angle) + shear * Math.sin(angle));
+      const speed = velocity(angle);
       const mid = angle - .5 * Math.min(limit, dt / Math.max(1, speed));
-      const v = Math.hypot(rx * Math.sin(mid), ry * Math.cos(mid) + shear * Math.sin(mid));
+      const v = velocity(mid);
       angle -= Math.min(limit, dt / Math.max(1, v));
       const a = Math.cos(angle), b = Math.sin(angle);
-      const tx = rx * b, ty = -ry * a - shear * b;
+      const tx = rx * (b-k), ty = -ry * a - shear * (b-k);
       const inv = 1 / Math.max(1, Math.hypot(tx, ty));
       const point = path[i];
-      point.x = x + rx * (a - cos);
-      point.y = y + ry * (b - sin) - shear * (a - cos);
+      const m=1/(1-k*b),dx=a*m-cos*start;
+      point.x = x + rx * dx;
+      point.y = y + ry * (b*m-sin*start) - shear * dx;
       point.nx = -ty * inv;
       point.ny = tx * inv;
       const u = i / SEGMENTS;
@@ -94,12 +146,35 @@
 
   function ribbon(ctx, path, width, tilt, ink, alpha, bias = 0) {
     if (alpha < .006) return;
+    // Span eight trace samples with a cubic. Solve for its two controls
+    // so it passes through the measured edge at t = 1/4 and t = 3/4.
+    // The full-resolution path still drives all the individual grains.
+    const step = ctx.bezierCurveTo ? 8 : 1;
     ctx.beginPath();
     for (let side = 1; side >= -1; side -= 2) {
-      for (let j = 0; j <= SEGMENTS; j++) {
-        const p = path[side === 1 ? j : SEGMENTS - j];
-        const d = p.wave * tilt + p.width * side * width + p.bow * bias;
-        ctx.lineTo(p.x + d * p.nx, p.y + d * p.ny);
+      let x, y;
+      const w = side * width;
+      for (let j = 0; j <= SEGMENTS; j += step) {
+        const k = side === 1 ? j : SEGMENTS - j;
+        const p = path[k];
+        const d = p.wave * tilt + p.width * w + p.bow * bias;
+        const tx = p.x + d * p.nx, ty = p.y + d * p.ny;
+        if (!j || step === 1) {
+          ctx.lineTo(tx, ty);
+        } else {
+          const a = path[k - side * 6], b = path[k - side * 2];
+          const da = a.wave * tilt + a.width * w + a.bow * bias;
+          const db = b.wave * tilt + b.width * w + b.bow * bias;
+          const ax = a.x + da * a.nx, ay = a.y + da * a.ny;
+          const bx = b.x + db * b.nx, by = b.y + db * b.ny;
+          ctx.bezierCurveTo(
+            (24 * ax - 8 * bx - 10 * x + 3 * tx) / 9,
+            (24 * ay - 8 * by - 10 * y + 3 * ty) / 9,
+            (24 * bx - 8 * ax - 10 * tx + 3 * x) / 9,
+            (24 * by - 8 * ay - 10 * ty + 3 * y) / 9, tx, ty);
+        }
+        x = tx;
+        y = ty;
       }
     }
     ctx.closePath();
@@ -117,7 +192,7 @@
     const size=.49+.51*scale;
     const a=body.a*TAU;
     const heading=orbit&&Number.isFinite(a)
-      ? Math.atan2(orbit.ry*Math.cos(a)+(orbit.slope||0)*Math.sin(a),-orbit.rx*Math.sin(a))
+      ? Math.atan2(orbit.ry*Math.cos(a)+(orbit.slope||0)*(Math.sin(a)-(orbit.k||0)),orbit.rx*((orbit.k||0)-Math.sin(a)))
       : -Math.PI*.31;
     const energy=note.power*(1-t)*(1-t);
     const reach=1-(1-t)**3;
@@ -199,28 +274,32 @@
 
     // Independent velocities and lifetimes make the dust drift even if
     // playback stops at the exact moment the note is struck.
-    const count = Math.ceil((live ? 169 : 132) * Math.min(1, size));
+    const count = Math.ceil((live ? LIVE_GRAINS : 132) * Math.min(1, size));
     const tail = balance * note.power * (1 - life) * (1 - life * life) * (.13 + .87 * ease(age / .26));
     const spread = size * (live ? 1.3 : 1) * (.30 + .70 * ease(age / .48));
-    for (let i = 0; i < count; i++) {
-      const grain = grains[(i + offset) & 255];
-      const u = (grain.u + grain.speed * age) % 1;
-      const n = Math.min(SEGMENTS - 1, (u * SEGMENTS) | 0);
-      const a = path[n], b = path[n + 1], f = u * SEGMENTS - n;
-      const wave = grain.phase + age * grain.freq;
-      const scatter = spread * ((10 + 35 * u) * grain.v + 2.3 * Math.sin(.40 * wave)) + lerp(a.bow, b.bow, f) * .73;
-      const x = lerp(a.x, b.x, f) + lerp(a.nx, b.nx, f) * scatter;
-      const y = lerp(a.y, b.y, f) + lerp(a.ny, b.ny, f) * scatter;
-      const sparkle = .5 + .5 * Math.sin(wave);
-      const alpha = tail * grain.brightness * ease(u * 18) * ease((1 - u) * 2.4) * (.52 + .48 * sparkle);
-      if (alpha < .025) continue;
-      const d = grain.size * size;
-      if (i % 17 === 0) {
-        glint(ctx, x, y, (1.7 + 3.1 * sparkle) * size, alpha);
-      } else {
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = i % 5 === 0 ? color : i % 5 === 1 ? '#fff7de' : '#ffba59';
-        ctx.fillRect(x - d * .5, y - d * .5, d, d);
+    if (tail < .025) return;
+    for (let band = 0; band < scattering.length; band++) {
+      const field = scattering[band];
+      if (band < 3) ctx.fillStyle = band === 0 ? color : band === 1 ? '#fff7de' : '#ffba59';
+      for (let j = 0; j < field.length && field[j] < count; j++) {
+        const grain = grains[(field[j] + offset) & 255];
+        const u = (grain.u + grain.speed * age) % 1;
+        const wave = grain.phase + age * grain.freq;
+        const sparkle = .5 + .5 * Math.sin(wave);
+        const alpha = tail * grain.brightness * ease(u * 18) * ease((1 - u) * 2.4) * (.52 + .48 * sparkle);
+        if (alpha < .025) continue;
+        const n = Math.min(SEGMENTS - 1, (u * SEGMENTS) | 0);
+        const a = path[n], b = path[n + 1], f = u * SEGMENTS - n;
+        const scatter = spread * ((10 + 35 * u) * grain.v + 2.3 * Math.sin(.40 * wave)) + lerp(a.bow, b.bow, f) * .73;
+        const x = lerp(a.x, b.x, f) + lerp(a.nx, b.nx, f) * scatter;
+        const y = lerp(a.y, b.y, f) + lerp(a.ny, b.ny, f) * scatter;
+        if (band === 3) {
+          glint(ctx, x, y, (1.7 + 3.1 * sparkle) * size, alpha);
+        } else {
+          const d = grain.size * size;
+          ctx.globalAlpha = alpha;
+          ctx.fillRect(x - d * .5, y - d * .5, d, d);
+        }
       }
     }
   }

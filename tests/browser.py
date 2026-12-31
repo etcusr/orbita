@@ -111,27 +111,45 @@ def canvas_edits(page):
     field=page.locator('#field').bounding_box()
     x=box['x']+box['width']/2
     y=box['y']+box['height']/2
-    cx=field['x']+field['width']/2
-    cy=field['y']+field['height']*.524
     start=state(page)['score']
-    # Opposite end of the same orbit. 18 beats plus half of 32 wraps to 2.
+    # Read the displayed orbit once, on the real pointer hit. The camera
+    # holds its projection during a drag, and playback is paused here.
+    page.evaluate("""() => {
+        const sky=OrbitaSky.prototype, hit=sky.hit;
+        sky.hit=function(...args) {
+            const target=hit.apply(this,args);
+            if (target?.body && target.id===5) {
+                const {x,y,rx,ry,slope,k}=this.orbits.find(o=>o.id===5);
+                window.outerOrbit={x,y,rx,ry,slope,k};
+                sky.hit=hit;
+            }
+            return target;
+        };
+    }""")
     page.mouse.move(x,y)
     page.mouse.down()
-    page.mouse.move(2*cx-x,2*cy-y,steps=9)
+    orbit=page.evaluate('window.outerOrbit')
+    planet=start['planets'][5]
+    def point(step):
+        angle=math.tau*step/planet['period']
+        u,v=math.cos(angle),math.sin(angle)
+        depth=1-orbit['k']*v
+        return (field['x']+orbit['x']+orbit['rx']*u/depth,
+                field['y']+orbit['y']+(orbit['ry']*v-orbit['slope']*u)/depth)
+    # Drag along half a turn. 18 beats plus half of 32 wraps to 2.
+    assert math.dist((x,y),point(planet['offset']))<1
+    for i in range(1,17):
+        page.mouse.move(*point(planet['offset']+i))
     page.mouse.up()
     moved=state(page)['score']
     assert moved['planets'][5]['offset']==2
     assert moved['planets'][:5]==start['planets'][:5]
     page.click('#undo')
     assert state(page)['score']==start
-    # At the twelve o'clock longitude the projected x coordinate equals cx.
-    # On a desktop this is the empty 25th subdivision of the outer ring.
-    major=field['width']*.437
-    height=field['height']*.416
-    short=math.sqrt(height**2-min(major*.228,height*.62)**2)
-    page.mouse.click(cx,cy-short)
+    # Toggle the empty 25th subdivision of the same projected orbit.
+    page.mouse.click(*point(24))
     assert 24 in state(page)['score']['planets'][5]['hits']
-    page.mouse.click(cx,cy-short)
+    page.mouse.click(*point(24))
     assert state(page)['score']==start
     print('Drag, grouped undo and editing a note directly on its orbit passed')
 

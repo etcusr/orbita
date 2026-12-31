@@ -21,7 +21,7 @@
     ['#88daba', .39, .18, 45, 256, 152, .72, '0f4841 2a7b6e 68b193 8fd8be 9de1cf c5efcd f7f4c9'],
     ['#ed9cb3', -.28, .10, -70, 256, 128, .11, '50233f 813550 af4c6a da7692 f4a3b0 fbc6b5'],
   ].map(([accent, tilt, s, period, w, d, haze, palette]) => ({ accent, tilt, s, period, w, d, haze, palette }));
-  const cache = new Map();
+  const cache = new Map(), miniatures = new Map(), materials = new Map();
 
   function random(seed) {
     return () => {
@@ -216,7 +216,7 @@
     if (document.hidden) return;
     const until = performance.now() + 3;
     for (const id of [5, 7]) {
-      if (cache.has(id)) continue;
+      if (materials.has(8 * bodies[id].w + id)) continue;
       if (!moons.has(id)) moons.set(id, { steps: buildMap(id, bodies[id].w) });
       const job = moons.get(id);
       while (!job.texture) {
@@ -273,7 +273,8 @@
       const depth = a * (.78 + .13 * Math.sin(r * 101) + .18 * rng() + .13 * Math.cos(r * 48));
       profile[i + 1] = profile[i] + Math.min(1, depth);
     }
-    const coords = [];
+    let count = 0;
+    const coords = new Float32Array(w * h * 7), data = sprite.pixels.data;
     for (let y = 0; y < h; y++) {
       const yy = (2 * y + 1 - h) / size, z = yy / s * c;
       for (let x = 0; x < w; x++) {
@@ -289,23 +290,41 @@
         if (density < .002) continue;
         const p = (y * w + x) * 4;
         const visible = yy < 0 ? clamp(.5 + (projected - 1) * size / 4) : 1;
-        sprite.pixels.data[p + 3] = 255 * density * visible;
+        data[p + 3] = 255 * density * visible;
         const ice = .67 + .36 * density + .07 * rng();
         const tint = .91 + .08 * Math.cos((r - 1.55) * 11) + .13 * smooth(1.86, 2.08, r);
-        coords.push(p, xx, yy, z, r2, ice, tint);
+        coords[count++] = p;
+        coords[count++] = xx;
+        coords[count++] = yy;
+        coords[count++] = z;
+        coords[count++] = r2;
+        coords[count++] = ice;
+        coords[count++] = tint;
       }
     }
-    return { ...sprite, profile, coords: Float32Array.from(coords) };
+    return { ...sprite, profile, coords: coords.subarray(0, count) };
   }
 
-  function create(kind, config = bodies[kind]) {
+  function create(kind, config = bodies[kind], existing) {
     const { tilt, s, period, w, d, haze, accent } = config;
     const c = Math.sqrt(1 - s * s);
     // A clear two-pixel gutter keeps the transformed outline round: otherwise
     // the browser clamps the outer texel at the four sides of the sprite.
     const sprite = image(d + 4, d + 4);
-    const surface = texture(kind, w);
+    const key = 8 * w + kind;
+    const surface = existing || materials.get(key) || texture(kind, w);
+    if (w === bodies[kind].w) materials.set(key, surface);
     const ring = kind === 4 ? rings(d, s, c) : null;
+    const points = disk(d, w, c, s, sprite.pixels.data);
+    return { canvas: sprite.canvas, ctx: sprite.ctx, pixels: sprite.pixels,
+      kind, surface, ring, s, c, tilt, period, d, haze, accent,
+      mobile: !!config.mobile, close: !!config.close || d > 256,
+      spin: NaN, lx: NaN, ly: NaN, lz: NaN, points };
+  }
+
+  // Keep the numeric projection loop independent of canvas access and of
+  // the different option objects used for close-ups and miniatures.
+  function disk(d, w, c, s, data) {
     const points = new Float32Array(d * d * 12);
     let count = 0;
     for (let j = 0; j < d; j++) {
@@ -326,7 +345,7 @@
         const u = (.5 + Math.atan2(x, nz) / TAU) * width + .5 * (width / w - 1);
         const v = Math.max(0, Math.min(width / 2 - 1.001, (.5 + Math.asin(ny) / Math.PI) * width / 2 - .5));
         const p = ((j + 2) * (d + 4) + i + 2) * 4;
-        sprite.pixels.data[p + 3] = 255 * clamp(.5 + (1 - r) * d / 2);
+        data[p + 3] = 255 * clamp(.5 + (1 - r) * d / 2);
         points[count++] = p;
         points[count++] = x;
         points[count++] = y;
@@ -342,14 +361,14 @@
         points[count++] = width;
       }
     }
-    return { ...sprite, kind, surface, ring, s, c, tilt, period, d, haze, accent, points: points.subarray(0, count) };
+    return points.subarray(0, count);
   }
 
   function shadeRings(ring, lx, ly, lz, north) {
     const data = ring.pixels.data, coords = ring.coords;
     const iceLight = .71 + .295 * Math.sqrt(Math.abs(north));
     for (let i = 0; i < coords.length; i += 7) {
-      const p = coords[i];
+      const p = coords[i] | 0;
       const proj = coords[i + 1] * lx + coords[i + 2] * ly + coords[i + 3] * lz;
       const light = proj > 0 ? 1 : smooth(.86, 1.2, coords[i + 4] - proj * proj);
       const k = coords[i + 5] * (.11 + iceLight * light);
@@ -361,17 +380,14 @@
     ring.ctx.putImageData(ring.pixels, 0, 0);
   }
 
-  function shade(body, lx, ly, lz, spin) {
-    const { kind, ring, haze, c, s, points } = body;
-    const { tex, stride, colors } = body.surface;
-    const data = body.pixels.data;
+  function projectSurface(data, points, tex, stride, colors, profile, kind, haze, c, s, lx, ly, lz, spin) {
+    const ring = kind === 4;
     const north = c * ly - s * lz, front = s * ly + c * lz;
     const sea = kind === 2 || kind === 3;
     const rock = !ring && !sea && kind !== 6;
     const shineScale = 1 / Math.sqrt(2 + 2 * lz);
     const incidence = Math.abs(north);
     const shadowStrength = .84 * smooth(.008, .135, incidence);
-    if (ring) shadeRings(ring, lx, ly, lz, north);
     for (let n = 0; n < points.length; n += 12) {
       const p = points[n] | 0, x = points[n + 1], y = points[n + 2], z = points[n + 3];
       const w = points[n + 11] | 0, pitch = stride * w;
@@ -399,7 +415,7 @@
         if (r2 < (outer + 1) * (outer + 1)) {
           const r = Math.sqrt(r2);
           const spread = Math.min(1, (.008 + .027 * t) / (.03 + incidence) + .005);
-          const depth = opacity(ring.profile, r, spread);
+          const depth = opacity(profile, r, spread);
           direct -= shadowStrength * depth / (.51 + .49 * (incidence + depth * (1 - incidence)));
         }
       }
@@ -430,12 +446,39 @@
       data[p + 1] = green * illum + hazeLight * .90 + shine * .97 + fire * .28 + 2;
       data[p + 2] = blue * illum + hazeLight + shine * .89 + fire * .07 + 8;
     }
+  }
+
+  const noIce = new Float32Array(1);
+  function shade(body, lx, ly, lz, spin) {
+    const { kind, ring, haze, c, s, points } = body;
+    const { tex, stride, colors } = body.surface;
+    if (ring) shadeRings(ring, lx, ly, lz, c * ly - s * lz);
+    projectSurface(body.pixels.data, points, tex, stride, colors,
+      ring ? ring.profile : noIce, kind, haze, c, s, lx, ly, lz, spin);
     body.ctx.putImageData(body.pixels, 0, 0);
   }
 
-  function draw(ctx, kind, x, y, radius, lightX, lightY, timeSeconds = 0) {
-    if (!cache.has(kind)) cache.set(kind, create(kind));
-    const body = cache.get(kind);
+  function draw(ctx, kind, x, y, radius, lightX, lightY, timeSeconds = 0, live = false) {
+    let body;
+    if (live) {
+      const m = live === true ? ctx.getTransform() : null;
+      const px = radius * (m ? Math.hypot(m.a, m.b) : live);
+      const full = bodies[kind];
+      const d = Math.max(kind === 4 ? 80 : 40, Math.ceil(px * (kind === 4 ? 2.54 : 2.22) / 16) * 16);
+      if (d < full.d) {
+        const key = d * 8 + kind;
+        body = miniatures.get(key);
+        if (!body) {
+          if (miniatures.size >= 16) miniatures.delete(miniatures.keys().next().value);
+          body = create(kind, { ...full, d, mobile: true });
+        } else miniatures.delete(key);
+        miniatures.set(key, body);
+      }
+    }
+    if (!body) {
+      if (!cache.has(kind)) cache.set(kind, create(kind));
+      body = cache.get(kind);
+    }
     drawBody(ctx, body, x, y, radius, lightX, lightY, timeSeconds / body.period);
   }
 
@@ -457,7 +500,7 @@
     ctx.save();
     ctx.translate(x, y);
     // Thin sunward scattering outside the physical limb.
-    const close = body.d > 256, drift = radius * (close ? .047 : .12);
+    const close = body.close, drift = radius * (close ? .047 : .12);
     const dx = lightX * drift, dy = lightY * drift;
     const glow = ctx.createRadialGradient(dx, dy, radius * (close ? .945 : .87), dx, dy, radius * (close ? 1.069 : 1.28));
     glow.addColorStop(0, body.accent + 'a7');
@@ -472,7 +515,7 @@
     ctx.globalAlpha = alpha;
     ctx.rotate(tilt);
     const scale = 2 * radius / body.d;
-    ctx.imageSmoothingQuality = close ? 'low' : 'medium';
+    ctx.imageSmoothingQuality = close || body.mobile ? 'low' : 'medium';
     const reach = radius + 2 * scale;
     ctx.drawImage(body.canvas, -reach, -reach, 2 * reach, 2 * reach);
     if (ring) {
@@ -1084,6 +1127,14 @@
 
     let current, previousX, previousY, previousTurn, previousD, previousWeather, previousBlend;
     let limit = 1280, slow = 0;
+    function lowDetail(ctx, kind, x, y, radius, lightX, lightY, turns, weather) {
+      previewTime = weather.time;
+      if (preview?.kind !== kind) {
+        preview = cache.get(kind) || create(kind, { ...bodies[kind], w: 128, d: kind === 4 ? 160 : 112 });
+      }
+      drawBody(ctx, preview, x, y, radius, lightX, lightY, turns, weather.depth);
+      return true;
+    }
     return function render(ctx, kind, x, y, radius, lightX, lightY, turns, fixed, weather) {
       if (gl.isContextLost()) return false;
       // Only a live camera transition guarantees another draw. Keep the
@@ -1092,27 +1143,27 @@
       const entering = !fixed && weather?.entering;
       const movingClock = !fixed && weather && preview && weather.time !== previewTime;
       if (!ready) {
-        if (parallel && !fixed && weather && (entering || deadline) &&
-            (!gl.getProgramParameter(bake.p, parallel.COMPLETION_STATUS_KHR) ||
-             !gl.getProgramParameter(view.p, parallel.COMPLETION_STATUS_KHR))) {
-          // Continue a little longer on a slow GPU only while the scene
-          // clock advances. A paused or stalled transition gets full CPU
-          // detail even if no further frame arrives.
+        if (parallel && !fixed && weather && (entering || deadline)) {
+          // Poll both programs independently. A completion hint that never
+          // becomes true must not permanently disable a working GPU.
+          const status = parallel.COMPLETION_STATUS_KHR;
+          const baked = gl.getProgramParameter(bake.p, status);
+          const linked = gl.getProgramParameter(view.p, status);
           const now = performance.now();
           if (!deadline) deadline = now + 2200;
-          if (previewTime !== weather.time || kind !== lastKind) lastMove = now;
-          lastKind = kind;
-          if ((!entering && !movingClock) || now > deadline || now - lastMove > 275) {
-            preview = null;
-            return false;
+          if ((!baked || !linked) && now < deadline) {
+            if (previewTime !== weather.time || kind !== lastKind) lastMove = now;
+            lastKind = kind;
+            // A paused or stalled camera may never request another frame.
+            if ((!entering && !movingClock) || now - lastMove > 275) {
+              preview = null;
+              return false;
+            }
+            return lowDetail(ctx, kind, x, y, radius, lightX, lightY, turns, weather);
           }
-          previewTime = weather.time;
-          if (preview?.kind !== kind) {
-            preview = cache.get(kind) || create(kind, { ...bodies[kind], w: 128, d: kind === 4 ? 160 : 112 });
-          }
-          drawBody(ctx, preview, x, y, radius, lightX, lightY, turns, weather.depth);
-          return true;
         }
+        // Check the actual link state once after the grace period. A
+        // genuine linker failure still falls back to the software renderer.
         finish();
         if (movingClock && preview.kind === kind) reveal = performance.now() + 150;
       }
@@ -1124,8 +1175,12 @@
       const changed = blend !== previousBlend || weather?.time !== previousWeather?.time || weather?.pulse !== previousWeather?.pulse ||
         weather?.moon.x !== previousWeather?.moon.x || weather?.moon.y !== previousWeather?.moon.y;
       const moving = current === kind && (changed || turns !== previousTurn || lightX !== previousX || lightY !== previousY);
-      const d = Math.max(384, Math.min(moving && !fixed ? limit : 1280, Math.ceil(px / 96) * 192));
-      const sample = moving && !fixed && d === previousD && d > 384;
+      // Project close to physical size. Rounding a 324-pixel disk up to
+      // 384 pixels also enlarged its offscreen rings and each GPU copy.
+      const live = !fixed && weather;
+      const wanted = live ? Math.max(224, Math.round(px / 16) * 32) : Math.max(384, Math.ceil(px / 96) * 192);
+      const d = Math.min(moving && !fixed ? limit : 1280, wanted);
+      const sample = moving && !fixed && d === previousD && d > (live ? 224 : 384);
       const start = sample ? performance.now() : 0;
       const w = Math.ceil((kind === 4 ? 1.11 : .56) * d) * 2, h = Math.ceil(.56 * d) * 2;
       if (current !== kind || d !== previousD || moving) {
@@ -1177,9 +1232,9 @@
       // projection after repeated slow blits. Paused frames stay full-size.
       if (sample) {
         const elapsed = performance.now() - start;
-        if (elapsed < 12) slow = 0;
+        if (elapsed < 9) slow = 0;
         else if (++slow >= 3) {
-          limit = Math.max(384, Math.round(d * Math.sqrt(8 / elapsed) / 64) * 64);
+          limit = Math.max(live ? 224 : 384, Math.round(d * Math.sqrt(7 / elapsed) / 32) * 32);
           slow = 0;
         }
       }
@@ -1303,7 +1358,16 @@
       console.warn('Using the software planet renderer', error);
       gpu = null;
     }
-    if (cpuBody?.kind !== kind) cpuBody = create(kind, { ...bodies[kind], d: 416, w: 512 });
+    let d = 416;
+    if (weather && !fixed) {
+      const m = ctx.getTransform(), px = radius * Math.hypot(m.a, m.b);
+      d = Math.min(416, Math.max(224, Math.round(px / 32) * 64));
+    }
+    if (cpuBody?.kind !== kind || cpuBody.d !== d) {
+      // A pinch changes the projected disk, never the underlying terrain.
+      const surface = cpuBody?.kind === kind ? cpuBody.surface : null;
+      cpuBody = create(kind, { ...bodies[kind], d, w: 512, close: true }, surface);
+    }
     drawBody(ctx, cpuBody, x, y, radius, lightX, lightY, turns, weather?.depth);
     if (weather) {
       ctx.save();
