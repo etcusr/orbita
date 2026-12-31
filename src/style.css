@@ -133,6 +133,9 @@ main:has(#editor.west:not([hidden])) #heading { visibility:hidden }
 .stepper { border:1px solid var(--border); border-radius:9px; justify-content:space-between; background:#191e26 }
 .stepper button { width:40px; height:38px }
 .stepper select { text-align:center; text-align-last:center; flex:1; border:none; padding:6px 1px; font-weight:650 }
+.stepper:has(option[value="42"]) { width:min(190px,68%) }
+.stepper:has(option[value="42"]) select { min-width:0; font-size:.8rem }
+.stepper:has(option[value="42"]) button { flex:none; width:34px }
 .rhythm { border-top:1px solid var(--border); padding-top:12px; margin-top:6px }
 #steps { display:grid; grid-template-columns:repeat(8,1fr); gap:5px; margin:15px 0 }
 #steps button { height:30px; border-radius:5px; background:#242a33; font-size:.7rem; font-variant-numeric:tabular-nums; color:#acb1bc; position:relative }

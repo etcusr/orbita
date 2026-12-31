@@ -8,13 +8,14 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from browser import ROOT, ERRORS, NETWORK, export, open_test, state
-from listening import queue, seek
+from listening import NIGHT, NAMES, queue, seek
 
 RU = 'https://orbita.test/'
 EN = RU + 'en/'
 PUBLIC = 'https://etcusr.github.io/orbita/en/'
 FILES = {RU: ROOT / 'index.html', EN: ROOT / 'en/index.html'}
 ALBUM = ['Still Water', 'Paper Kite', 'Balcony on the Moon', 'Radio Beacon', 'Polar Night', 'Morning Tram']
+NIGHT_TITLES = ['Night Line', 'Sicilian Courtyard', 'Magnetic Wake', 'Snow on Glass', 'Rising Tide']
 CYRILLIC = re.compile(r'[\u0400-\u04ff]')
 LAYOUT = 'ФЫВАПРОЛ'
 
@@ -90,9 +91,52 @@ def switch(page, destination):
     expect(page.locator('#bodies button').last).to_be_visible()
 
 
-def album(browser):
+def night(browser):
     with website(browser) as ctx:
         page = open_test(ctx, EN)
+        expect(page.locator('#title')).to_have_text(NIGHT_TITLES[0])
+        expect(page.locator('#play')).to_have_attribute('aria-label', 'Pause')
+        assert queue(page)['items'] == NIGHT
+        page.click('#play')
+        page.click('#queue-open')
+        expect(page.locator('#q-night')).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('#q-items .q-row b')).to_have_text(NIGHT_TITLES)
+        expect(page.locator('#q-download')).to_be_visible()
+        expect(page.locator('#q-download')).to_have_attribute('href', '../examples/night-en.m4a')
+        page.click('#q-link')
+        assert page.evaluate('window.copied') == PUBLIC + '#track=transit'
+        english(page)
+        page.click('#q-view')
+        expect(page.locator('#q-voices')).to_contain_text('Electric piano')
+        expect(page.locator('#q-voices')).to_contain_text('Drum kit')
+        page.click('#q-prev')
+        expect(page.locator('#q-title')).to_have_text(NIGHT_TITLES[-1])
+        seek(page, 11, '#q-seek')
+        english(page)
+        page.click('#dismiss')
+        before = queue(page)
+        switch(page, RU)
+        expect(page.locator('#title')).to_have_text(NAMES[-1])
+        expect(page.locator('#clock')).to_have_text('00:11')
+        assert queue(page) == before
+        page.click('#queue-open')
+        expect(page.locator('#q-download')).to_have_attribute('href', 'examples/night.m4a')
+        page.click('#dismiss')
+        switch(page, EN)
+        for track, name in zip(NIGHT, NIGHT_TITLES):
+            page.goto(EN + '#track=' + track)
+            expect(page.locator('#title')).to_have_text(name)
+            assert queue(page)['items'] == NIGHT
+            english(page)
+        page.goto(EN + '#night')
+        expect(page.locator('#title')).to_have_text(NIGHT_TITLES[0])
+        assert state(page) is None
+    print('English first launch, Night Line downloads, locale change, shared track links and #night passed')
+
+
+def album(browser):
+    with website(browser) as ctx:
+        page = open_test(ctx, EN + '#all')
         expect(page.locator('#title')).to_have_text(ALBUM[0])
         expect(page.locator('#queue-open')).to_have_accessible_name('Queue')
         play = page.locator('#play')
@@ -103,7 +147,7 @@ def album(browser):
         page.keyboard.press('q')
         expect(page.locator('#dialog-title')).to_have_text('Queue')
         expect(page.locator('#q-items .q-row b')).to_have_text(ALBUM+['Blue Windows','Above the Rooftops','Streetlights'])
-        expect(page.locator('#q-all')).to_have_text('Both albums')
+        expect(page.locator('#q-all')).to_have_text('Archive')
         expect(page.locator('#q-download')).to_have_attribute('href','../examples/dawn-en.m4a')
         page.click('#q-prev')
         expect(page.locator('#q-title')).to_have_text('Streetlights')
@@ -224,7 +268,9 @@ def windows(browser, folder):
 
 def language_changes(browser):
     with website(browser) as ctx:
-        page = open_test(ctx, RU + '#studio')
+        page = open_test(ctx, RU + '#album')
+        page.goto(RU + '#studio')
+        expect(page.locator('#title')).to_have_text('Кассиопея')
         name = 'Мой черновик & Sky'
         page.click('#save')
         page.fill('#save-name', name)
@@ -282,6 +328,7 @@ def studio(page):
     expect(page.locator('#play')).to_have_attribute('aria-label', 'Play')
     english(page)
     page.click('#help')
+    expect(page.locator('.instructions')).to_contain_text('Night Line')
     expect(page.locator('.instructions')).to_contain_text('Before Dawn')
     expect(page.locator('.shortcuts')).to_contain_text('Shift')
     english(page)
@@ -299,8 +346,15 @@ def studio(page):
     page.keyboard.up('KeyF')
     page.keyboard.press('Shift+KeyS')
     expect(page.locator('#voice')).to_be_focused()
-    expect(page.locator('#voice option')).to_have_count(8)
+    expect(page.locator('#voice option')).to_have_count(16)
+    page.select_option('#voice', '15')
+    expect(page.locator('#pitch option')).to_have_text(
+        ['Kick', 'Snare', 'Hi-hat', 'Open hat', 'Rim', 'Clap', 'Tom', 'Ride'])
+    page.select_option('#pitch', '46')
+    expect(page.locator('#pitch option:checked')).to_have_text('Open hat')
+    english(page)
     page.select_option('#voice', '4')
+    expect(page.locator('#pitch option')).to_have_count(22)
     expect(page.locator('#voice option:checked')).to_have_text('Marimba')
     page.click('#steps button:first-child')
     english(page)
@@ -420,6 +474,7 @@ def exports(ctx, page, folder):
 if __name__ == '__main__':
     with TemporaryDirectory() as temp, sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio', '--autoplay-policy=no-user-gesture-required']) as browser:
+            night(browser)
             album(browser)
             windows(browser, Path(temp))
             language_changes(browser)

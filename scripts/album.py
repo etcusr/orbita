@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / '.scratch' / 'record'
 RATE = 44100
 TAIL = 1.75  # Fade duration used by OrbitaAudio.render.
-RELEASES = {'dawn': ('До рассвета', 6), 'windows': ('Синие окна', 3)}
+RELEASES = {'night': ('Ночная линия', 5), 'dawn': ('До рассвета', 6), 'windows': ('Синие окна', 3)}
 
 
 def record(folder, album='dawn'):
@@ -25,11 +25,11 @@ def record(folder, album='dawn'):
     with sync_playwright() as pw, pw.chromium.launch(**options) as browser:
         page = browser.new_page(offline=True)
         page.set_content('<!doctype html><meta charset="utf-8"><canvas width="512" height="512"></canvas>')
-        for name in ['assets/samples', 'src/score', 'src/album', 'src/audio', 'src/covers']:
+        for name in ['assets/samples', 'src/score', 'src/arrange', 'src/night', 'src/album', 'src/synth', 'src/audio', 'src/covers']:
             page.add_script_tag(path=ROOT / (name + '.js'))
-        collection = 'windows' if album == 'windows' else 'tracks'
+        collection = 'tracks' if album == 'dawn' else album
         title, count, cover = page.evaluate('''key => {
-            const name = key === 'windows' ? OrbitaAlbum.windowsName : OrbitaAlbum.name;
+            const name = key === 'tracks' ? OrbitaAlbum.name : OrbitaAlbum[key+'Name'];
             const tracks = OrbitaAlbum[key];
             const canvas = document.querySelector('canvas');
             OrbitaCovers.draw(canvas, tracks[0].score);
@@ -280,10 +280,12 @@ def build(album='dawn'):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--windows', action='store_true', help='Use Blue Windows instead of Before Dawn')
+    select = parser.add_mutually_exclusive_group()
+    select.add_argument('--night', action='store_true', help='Use Night Line')
+    select.add_argument('--windows', action='store_true', help='Use Blue Windows instead of Before Dawn')
     parser.add_argument('--english', action='store_true', help='Relabel examples/ALBUM.m4a as examples/ALBUM-en.m4a')
     args = parser.parse_args()
-    album = 'windows' if args.windows else 'dawn'
+    album = 'night' if args.night else 'windows' if args.windows else 'dawn'
     if args.english:
         english(album)
     else:

@@ -111,10 +111,15 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
       $('commit').click();
       assert($('title').textContent === name && !$('dialog').open, 'Local save');
     };
-    assert($('title').textContent === 'Тихая вода', 'First track of the album');
+    assert($('title').textContent === 'Ночная линия', 'Night Line on first launch');
     if ($('play').getAttribute('aria-label') === 'Пауза') $('play').click();
     $('queue-open').click();
-    assert($('q-items').children.length === 9, 'Both albums');
+    assert($('q-night').getAttribute('aria-pressed') === 'true' &&
+      $('q-items').children.length === 5 && $('q-duration').textContent === '1:23', 'Night Line queue');
+    $('q-prev').click();
+    assert($('q-title').textContent === 'Прилив', 'Night Line wraps backwards');
+    $('q-all').click();
+    assert($('q-items').children.length === 9 && $('title').textContent === 'Тихая вода', 'Both albums');
     $('q-album').click();
     assert($('q-items').children.length === 6, 'First album');
     $('q-play').click();
@@ -132,16 +137,18 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('q-title').textContent === 'Над крышами' && $('q-voices').textContent.includes('Флейта'), 'Cover change');
     $('dismiss').click();
     $('instruments').click();
-    assert($('sound-list').children.length === 8, 'Eight instruments');
+    assert($('sound-list').children.length === 16, 'Sixteen instruments');
     probe.notes.length = 0;
-    for (const voice of [5,6,7]) $('sound-'+voice).click();
-    await until(()=>probe.notes.length >= 3, 'New instrument previews');
-    assert(probe.notes.slice(-3).map(n=>n.voice).join() === '5,6,7', 'Preview voices');
+    const voices = Array.from({length:16}, (_,i)=>i);
+    for (const voice of voices) $('sound-'+voice).click();
+    await until(()=>probe.notes.length >= voices.length, 'Instrument previews');
+    assert(probe.notes.map(n=>n.voice).join() === voices.join(), 'Preview voices');
+    probe.notes.length = 0;
     $('sound-set-2').click();
     $('sound-compare').click();
     assert($('sound-apply').disabled, 'Compare with original');
     $('sound-compare').click();
-    await until(()=>probe.notes.length >= 6, 'Octet and comparison strikes');
+    await until(()=>probe.notes.length >= 3, 'Octet and comparison strikes');
     assert(probe.notes.slice(-3).map(n=>n.voice).join() === '2,5,2', 'Original and octet');
     $('sound-apply').click();
     assert(new Set(draft().planets.map(p=>p.voice)).size === 8, 'Octet in studio');
@@ -245,7 +252,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · both albums, seek, cover, eight voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · Night Line, both earlier albums, seek, cover, sixteen voices, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     func check(card: String? = nil) {

@@ -10,7 +10,7 @@ const ids = items => items.map(item=>item.id);
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8, a+' != '+b);
 const sketch = () => S.clone(S.presets[0]);
 
-test('all three published collections have stable, distinct public IDs',()=>{
+test('all four published collections have stable, distinct public IDs',()=>{
   const radio=new Radio();
   assert.equal(radio.source,'album');
   assert.equal(radio.name,album.name);
@@ -25,14 +25,14 @@ test('all three published collections have stable, distinct public IDs',()=>{
   assert.equal(Radio.classics.length,8);
   assert.equal(Radio.windows,album.windows);
   assert.deepEqual(ids(Radio.windows),['windows','roofs','lamps']);
-  const all=[...Radio.album,...Radio.classics,...Radio.windows];
+  const all=[...Radio.night,...Radio.album,...Radio.classics,...Radio.windows];
   assert.equal(new Set(ids(all)).size,all.length);
   for (const track of all) {
     assert.equal(Radio.find(track.id),track);
     assert.ok(S.events(track.score,0,track.beats).length);
     near(Radio.duration(track),track.beats*60/track.score.bpm);
   }
-  for (const [source,items] of [['classic',Radio.classics],['windows',Radio.windows],['album',Radio.album]]) {
+  for (const [source,items] of [['night',Radio.night],['classic',Radio.classics],['windows',Radio.windows],['album',Radio.album]]) {
     radio.repeat=true;
     radio.position=19;
     assert.ok(radio.load(source));
@@ -554,7 +554,7 @@ test('Windows tracks append, share and import as IDs without changing their cata
 test('the continuous program keeps attribution, positions and the two standalone releases distinct',()=>{
   const radio=new Radio();
   assert.ok(radio.load('all'));
-  assert.equal(radio.name,'Оба альбома');
+  assert.equal(radio.name,'Архив');
   assert.deepEqual(radio.items,[...Radio.album,...Radio.windows]);
   assert.equal(radio.length,9);
   for (const [i,t] of Radio.all.entries()) {

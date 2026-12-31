@@ -22,11 +22,11 @@
   #voice-browser { gap:4px; font-size:.84rem }
 }
 #dialog:has(#sounds) {
-  width:min(548px,calc(100vw - 22px)); max-height:calc(100dvh - 20px);
+  width:min(716px,calc(100vw - 22px)); max-height:calc(100dvh - 20px);
   padding:17px 22px 21px; background:linear-gradient(142deg,#1b2230,#10151f 36%,#10141c)
 }
 #dialog:has(#sounds)>.panel-title { margin-bottom:11px }
-#sounds { display:grid; grid-template-columns:minmax(0,1fr); gap:13px; font-size:.88rem }
+#sounds { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; font-size:.88rem }
 .timbre-top,.timbre-label,.timbre-group,.timbre-bottom { display:flex; align-items:center; gap:12px }
 .timbre-title { min-width:0; flex:1 }
 .timbre-title strong,.timbre-title small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
@@ -36,7 +36,7 @@
 #sound-volume { color:#d5d9de }
 #sound-planets {
   display:grid; grid-template-columns:repeat(var(--count),minmax(0,1fr)); gap:5px;
-  max-width:calc(var(--count) * 73px); width:100%; justify-self:center
+  max-width:calc(var(--count) * 88px); width:100%; justify-self:center
 }
 #sound-planets button {
   position:relative; flex-direction:column; padding:3px 0 4px; border-radius:11px;
@@ -58,15 +58,18 @@
   #sound-planets .sounding canvas { transform:scale(1.11); transition-duration:.07s }
 }
 .timbre-label { gap:9px; margin:1px 0 -6px }
-.timbre-label strong { font-size:.98rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.timbre-label strong { font-size:.98rem; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 #sound-pitch { color:var(--muted); font-size:.8rem }
 #sound-selected { margin-left:auto; font-size:.83rem; font-weight:650; white-space:nowrap }
-#sound-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+#sound-pitch { flex:none; white-space:nowrap }
+#sound-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
 #sound-list button {
-  background:#e2ebff06; border:1px solid #d2d7e022; border-radius:11px; height:46px;
-  color:#e5e7ee; font-weight:600; padding:0 12px; gap:8px; justify-content:space-between
+  display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto;
+  align-content:center; text-align:left; height:clamp(58px,9dvh,75px); padding:0 12px;
+  gap:5px 2px; color:#e5e7ee; font-weight:600; background:#e2ebff06;
+  border:1px solid #d2d7e022; border-radius:11px
 }
-#sound-list canvas { width:84px; min-width:0; height:23px; margin-left:auto; opacity:.72 }
+#sound-list canvas { grid-column:1/-1; grid-row:2; width:min(100%,108px); height:21px; opacity:.72 }
 #sound-list [aria-pressed=false] svg { visibility:hidden }
 #sound-list [aria-pressed=true] {
   background:color-mix(in srgb,var(--sample) 10%,transparent);
@@ -75,12 +78,12 @@
 #sound-list [aria-pressed=true] canvas { opacity:1 }
 .timbre-group { margin:2px 0 0 }
 .timbre-group b { font-size:.83rem; font-weight:600; color:#bcc2cc }
-#sound-sets { flex:1 }
+#sound-sets { flex:1; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px }
 #sound-sets button { font-size:.81rem; font-weight:600 }
 .timbre-bottom { border-top:1px solid var(--border); padding-top:14px; gap:5px }
 #sound-compare { min-width:126px; padding:0 11px; font-size:.86rem }
 #sound-compare[aria-pressed=true] { border-color:#efc88885; color:var(--gold) }
-#sound-apply { margin-left:auto; min-width:38% }
+#sound-apply { margin-left:auto; min-width:35% }
 @media(hover:hover) {
   #sound-list button:hover,#sound-planets button:hover { background-color:#e2ebff0f }
   #sound-list button:hover { border-color:var(--sample) }
@@ -88,67 +91,124 @@
   #sound-play:hover { background-color:#ffdcaa }
   #voice-browser:hover { color:var(--gold) }
 }
-@media(max-width:536px),(max-height:630px) {
-  #dialog:has(#sounds) { padding:13px 15px 16px; max-height:calc(100dvh - 12px); border-radius:18px }
+@media(max-width:670px),(max-height:700px) {
+  #dialog:has(#sounds) { padding:12px 14px 14px; max-height:calc(100dvh - 12px); border-radius:18px }
   #dialog:has(#sounds)>.panel-title { margin-bottom:7px }
   #dialog:has(#sounds) h2 { font-size:1.35rem }
-  #sounds { gap:11px; font-size:.81rem }
+  #dialog:has(#sounds) #dismiss { width:38px; height:38px }
+  #sounds { gap:10px; font-size:.81rem }
   .timbre-top { gap:8px }
   .timbre-title strong { font-size:1rem }
-  .timbre-title small { font-size:.69rem; line-height:1.35; white-space:normal; min-height:2.7em }
-  #sound-play,#sound-volume { width:36px; height:36px }
+  .timbre-title small { font-size:.72rem; line-height:1.3; white-space:normal }
+  #sound-play,#sound-volume { width:37px; height:37px }
   #sound-planets { gap:3px }
+  #sound-planets kbd { padding:1px 5px; font-size:.72rem }
   #sound-planets button { border-radius:8px }
   #sound-planets .changed:after { right:3px; top:3px }
   #sound-list { gap:5px }
-  #sound-list button { height:43px; padding:0 8px; gap:5px }
-  #sound-list canvas { width:60px; height:19px }
+  #sound-list button { padding:0 9px; gap:4px; height:53px }
+  #sound-list canvas { height:17px }
   #sound-list svg { width:13px }
   .timbre-group { margin-top:0; gap:7px }
   .timbre-group b { display:none }
   #sound-sets button { font-size:.78rem }
-  .timbre-bottom { padding-top:11px }
+  .timbre-bottom { padding-top:10px }
   #sound-compare { min-width:108px; font-size:.8rem }
   #sound-apply { font-size:.84rem }
 }
+@media(max-width:619px) and (min-height:561px),(max-width:549px) {
+  #sound-list { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #sound-list button { display:flex; text-align:left; justify-content:space-between; height:clamp(42px,calc((100dvh - 446px)/8),46px) }
+  #sound-list canvas { margin-left:auto; width:68px; min-width:0; height:19px }
+  #sound-sets { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #sound-compare,#sound-apply { min-height:42px }
+  .timbre-title small { min-height:2.6em }
+}
+@media(max-width:619px) and (min-height:561px) and (max-height:784px),(max-width:549px) and (max-height:784px) {
+  #dialog:has(#sounds) { padding:9px 12px 11px }
+  #dialog:has(#sounds)>.panel-title { margin-bottom:4px }
+  #dialog:has(#sounds) #dismiss,#sound-play,#sound-volume { width:35px; height:35px }
+  #sounds { gap:7px }
+  .timbre-label { margin-bottom:-3px }
+  .timbre-title strong { line-height:1.3 }
+  .timbre-title small { font-size:.69rem }
+  #sound-planets canvas { max-width:32px }
+  #sound-planets button { padding:2px 0 }
+  #sound-list,#sound-sets { gap:4px }
+  #sound-list button { height:clamp(31px,calc((100dvh - 380px)/8),44px); border-radius:9px }
+  #sound-sets button { min-height:33px }
+  .timbre-bottom { padding-top:7px }
+  #sound-apply,#sound-compare { min-height:40px }
+  #sound-reset { height:38px }
+}
 @media(max-width:365px) {
-  #dialog:has(#sounds) { padding:9px 10px 12px }
-  #sounds { gap:9px; font-size:.76rem }
-  #sound-list button { padding:0 6px; gap:3px; height:40px }
+  #dialog:has(#sounds) { padding-inline:10px }
+  #sounds { font-size:.76rem }
+  #sound-list button { padding:0 6px; gap:3px }
   #sound-list canvas { width:35px; height:17px }
   #sound-list svg { width:11px }
   #sound-sets button { font-size:.73rem }
   #sound-compare { min-width:97px; padding:0 6px }
   #sound-reset { width:36px }
 }
-@media(max-height:510px) and (min-width:550px) {
-  #dialog:has(#sounds) { width:min(842px,calc(100vw - 18px)); padding:8px 14px 12px }
-  #dialog:has(#sounds)>.panel-title { margin-bottom:5px }
-  #sounds { grid-template-columns:minmax(0,1fr) minmax(0,1.08fr); gap:9px 17px; align-items:center }
-  .timbre-top,#sound-planets,.timbre-label,.timbre-group { grid-column:1 }
-  #sound-list { grid-column:2; grid-row:1/5 }
-  .timbre-bottom { grid-column:1/-1; padding-top:8px }
-  #sound-list button { height:41px; font-size:.77rem; padding:0 6px; gap:3px }
-  #sound-list svg { width:12px }
+@media(max-width:619px) and (max-height:640px) and (min-height:561px),(max-width:549px) and (max-height:640px) {
+  #dialog:has(#sounds) { padding:6px 10px 8px }
+  #dialog:has(#sounds)>.panel-title { margin-bottom:3px }
+  #dialog:has(#sounds) #dismiss,#sound-play,#sound-volume { width:31px; height:31px }
+  #dialog:has(#sounds) h2 { font-size:1.22rem }
+  #sounds { gap:5px }
+  .timbre-title strong { font-size:.91rem }
   .timbre-label { margin:0 }
-  #sound-sets button { font-size:.73rem }
-  #sound-compare,#sound-apply { min-height:38px }
-}
-@media(max-height:510px) and (min-width:550px) and (max-width:655px) {
-  #sound-list canvas { display:none }
-  #sound-list button { font-size:.73rem }
-  #sound-sets button { font-size:.66rem }
-}
-@media(max-height:355px) and (min-width:550px) {
-  #dialog:has(#sounds) { padding:5px 13px 8px }
-  #dialog:has(#sounds)>.panel-title { margin-bottom:2px }
-  #dialog:has(#sounds) #dismiss { width:35px; height:35px }
-  #sounds { row-gap:6px }
-  .timbre-title small { min-height:1.35em }
-  .timbre-top { min-height:41px }
-  #sound-planets canvas { max-width:32px }
-  #sound-planets button { padding:1px 0 }
-  #sound-list button { height:38px }
-  #sound-reset { height:37px }
+  .timbre-label strong,#sound-selected,#sound-pitch { font-size:.76rem }
+  #sound-planets button { padding:0 }
+  #sound-planets kbd { font-size:.68rem; padding:0 4px; border:0 }
+  #sound-list,#sound-sets { gap:3px }
+  #sound-list button { height:clamp(30px,calc((100dvh - 328px)/8),39px) }
+  #sound-sets button { min-height:29px }
   .timbre-bottom { padding-top:5px }
+  #sound-compare,#sound-apply { min-height:35px }
+  #sound-reset { height:35px }
+}
+@media(min-height:561px) and (max-height:615px) and (min-width:620px) {
+  #sound-list button { height:clamp(44px,calc((100dvh - 385px)/4),53px); gap:1px }
+}
+@media(max-height:560px) and (min-width:550px) {
+  #dialog:has(#sounds) { width:min(842px,calc(100vw - 18px)); padding:8px 14px 12px }
+  #dialog:has(#sounds)>.panel-title { margin-bottom:4px }
+  #sounds { grid-template-columns: minmax(0,1fr) minmax(0,1.06fr); gap:6px 15px; align-items:center }
+  .timbre-label,#sound-list { grid-column:1/-1 }
+  .timbre-label { margin:0 }
+  .timbre-title small { min-height:2.6em; font-size:.69rem }
+  .timbre-title strong { font-size:.93rem; line-height:1.24 }
+  #sound-planets canvas { max-width:38px }
+  #sound-planets button { padding:1px 0 }
+  #sound-list button { height:clamp(38px,calc((100dvh - 256px)/4),60px) }
+  #sound-sets { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
+  #sound-sets button { font-size:.78rem; min-height:31px }
+  .timbre-bottom { border-top:0; padding-top:0; gap:4px }
+  #sound-compare,#sound-apply { min-height:40px; padding:0 8px; min-width:0; flex:1 }
+  #sound-reset { width:33px }
+}
+@media(max-height:438px) and (min-width:550px) {
+  #dialog:has(#sounds) { padding:6px 11px 9px }
+  #dialog:has(#sounds) #dismiss { height:32px; width:32px }
+  #sounds { gap:4px 11px; font-size:.77rem }
+  #sound-list button { display:flex; gap:3px; justify-content:space-between; height:clamp(28px,calc((100dvh - 242px)/4),45px); padding:0 7px; border-radius:8px }
+  #sound-list canvas { margin-left:auto; min-width:0; width:65px }
+  #sound-list svg { width:12px }
+  #sound-sets button { font-size:.72rem }
+}
+@media(max-height:354px) and (min-width:550px) {
+  #dialog:has(#sounds) { padding:4px 10px 7px }
+  #dialog:has(#sounds) h2 { font-size:1.18rem }
+  #dialog:has(#sounds)>.panel-title { margin-bottom:1px }
+  #dialog:has(#sounds) #dismiss { width:30px; height:30px }
+  #sound-planets canvas { max-width:28px }
+  .timbre-label strong,#sound-selected,#sound-pitch { font-size:.76rem }
+  #sound-list { gap:3px }
+  #sound-list button { height:clamp(27px,calc((100dvh - 206px)/4),38px) }
+  #sound-sets button { min-height:28px }
+}
+@media(max-height:438px) and (min-width:550px) and (max-width:629px) {
+  #sound-list button { padding:0 5px; gap:2px; font-size:.72rem }
 }

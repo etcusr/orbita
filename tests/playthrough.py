@@ -31,7 +31,7 @@ PROBE = """
 """
 REFERENCE = """source=>{
   const tracks=source==='all'?[...OrbitaAlbum.tracks,...OrbitaAlbum.windows]:
-    source==='windows'?OrbitaAlbum.windows:OrbitaAlbum.tracks;
+    source==='album'?OrbitaAlbum.tracks:OrbitaAlbum[source];
   const events=[], titles=[];
   let start=0;
   for (const {score,beats} of tracks) {
@@ -46,11 +46,11 @@ REFERENCE = """source=>{
 }"""
 
 
-def instrument(browser, english=False, public=False, program='all'):
+def instrument(browser, english=False, public=False, program='night'):
     edition='en/' if english else ''
     file=ROOT/edition/'index.html'
     uri=PUBLIC+edition if public else file.as_uri()
-    if program!='all':
+    if program!='night':
         uri+='#'+program
     with browser.new_context(offline=not public, viewport=dict(width=1280,height=800)) as ctx:
         page=ctx.new_page()
@@ -63,7 +63,7 @@ def instrument(browser, english=False, public=False, program='all'):
         expected=page.evaluate(REFERENCE,program)
         print(uri,'·',round(expected['seconds'],3),'s',flush=True)
         for i,title in enumerate(expected['titles']):
-            end=monotonic()+80
+            end=monotonic()+105
             while True:
                 assert not errors,errors
                 out=page.evaluate("""i=>{
@@ -94,7 +94,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--english',action='store_true')
     parser.add_argument('--public',action='store_true',help='Check the current release on GitHub Pages')
-    parser.add_argument('--program',choices=['all','album','windows'],default='all')
+    parser.add_argument('--program',choices=['night','all','album','windows'],default='night')
     with sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=no-user-gesture-required']) as b:
             instrument(b,**vars(parser.parse_args()))

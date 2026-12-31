@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const {presets} = require('../src/score.js');
-const {tracks,windows} = require('../src/album.js');
+const {tracks,windows,night} = require('../src/album.js');
 const source = fs.readFileSync(require.resolve('../src/covers.js'), 'utf8');
 
 // Check the procedural pixels and vector coordinates without depending on
@@ -66,7 +66,7 @@ function renderer() {
 }
 
 test('Each score and consecutively numbered save has its own reproducible miniature', () => {
-  const titles = [...[...tracks,...windows].map(t=>t.score.name), ...presets.map(p=>p.name),
+  const titles = [...[...tracks,...windows,...night].map(t=>t.score.name), ...presets.map(p=>p.name),
     'Лагуна 1', 'Лагуна 2', 'Лагуна 3', 'Солнечный свет', 'Луна'];
   const first = renderer(), second = renderer();
   const images = titles.map(name=>first(name).signature);

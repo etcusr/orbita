@@ -57,7 +57,7 @@
   // Links select a program once. Reloading after a pause or an edit should
   // restore that state, even when the page first opened on a shared track.
   function programLink(hash) {
-    const valid=['#album','#windows','#all'].includes(hash)?radio.load(hash.slice(1)):
+    const valid=['#night','#album','#windows','#all'].includes(hash)?radio.load(hash.slice(1)):
       hash.startsWith('#mix=')?radio.openMix(hash.slice(5)):
       radio.link(hash.match(/^#track=([a-z]+)$/)?.[1]);
     if (valid) {
@@ -66,7 +66,13 @@
     return valid;
   }
   const linked=programLink(location.hash);
-  if (!linked&&!savedQueue) radio.load('all');
+  // Upgrade just the former factory rotation, once. Explicit links, a
+  // paused selection and private working copies take precedence.
+  const legacy=read('edition',0)<4 && savedQueue?.active && savedQueue.source==='all' &&
+    !savedQueue.paused && savedQueue.autoplay!==false && !savedQueue.mix && !savedQueue.repeat &&
+    !lastWork?.dirty && JSON.stringify(savedQueue.items)===JSON.stringify(OrbitaRadio.all.map(t=>t.id));
+  if (!linked&&(!savedQueue||legacy)) radio.load('night');
+  write('edition',4);
   const listening=()=>origin==='radio';
   // An old, untouched startup preset can be upgraded. A user's open draft
   // always wins unless they explicitly chose to listen or followed a link.
@@ -106,7 +112,7 @@
       choosePlanet(id,true);
     }
   });
-  const roll=new OrbitaRoll({edit,hit:audition,notify});
+  const roll=new OrbitaRoll({edit,hit:(p,n)=>audition(p,false,false,n),notify});
   const player=new OrbitaListening({
     radio,clock,active:listening,show,play,seek,listen,persist:saveRadio,reschedule:schedule,
     library,score:()=>score,draft:()=>lastWork,studio:openWork,notify,
@@ -312,9 +318,9 @@
     $('counter').textContent='Моя версия';
     return true;
   }
-  async function audition(p,force=false,live=false) {
+  async function audition(p,force=false,live=false,n) {
     if (!p || (!force && (p.muted||!p.volume))) return;
-    const ev=S.note(score,p,clock.beat);
+    const ev=S.note(score,p,n?.beat??clock.beat,undefined,n);
     try {
       await audio.unlock();
       audio.play(ev);
@@ -352,7 +358,7 @@
       if (existing) clock.performed(existing,beat);
       else if (loop.notes.length>=S.maxLoopNotes) {
         stopRecording();
-        notify('Партия заполнена · 256 нот');
+        notify('Партия заполнена · 1024 ноты');
       }
       return;
     }
@@ -634,10 +640,15 @@
     $('silence').innerHTML=icon(p.muted?'mute':'speaker',18);
     label($('silence'),p.muted?'Включить планету':'Заглушить планету');
     $('voice').value=p.voice;
-    $('pitch').replaceChildren(...Array.from({length:22},(_,i)=>option(i-7,S.pitch(score,i-7))));
-    $('pitch').value=p.degree;
-    $('pitch-down').disabled=p.degree===-7;
-    $('pitch-up').disabled=p.degree===14;
+    const kit=p.voice===15;
+    $('pitch-label').textContent=kit?'Барабан':'Нота';
+    $('pitch').replaceChildren(...(kit?S.drumNames.map((name,i)=>option(S.drums[i],name)):
+      Array.from({length:22},(_,i)=>option(i-7,S.pitch(score,i-7)))));
+    $('pitch').value=kit?S.sounding(score,p):p.degree;
+    $('pitch-down').disabled=$('pitch').selectedIndex===0;
+    $('pitch-up').disabled=$('pitch').selectedIndex===$('pitch').length-1;
+    $('pitch-down').setAttribute('aria-label',kit?'Предыдущий барабан':'Нота ниже');
+    $('pitch-up').setAttribute('aria-label',kit?'Следующий барабан':'Нота выше');
     range('gain',p.volume,'%');
     $('period').value=p.period;
     const steps=$('steps');
@@ -699,8 +710,8 @@
   function showHelp() {
     show('Как играть',`
       <div class="instructions">
-        <p><strong>Послушайте «До рассвета».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
-        <p><strong>Откройте «Синие окна».</strong> В очереди выберите второй альбом. В первой пьесе звучит вибрафон, во второй солирует флейта, в третьей ритм ведёт контрабас.</p>
+        <p><strong>Послушайте «Ночную линию».</strong> Пробел запускает очередь. Нажмите Q, чтобы выбрать пьесу или поменять порядок. Перематывайте музыку по рисунку нот под названием.</p>
+        <p><strong>Загляните в архив.</strong> В очереди есть ещё два альбома. «До рассвета» начинается с фортепиано и арфы, а в «Синих окнах» звучат вибрафон, флейта и контрабас.</p>
         <p><strong>Рассмотрите обложку.</strong> Откройте очередь и нажмите на рисунок рядом с названием или клавишу C. Стрелки переключают пьесы. Кнопка PNG сохранит рисунок.</p>
         <p><strong>Играйте вместе.</strong> Нажимайте клавиши во время прослушивания. При записи или изменении нот переход к следующей пьесе отключится. Вернитесь к прослушиванию через «Очередь».</p>
         <p><strong>Сыграйте на клавиатуре.</strong> Нажмите цифру под нужной планетой или коснитесь её неподвижной клавиши. Можно нажать несколько сразу. Для настройки удерживайте Shift и нажмите цифру.</p>
@@ -709,6 +720,8 @@
         <p><strong>Запишите партию.</strong> Нажмите «Запись» и играйте. По умолчанию фраза повторяется каждые восемь долей. «Стоп» завершает запись, пока музыка продолжает звучать. Ноты можно добавлять и убирать в сетке.</p>
         <p><strong>Сочиняйте без спешки.</strong> Нажмите P и сыграйте на клавишах. Когда отпустите все клавиши аккорда, курсор перейдёт к следующей ячейке. Стрелка вправо пропускает шаг. Пробел включит музыку.</p>
         <p><strong>Переместите ноту.</strong> Потяните её по сетке или выберите стрелками и сдвиньте с Shift. Enter добавляет или убирает ноту. Клавиши [ и ] меняют силу выбранной ноты. В крупной сетке Page Up и Page Down листают фрагменты.</p>
+        <p><strong>Настройте одну ноту.</strong> Нажмите Z и выберите ноту на сетке. Внизу задайте высоту, длину в долях и силу. У ударных можно выбрать звук. Потяните за точку под нотой, чтобы изменить длину. Второе нажатие на ноту удалит её.</p>
+        <p><strong>Используйте клавиатуру.</strong> Запятая и точка выбирают соседние ноты. Удерживайте Alt и меняйте высоту стрелками вверх и вниз, а длину — влево и вправо. Ctrl или ⌘ и D ставят копию на следующий свободный шаг.</p>
         <p><strong>Сыграйте с орбитами.</strong> Каждая планета играет одну ноту при встрече со светлой точкой. «Соло» оставит только вашу партию.</p>
         <p><strong>Смените ракурс.</strong> Нажмите O, чтобы увидеть орбиты сверху. В меню со звёздами можно включить туманность. Её цвет зависит от тональности музыки. Открытка и видео сохранят выбранный вид.</p>
         <p><strong>Придумайте ритм.</strong> Нажмите на орбиту, чтобы поставить ноту, и на точку, чтобы её убрать. Перетащите планету вдоль орбиты, чтобы сместить партию во времени.</p>
@@ -762,7 +775,7 @@
         row.querySelector('kbd').textContent=name;
         PlanetArt.draw(row.querySelector('canvas').getContext('2d'),p.id,52,36,p.id===4?24:29,-.72,-.69,0);
         row.querySelector('b').textContent=p.name;
-        row.querySelector('small').textContent=S.pitch(score,p.degree)+' · '+S.voices[p.voice];
+        row.querySelector('small').textContent=S.noteLabel(score,p)+' · '+S.voices[p.voice];
         row.firstChild.onclick=()=>perform(p);
         label(row.lastChild,'Настроить · '+p.name);
         row.lastChild.onclick=()=>{dialog.close();closeEditor();choosePlanet(p.id,true);};
@@ -948,7 +961,7 @@
     e.target.value='';
     if (!f) return;
     try {
-      if (f.size>8*1024*1024) throw new RangeError();
+      if (f.size>12*1024*1024) throw new RangeError();
       const item=S.parseFile(await f.text());
       if (dialog.open && $('import-error')) openScore(item,'file');
     } catch {
@@ -1067,9 +1080,14 @@
     audition(p);
   }
   $('voice').onchange=e=>adjust('voice',Number(e.target.value));
-  $('pitch').onchange=e=>adjust('degree',Number(e.target.value));
-  on('pitch-up',()=>adjust('degree',selected().degree+1));
-  on('pitch-down',()=>adjust('degree',selected().degree-1));
+  function changePitch(delta) {
+    const pitch=$('pitch');
+    const next=pitch.options[pitch.selectedIndex+delta];
+    if (next) adjust(selected().voice===15?'drum':'degree',Number(next.value));
+  }
+  $('pitch').onchange=()=>changePitch(0);
+  on('pitch-up',()=>changePitch(1));
+  on('pitch-down',()=>changePitch(-1));
   $('period').onchange=e=>edit(()=>S.setPeriod(selected(),Number(e.target.value),clock.beat));
   on('silence',()=>{
     const p=selected();

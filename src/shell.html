@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
   <meta name="theme-color" content="#090c12">
-  <meta name="description" content="Два альбома, восемь инструментов и музыка планет. Подыграйте клавишами 1–8 и запишите свою мелодию.">
+  <meta name="description" content="Три альбома, 16 инструментов и музыка планет. Подыграйте клавишами 1–8 и запишите свою мелодию.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
   <meta property="og:title" content="Орбита · Музыка сфер">
-  <meta property="og:description" content="Слушайте «До рассвета» и «Синие окна». Выбирайте инструменты и играйте на клавишах под звёздным небом.">
+  <meta property="og:description" content="Слушайте новый альбом «Ночная линия». Выбирайте инструменты и играйте на клавишах под звёздным небом.">
   <meta property="og:url" content="https://etcusr.github.io/orbita/">
   <link rel="alternate" hreflang="ru" href="https://etcusr.github.io/orbita/">
   <link rel="alternate" hreflang="en" href="https://etcusr.github.io/orbita/en/">
@@ -17,7 +17,7 @@
   <meta property="og:image" content="https://etcusr.github.io/orbita/examples/dawn.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="720">
-  <meta property="og:image:alt" content="Играет «Тихая вода». Восемь планет и восемь клавиш подсвечиваются в такт.">
+  <meta property="og:image:alt" content="Играет «Ночная линия». Восемь планет и восемь клавиш подсвечиваются в такт.">
   <meta name="twitter:card" content="summary_large_image">
   <title>Орбита · Музыка сфер</title>
   <link rel="icon" href="assets/orbita.svg">
@@ -114,7 +114,7 @@
         </div>
         <div class="row"><button id="voice-browser" title="Сравнить инструменты (I)" aria-haspopup="dialog">Инструмент<i data-icon="sounds" data-size="15"></i></button><div class="select"><select id="voice" aria-label="Инструмент"></select><i data-icon="down" data-size="15"></i></div></div>
         <div class="row">
-          <label for="pitch">Нота</label>
+          <label id="pitch-label" for="pitch">Нота</label>
           <div class="stepper">
             <button id="pitch-down" aria-label="Нота ниже"><i data-icon="minus" data-size="15"></i></button>
             <select id="pitch"></select>
@@ -149,6 +149,8 @@
           <option value="4">4 доли</option><option value="8" selected>8 долей</option><option value="16">16 долей</option>
           <option value="24">24 доли</option><option value="32">32 доли</option><option value="48">48 долей</option>
           <option value="64">64 доли</option><option value="72">72 доли</option><option value="96">96 долей</option>
+          <option value="128">128 долей</option><option value="144">144 доли</option>
+          <option value="160">160 долей</option><option value="192">192 доли</option>
         </select><i data-icon="down" data-size="14"></i></div>
         <div class="select"><select id="grid" aria-label="Точность записи">
           <option value="0">Свободно</option><option value="0.25" selected>Сетка 1/16</option><option value="0.5">Сетка 1/8</option><option value="1">Сетка 1/4</option>
@@ -173,10 +175,36 @@
         <button id="rest" class="with-icon" hidden title="Пропустить шаг (→)" aria-label="Пропустить шаг"><span>Пауза</span><i data-icon="right" data-size="16"></i></button>
       </div>
       <div id="roll">
-        <canvas id="piano-roll" tabindex="0" role="application" aria-label="Редактор партии. Стрелки выбирают позицию, Enter добавляет или убирает ноту. Shift и стрелки перемещают её. Page Up и Page Down переключают фрагменты."></canvas>
+        <canvas id="piano-roll" tabindex="0" role="application" aria-describedby="note-guide" aria-label="Редактор партии. Стрелки выбирают позицию, Enter добавляет или убирает ноту. Shift и стрелки перемещают её. Page Up и Page Down переключают фрагменты."></canvas>
         <div id="head"></div>
         <div id="roll-hint"></div>
       </div>
+      <div id="expression" role="group" aria-label="Выбранная нота" hidden>
+        <div id="note-nav">
+          <button id="note-prev" title="Предыдущая нота (,)" aria-label="Предыдущая нота"><i data-icon="left" data-size="16"></i></button>
+          <button id="note-hear"><i data-icon="play" data-size="13"></i><span id="note-name"></span></button>
+          <button id="note-next" title="Следующая нота (.)" aria-label="Следующая нота"><i data-icon="right" data-size="16"></i></button>
+        </div>
+        <div id="note-tools" hidden>
+          <div class="note-field" id="note-tone">
+            <button id="note-lower"><i data-icon="minus" data-size="15"></i></button>
+            <label><small id="note-kind"></small><b id="note-pitch-value"></b><select id="note-pitch"></select></label>
+            <button id="note-raise"><i data-icon="plus" data-size="15"></i></button>
+          </div>
+          <div class="note-field" id="note-length">
+            <button id="note-shorter" aria-label="Короче" title="Короче (Alt + ←)"><i data-icon="minus" data-size="15"></i></button>
+            <label><small>Доли</small><b id="note-gate-value"></b><select id="note-gate" aria-label="Длина ноты в долях"></select></label>
+            <button id="note-longer" aria-label="Длиннее" title="Длиннее (Alt + →)"><i data-icon="plus" data-size="15"></i></button>
+          </div>
+          <label class="note-field" id="note-level"><small>Сила</small><b id="note-strength-value"></b><select id="note-strength" aria-label="Сила ноты"></select></label>
+          <button id="note-copy" aria-label="Дублировать ноту" title="Копия на следующем свободном шаге (Ctrl / ⌘ + D)">
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></svg>
+            <span>Копия</span>
+          </button>
+          <button id="note-delete" aria-label="Удалить ноту" title="Удалить ноту (Delete)"><i data-icon="trash" data-size="17"></i></button>
+        </div>
+      </div>
+      <div class="sr-only" id="note-guide">В крупной сетке запятая и точка выбирают ноты. Alt и стрелки вверх или вниз меняют высоту, влево или вправо меняют длину. Скобки [ и ] меняют силу. Ctrl или ⌘ и D дублируют ноту.</div>
       <div class="sr-only" aria-live="polite" id="cell-info"></div>
     </section>
     <footer>

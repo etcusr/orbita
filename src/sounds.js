@@ -7,15 +7,29 @@
   const sets=[
     {name:'Камерный',voices:[5,5,1,1,0,0,3,3]},
     {name:'Джаз',voices:[7,7,0,0,4,0,6,6]},
-    {name:'Октет',voices:[2,5,7,0,1,4,3,6]}
+    {name:'Октет',voices:[2,5,7,0,1,4,3,6]},
+    {name:'Кино',voices:[10,10,9,0,1,12,3,6]},
+    {name:'Ретро',voices:[14,8,14,12,8,12,13,13]},
+    {name:'Лоу-фай',voices:[11,7,8,9,8,12,6,6]}
   ];
-  const color=['#f3c58d','#9fd2cc','#b5b8f2','#e99377','#e6ac8b','#88c9ec','#c19ae7','#9ed2a4'];
+  const color=[
+    '#f3c58d','#9fd2cc','#b5b8f2','#e99377','#e6ac8b','#88c9ec','#c19ae7','#9ed2a4',
+    '#ffc37c','#9dc1ff','#eeaabb','#ebd396','#b3a5fc','#86d1ab','#88d3e6','#fa9b81'
+  ];
   function wave(canvas,i) {
-    const bins=OrbitaAudio.envelope(i), c=canvas.getContext('2d');
+    const bins=OrbitaAudio.envelope(i);
+    // Keep distinct bars even on narrow phones and after a rotation.
+    const ratio=window.devicePixelRatio||1;
+    const width=canvas.width=Math.round(canvas.clientWidth*ratio);
+    const height=canvas.height=Math.round(canvas.clientHeight*ratio);
+    const bars=Math.min(bins.length,Math.floor(canvas.clientWidth/2.5));
+    const c=canvas.getContext('2d');
     c.fillStyle=color[i];
-    for (let j=0;j<bins.length;j++) {
-      const h=3+40*bins[j];
-      c.beginPath(); c.roundRect(j*4+1,24-h/2,2.4,h,1.2); c.fill();
+    for (let j=0;j<bars;j++) {
+      const start=Math.floor(j*bins.length/bars);
+      const peak=Math.max(...bins.subarray(start,Math.floor((j+1)*bins.length/bars)));
+      const h=height*(.08+.86*peak), w=width/bars;
+      c.beginPath(); c.roundRect((j+.2)*w,(height-h)/2,.6*w,h,.3*w); c.fill();
     }
   }
   function same(a,b) {return a.planets.every((p,i)=>p.voice===b.planets[i].voice);}
@@ -24,6 +38,9 @@
       Object.assign(this,actions);
       $('dialog').addEventListener('close',()=>{if(!$('dialog').open) this.finish();});
       this.timers=new Map();
+      this.waves=new ResizeObserver(entries=>{
+        for (const {target} of entries) wave(target,Number(target.dataset.voice));
+      });
     }
     get active(){return !!this.original;}
     get current(){return this.compare?this.original:this.mix;}
@@ -41,10 +58,10 @@
             <strong id="sound-name"></strong>
             <span id="sound-pitch"></span><small id="sound-selected" aria-live="polite"></small>
           </div>
-          <div id="sound-list" role="group" aria-label="Тембр планеты"></div>
+          <div id="sound-list" role="group" aria-label="Тембр планеты" aria-description="Перебирайте инструменты стрелками"></div>
           <div class="timbre-group">
             <b>Состав</b>
-            <div id="sound-sets" class="choices three" role="group" aria-label="Состав"></div>
+            <div id="sound-sets" class="choices" role="group" aria-label="Состав"></div>
           </div>
           <div class="timbre-bottom">
             <button id="sound-compare" class="action" aria-pressed="false" title="Сравнить с исходным звучанием">Оригинал</button>
@@ -79,7 +96,9 @@
         b.style.setProperty('--sample',color[i]);
         b.innerHTML='<span></span><canvas width="176" height="48" aria-hidden="true"></canvas>'+icon('check',16);
         b.firstChild.textContent=name;
-        wave(b.querySelector('canvas'),i);
+        const canvas=b.querySelector('canvas');
+        canvas.dataset.voice=i;
+        this.waves.observe(canvas);
         b.onclick=()=>this.set(i);
         $('sound-list').append(b);
       });
@@ -118,7 +137,7 @@
       const mute=this.muted();
       button('sound-volume',mute?'mute':'speaker',mute?'Включить звук':'Выключить звук');
       $('sound-instruction').textContent=mute?'Звук выключен':this.compare?'Звучит оригинал':
-        'Выберите планету и смените тембр';
+        same(this.original,this.mix)?'Выберите планету и смените тембр':'Чтобы сохранить, нажмите «Применить»';
     }
     select(i) {
       if (!this.current.planets[i]) return;
@@ -151,7 +170,13 @@
     arrange(index) {
       this.compare=false;
       this.preset=index;
-      const players=[...this.mix.planets].sort((a,b)=>b.degree-a.degree);
+      // Reassign only the melodic parts. Restore a percussion part even
+      // after temporarily auditioning a pitched instrument on its planet.
+      const players=this.mix.planets.filter((p,i)=>{
+        if (this.original.planets[i].voice!==15) return true;
+        p.voice=15;
+        return false;
+      }).sort((a,b)=>b.degree-a.degree);
       const voices=sets[index].voices;
       players.forEach((p,i)=>{
         const rank=players.length===1?S.clamp(Math.round((14-p.degree)/3),0,7):
@@ -168,17 +193,23 @@
     paint() {
       const current=this.current,p=current.planets[this.slot];
       $('sound-name').textContent=p.name;
-      $('sound-pitch').textContent=S.pitch(current,p.degree);
+      $('sound-pitch').textContent=S.noteLabel(current,p);
       $('sound-selected').textContent=S.voices[p.voice];
       $('sound-selected').style.color=color[p.voice];
       current.planets.forEach((planet,i)=>{
         const b=$('sound-planet-'+i);
         b.setAttribute('aria-pressed',i===this.slot);
         b.classList.toggle('changed',planet.voice!==this.original.planets[i].voice);
-        b.title=planet.name+' · '+S.pitch(current,planet.degree)+' · '+S.voices[planet.voice];
+        b.title=planet.name+' · '+S.noteLabel(current,planet)+' · '+S.voices[planet.voice];
         b.setAttribute('aria-label',b.lastChild.textContent+' · '+b.title);
       });
-      S.voices.forEach((_,i)=>$('sound-'+i).setAttribute('aria-pressed',i===p.voice));
+      const browsing=$('sound-list').contains(document.activeElement);
+      S.voices.forEach((_,i)=>{
+        const b=$('sound-'+i);
+        b.setAttribute('aria-pressed',i===p.voice);
+        b.tabIndex=i===p.voice?0:-1;
+      });
+      if (browsing) $('sound-'+p.voice).focus({preventScroll:true});
       sets.forEach((_,i)=>$('sound-set-'+i).setAttribute('aria-pressed',!this.compare&&this.preset===i));
       const clean=same(this.original,this.mix);
       $('sound-compare').setAttribute('aria-pressed',this.compare);
@@ -195,7 +226,8 @@
         if (!e.repeat) this.select(slot);
       } else if (['ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code)) {
         e.preventDefault();
-        const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2}[e.code];
+        const columns=getComputedStyle($('sound-list')).gridTemplateColumns.split(' ').length;
+        const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.code];
         const i=S.mod(this.current.planets[this.slot].voice+step,S.voices.length);
         this.set(i);
         $('sound-'+i).focus({preventScroll:true});
@@ -212,6 +244,7 @@
     }
     discard() {
       this.original=this.mix=null;
+      this.waves.disconnect();
       for (const id of this.timers.values()) clearTimeout(id);
       this.timers.clear();
     }

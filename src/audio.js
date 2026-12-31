@@ -14,11 +14,30 @@
     { onset: .008, level: .153, softenAbove: 62 }, // marimba
     { onset: .016, level: .083, softenAbove: 64 }, // flute
     { onset: .008, level: .142, softenAbove: 52 }, // upright bass, pizzicato
-    { onset: .010, level: .109, softenAbove: 64 }  // vibraphone
+    { onset: .010, level: .109, softenAbove: 64 }, // vibraphone
+    { onset: .010, level: .128, softenAbove: 64 }, // electric piano
+    { onset: .016, level: .093, softenAbove: 60 }, // clarinet
+    { onset: .014, level: .076, softenAbove: 59 }, // violin
+    { onset: .012, level: .127, softenAbove: 58 }, // kalimba
+    { softenAbove: 67 }, {}, { softenAbove: 65 }, {}
   ];
   const takes = [];
   const anchors = new Map();
   const halls = new Map();
+  const waves = new Map();
+  const electronic=voice=>voice>=12;
+
+  function synth(ctx,voice,midi) {
+    const key=window.OrbitaSynth.zone(voice,midi);
+    const id=voice+'/'+key;
+    if (anchors.has(id)) return anchors.get(id);
+    const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key);
+    const buffer=ctx.createBuffer(1,data.length,rate);
+    buffer.copyToChannel(data,0);
+    const result={buffer,hz,trim:[.88,.75,.86,1][voice-12]};
+    anchors.set(id,result);
+    return result;
+  }
 
   function take(index) {
     if (!takes[index]) {
@@ -189,6 +208,7 @@
     if (note.start >= at) {
       note.source.stop(at);
     } else {
+      note.level.gain.cancelScheduledValues?.(at);
       note.level.gain.setTargetAtTime(0, at, .006);
       note.source.stop(Math.min(at + .032, note.end));
     }
@@ -197,15 +217,23 @@
   function parameters(ctx, event) {
     const { midi, voice, velocity = 1, pan = 0 } = event;
     const pitch = 440 * 2 ** ((clamp(midi, 24, 96) - 69) / 12);
-    const octave = Math.round(Math.log2(pitch / take(voice).hz));
-    const sample = anchor(ctx, voice, octave);
-    const speed = pitch / sample.hz;
-    const tilt = clamp(60 - midi, -24, 22) / 48;
+    const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96)) :
+      anchor(ctx, voice, Math.round(Math.log2(pitch / take(voice).hz)));
+    const speed = voice===15?1:pitch / sample.hz;
+    const tilt = voice===15?0:clamp(60 - midi, -24, 22) / 48;
     // Keep bright partials from dominating when a low take is pitched up.
     const { softenAbove } = voicing[voice];
     const treble = softenAbove === undefined ? 0 : clamp((midi - softenAbove) / 42, 0, .54);
     const gain = sample.trim * clamp(velocity) * 2 ** (tilt - treble);
     return { buffer: sample.buffer, speed, gain, pan: clamp(pan, -1, 1) };
+  }
+  // The key-up time is in seconds at the current tempo. Let each instrument
+  // ring out briefly after key-up, just as a damper lands on a string.
+  function envelope(event) {
+    const hold=Number.isFinite(event.hold)&&event.hold>0 ? event.hold : Infinity;
+    const release=event.voice===12?.145:[3,5,9,10].includes(event.voice)?.056:
+      [13,14,15].includes(event.voice)?.019:.045;
+    return {hold,release};
   }
 
   function admit(notes, note, steal) {
@@ -240,6 +268,12 @@
       bus.pending.delete(note);
     };
     source.start(start);
+    const shape=envelope(event);
+    if (start+shape.hold<note.end) {
+      level.gain.setTargetAtTime(0,start+shape.hold,shape.release);
+      note.end=Math.min(note.end,start+shape.hold+shape.release*7);
+      source.stop(note.end);
+    }
     // A live strike can replace an onset still inside the transport lookahead.
     // Keep unrelated notes and their reverb tails untouched.
     return () => {
@@ -295,23 +329,34 @@
         await paint();
       }
       const data = stems.get(key);
-      const end = Math.min(ctx.length, start + data.length);
+      const {hold,release}=envelope(event);
+      const damp=start+Math.round(hold*rate);
+      const end = Math.min(ctx.length, start + data.length, damp+Math.round(7*release*rate));
       const angle = (params.pan + 1) * Math.PI / 4;
-      const note = { data, start, end, stop: end, l: params.gain * Math.cos(angle), r: params.gain * Math.sin(angle) };
+      const note = { data, start, end, damp, decay:Math.exp(-1/(release*rate)), stop:end,
+        l: params.gain * Math.cos(angle), r: params.gain * Math.sin(angle) };
       for (const n of bus.notes) if (n.end <= start) bus.notes.delete(n);
       admit(bus.notes, note, (old, at) => { old.stop = at; });
       notes.push(note);
     }
 
-    for (const { data, start, end, stop, l: gl, r: gr } of notes) {
-      for (let i = start; i < stop; i++) {
+    for (const { data, start, end, damp, decay, stop, l: gl, r: gr } of notes) {
+      let i=start, volume=1;
+      const full=Math.min(stop,damp);
+      for (; i < full; i++) {
         const sample = data[i - start];
         l[i] += sample * gl;
         r[i] += sample * gr;
       }
+      for (; i < stop; i++) {
+        const sample = data[i-start]*volume;
+        l[i] += sample * gl;
+        r[i] += sample * gr;
+        volume*=decay;
+      }
       const tail = Math.min(end, stop + Math.floor(.032 * rate));
-      for (let i = stop; i < tail; i++) {
-        const sample = data[i - start] * Math.exp((stop - i) / (.006 * rate));
+      for (; i < tail; i++) {
+        const sample = data[i - start] * volume * Math.exp((stop - i) / (.006 * rate));
         l[i] += sample * gl;
         r[i] += sample * gr;
       }
@@ -359,11 +404,14 @@
   window.OrbitaAudio = class OrbitaAudio {
     // The instrument picker shows the relative attack and decay of each take.
     static envelope(voice) {
-      const {data}=take(voice);
+      if (waves.has(voice)) return waves.get(voice);
+      const {data}=electronic(voice)?window.OrbitaSynth.oscillator(voice,voice===15?38:60):take(voice);
       const bins=new Float32Array(44);
       for (let i=0;i<data.length;i++) bins[Math.floor(i*bins.length/data.length)]+=data[i]*data[i];
       const peak=Math.max(1,...bins);
-      return bins.map(x=>Math.pow(x/peak,.35));
+      const wave=bins.map(x=>Math.pow(x/peak,.35));
+      waves.set(voice,wave);
+      return wave;
     }
 
     constructor() {

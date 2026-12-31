@@ -34,29 +34,38 @@ def manual(p):
 
 def preview(browser,folder):
     ctx=browser.new_context(offline=True,viewport=dict(width=1280,height=800))
-    p=open_test(ctx,URL+'#sounds')
+    p=open_test(ctx,URL+'#album')
+    if p.get_attribute('#play','aria-label')=='Пауза':
+        p.keyboard.press('Space')
+    p.evaluate("location.hash='sounds'")
+    expect(p.locator('#sound-15')).to_be_visible()
     assert not p.evaluate('location.hash')
     playback(p,False)
     inspect(p)
     before=queue(p)
     assert state(p) is None and before['active']
-    expect(p.locator('#sound-list button')).to_have_count(8)
+    expect(p.locator('#sound-list button')).to_have_count(16)
+    expect(p.locator('#sound-sets button')).to_have_count(6)
     expect(p.locator('#sound-planets button')).to_have_count(8)
     expect(p.locator('#sound-apply')).to_be_disabled()
-    for i in range(8):
+    for i in range(16):
         p.click('#sound-'+str(i))
         chosen(p,'#sound-'+str(i))
     notes=manual(p)
-    assert [n['voice'] for n in notes]==list(range(8))
-    assert len({n['midi'] for n in notes})==1 and {n['id'] for n in notes}=={0}
+    assert [n['voice'] for n in notes]==list(range(16))
+    assert len({n['midi'] for n in notes[:-1]})==1 and {n['id'] for n in notes}=={0}
+    assert notes[-1]['midi']==36
+    expect(p.locator('#sound-pitch')).to_have_text('Бочка')
+    expect(p.locator('#sound-instruction')).to_contain_text('Применить')
     p.keyboard.press('Numpad2')
     chosen(p,'#sound-planet-1')
     p.keyboard.press('ArrowLeft')
-    chosen(p,'#sound-7')
+    chosen(p,'#sound-15')
+    expect(p.locator('#sound-pitch')).to_have_text('Малый')
     p.keyboard.press('ArrowUp')
-    chosen(p,'#sound-5')
+    chosen(p,'#sound-11')
     p.keyboard.press('ArrowRight')
-    chosen(p,'#sound-6')
+    chosen(p,'#sound-12')
     p.keyboard.press('ArrowDown')
     chosen(p,'#sound-0')
     p.keyboard.press('m')
@@ -74,6 +83,15 @@ def preview(browser,folder):
     expect(p.locator('#sound-apply')).to_be_disabled()
     p.click('#sound-set-1')
     chosen(p,'#sound-7')
+    for i in (3,4,5):
+        p.click('#sound-set-'+str(i))
+        chosen(p,'#sound-set-'+str(i))
+        p.evaluate('strikes.length=0')
+        for key in '12345678':
+            p.keyboard.press(key)
+        voices=[n['voice'] for n in manual(p)]
+        assert len(voices)==8 and max(voices)>=10 and 15 not in voices
+    assert state(p) is None
     p.keyboard.press('Escape')
     expect(p.locator('#dialog')).to_be_hidden()
     assert queue(p)==before and state(p) is None
@@ -112,7 +130,43 @@ def preview(browser,folder):
     expect(other.locator('#play-label')).to_have_text('Пауза')
     other.close()
     ctx.close()
-    print('Eight distinct voices, keyboard audition, A/B, one-step undo, reload and four exports passed')
+    print('Sixteen voices, six ensembles, keyboard audition, A/B, one-step undo, reload and four exports passed')
+
+
+def percussion(browser):
+    ctx=browser.new_context(offline=True,viewport=dict(width=1200,height=740))
+    p=open_test(ctx,URL+'#studio')
+    custom=p.evaluate("""()=>{
+        const score=OrbitaScore.clone(OrbitaScore.presets.find(s=>s.planets.length>=4));
+        Object.assign(score.planets[0],{voice:15,drum:46});
+        Object.assign(score.planets[1],{voice:15,drum:37});
+        return {orbita:1,score}
+    }""")
+    p.click('#library')
+    p.set_input_files('#open-file',dict(name='percussion.json',mimeType='application/json',
+                                        buffer=json.dumps(custom).encode()))
+    expect(p.locator('#dialog')).to_be_hidden()
+    before=state(p)
+    inspect(p)
+    p.click('#instruments')
+    for i in range(6):
+        p.click('#sound-planet-0')
+        p.click('#sound-10')
+        p.click('#sound-set-'+str(i))
+        chosen(p,'#sound-15')
+        expect(p.locator('#sound-pitch')).to_have_text('Открытый хэт')
+        p.keyboard.press('2')
+        expect(p.locator('#sound-pitch')).to_have_text('Обод')
+        assert [n['midi'] for n in manual(p)[-2:]]==[46,37]
+    assert state(p)==before
+    p.click('#sound-apply')
+    after=state(p)
+    assert after['score']['planets'][:2]==before['score']['planets'][:2]
+    assert any(p['voice']>=8 for p in after['score']['planets'][2:])
+    p.keyboard.press('Control+z')
+    assert state(p)==before
+    ctx.close()
+    print('All ensemble previews restore custom drum assignments and apply in one step')
 
 
 def boundary(browser):
@@ -162,6 +216,10 @@ def mobile(browser):
     p.keyboard.press('Shift+3')
     p.tap('#voice-browser')
     chosen(p,'#sound-planet-2')
+    p.tap('#sound-8')
+    p.keyboard.press('ArrowDown')
+    chosen(p,'#sound-10')
+    expect(p.locator('#sound-10')).to_be_focused()
     p.tap('#sound-6')
     p.tap('#sound-apply')
     expect(p.locator('#voice')).to_have_value('6')
@@ -179,9 +237,9 @@ def mobile(browser):
     p.goto(EN+'#album')
     expect(p.locator('#title')).to_have_text('Still Water')
     p.tap('#instruments')
-    p.tap('#sound-set-2')
+    p.tap('#sound-set-4')
     english(p)
-    for w,h in [(320,568),(390,844),(568,320),(667,375),(844,390),(721,720),(1011,700),(1440,900)]:
+    for w,h in [(320,568),(375,667),(390,844),(568,320),(667,375),(844,390),(620,561),(721,720),(1011,700),(1440,900)]:
         p.set_viewport_size(dict(width=w,height=h))
         assert p.evaluate("""()=>{
             const root=document.querySelector('#dialog');
@@ -200,13 +258,14 @@ def mobile(browser):
     expect(p.locator('#dialog')).to_be_hidden()
     assert state(p)==saved and queue(p)['active']
     ctx.close()
-    print('English touch panel, planet settings, letter layout and eight screen sizes passed')
+    print('English touch panel, planet settings, letter layout and ten screen sizes passed')
 
 
 if __name__=='__main__':
     with TemporaryDirectory() as tmp,sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=user-gesture-required']) as browser:
             preview(browser,Path(tmp))
+            percussion(browser)
             boundary(browser)
             mobile(browser)
     assert not ERRORS and not NETWORK,(ERRORS,NETWORK)

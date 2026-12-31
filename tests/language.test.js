@@ -8,12 +8,12 @@ const S=require('../src/score.js');
 test('translated scores keep every playable event, timing and queue id',async()=>{
   const {english}=await import('../scripts/locale.mjs');
   const realm={};
-  for (const file of ['score','album','radio']) {
+  for (const file of ['score','arrange','night','album','radio']) {
     runInNewContext(english(readFileSync(require.resolve('../src/'+file+'.js'),'utf8')),realm);
   }
   const en=realm.OrbitaRadio;
   assert.equal(en.album[0].score.name,'Still Water');
-  for(const song of [...Radio.album,...Radio.windows,...Radio.classics]){
+  for(const song of [...Radio.night,...Radio.album,...Radio.windows,...Radio.classics]){
     const target=en.find(song.id);
     assert.ok(target);
     assert.notEqual(target.score.name,song.score.name);

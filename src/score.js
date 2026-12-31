@@ -2,7 +2,10 @@
 (function (root) {
   'use strict';
   const names = ['Ио', 'Рея', 'Лира', 'Мира', 'Атлас', 'Оберон', 'Веста', 'Эхо'];
-  const voices = ['Пианино', 'Арфа', 'Стекло', 'Виолончель', 'Маримба', 'Флейта', 'Контрабас', 'Вибрафон'];
+  const voices = ['Пианино', 'Арфа', 'Стекло', 'Виолончель', 'Маримба', 'Флейта', 'Контрабас', 'Вибрафон',
+    'Электропиано', 'Кларнет', 'Скрипка', 'Калимба', 'Тёплый пэд', 'Синт-бас', 'Синт-лид', 'Ударные'];
+  const drums = [36,38,42,46,37,39,45,51];
+  const drumNames = ['Бочка','Малый','Хэт','Открытый хэт','Обод','Хлопок','Том','Райд'];
   const notes = ['До', 'До♯', 'Ре', 'Ми♭', 'Ми', 'Фа', 'Фа♯', 'Соль', 'Ля♭', 'Ля', 'Си♭', 'Си'];
   const pitches = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const scales = [
@@ -12,9 +15,9 @@
     { name: 'лидийский', intervals: [0, 2, 4, 6, 7, 9, 11] }
   ];
   const periods = [4, 6, 8, 12, 16, 20, 24, 32];
-  const loopLengths = [4, 8, 16, 24, 32, 48, 64, 72, 96];
+  const loopLengths = [4, 8, 16, 24, 32, 48, 64, 72, 96, 128, 144, 160, 192];
   const loopGrids = [0, .25, .5, 1];
-  const maxLoopNotes = 256;
+  const maxLoopNotes = 1024;
   const byTime = (a,b) => a.beat - b.beat || a.id - b.id;
   const mod = (x, y) => ((x % y) + y) % y;
   const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
@@ -98,9 +101,17 @@
   function midi(score, degree) {
     return 48 + score.key + Math.floor(degree / 7) * 12 + scales[score.scale].intervals[mod(degree, 7)];
   }
-  function pitch(score, degree) {
-    const n = midi(score, degree);
+  function namedPitch(n) {
     return pitches[n % 12] + (Math.floor(n / 12) - 1);
+  }
+  function pitch(score, degree) { return namedPitch(midi(score,degree)); }
+  function sounding(score,p,n={}) {
+    if (p.voice===15) return n.drum ?? p.drum ?? drums[p.id];
+    return clamp(midi(score,p.degree)+(n.shift??0),24,96);
+  }
+  function noteLabel(score,p,n) {
+    const key=sounding(score,p,n);
+    return p.voice===15 ? drumNames[drums.indexOf(key)] : namedPitch(key);
   }
   function angleAt(p, beat) {
     return mod(p.offset + beat, p.period) / p.period;
@@ -115,10 +126,20 @@
     if (p.hits.includes(step)) p.hits = p.hits.filter(s => s !== step);
     else p.hits = [...p.hits, step].sort((a,b) => a-b);
   }
-  function note(score, p, beat, turn = angleAt(p, beat)) {
+  function note(score, p, beat, turn = angleAt(p, beat), n={}) {
     const accent = .9 + .09 * Math.cos(turn * Math.PI * 4);
-    return { id: p.id, beat, midi: midi(score, p.degree), voice: p.voice,
+    const hit = { id: p.id, beat, midi: sounding(score,p,n), voice: p.voice,
       velocity: p.volume / 100 * accent, pan: .57 * Math.cos(2 * Math.PI * turn) };
+    if (n.strength) hit.velocity*=n.strength/100;
+    if (n.gate!==undefined) {
+      hit.gate=n.gate;
+      hit.hold=n.gate*60/score.bpm;
+    }
+    // Give each featured player a stable seat within the moving orrery.
+    // In particular, keep the low end and a lead melody near the centre.
+    if (p.voice===15 || p.voice===13) hit.pan*=.18;
+    else if (n.gate!==undefined) hit.pan=.22*hit.pan+[0,.24,-.31,.2,-.18,.03,-.15,.22][p.id];
+    return hit;
   }
 
   function createLoop() {
@@ -138,13 +159,32 @@
     const ticks = loop.grid ? 1 / loop.grid : 960;
     return mod(Math.round(absoluteBeat * ticks), loop.length * ticks) / ticks;
   }
-  function putNote(loop, id, absoluteBeat, strength=100) {
+  // Store relative intervals so changing the planet or transposing a piece
+  // also moves its melody. A drum assignment survives a temporary voice swap.
+  function expression(n,to) {
+    if (!n || typeof n!=='object') return false;
+    if (n.shift!==undefined) {
+      if (!Number.isInteger(n.shift)||Math.abs(n.shift)>48) return false;
+      to.shift=n.shift;
+    }
+    if (n.gate!==undefined) {
+      if (!Number.isFinite(n.gate)||n.gate<1/32||n.gate>16) return false;
+      to.gate=n.gate;
+    }
+    if (n.drum!==undefined) {
+      if (!drums.includes(n.drum)) return false;
+      to.drum=n.drum;
+    }
+    return true;
+  }
+  function putNote(loop, id, absoluteBeat, strength=100, detail={}) {
     if (loop.notes.length >= maxLoopNotes || !Number.isFinite(absoluteBeat) ||
       !Number.isInteger(strength) || strength<1 || strength>100 ||
       !Number.isInteger(id) || id < 0 || id >= names.length) return null;
     const beat=snapBeat(loop,absoluteBeat);
     if (!Number.isFinite(beat) || duplicate(loop, id, beat)) return null;
     const added = { id, beat };
+    if (!expression(detail,added)) return null;
     if (strength!==100) added.strength=strength;
     loop.notes.push(added);
     loop.notes.sort(byTime);
@@ -167,7 +207,7 @@
   function quantizeLoop(loop) {
     const original = loop.notes;
     loop.notes = [];
-    for (const n of original) putNote(loop, n.id, n.beat, n.strength);
+    for (const n of original) putNote(loop, n.id, n.beat, n.strength, n);
   }
 
   // Half-open windows let the audio scheduler ask for arbitrary adjacent slices.
@@ -192,8 +232,7 @@
       const keys = recorded.filter(n => n.id === p.id);
       for (const n of keys) {
         repeat(n.beat, loop.length, b => {
-          const hit=note(score,p,b);
-          if (n.strength) hit.velocity*=n.strength/100;
+          const hit=note(score,p,b,undefined,n);
           out.push({ ...hit, loop: true, loopBeat: n.beat });
         });
       }
@@ -239,7 +278,7 @@
         }
       }
       if (last) hits[0] = 0;
-      const family=degree<0?[0,1,3,4,6]:degree<6?[0,0,1,3,4,7]:[0,1,2,4,5,7];
+      const family=degree<0?[0,1,3,4,6,8,13]:degree<6?[0,0,1,3,4,7,8,9,12]:[0,1,2,4,5,7,8,10,11,14];
       tracks.push([id,hits,degree,choose(family),offset,period]);
     }
     return preset(adjective + ' ' + noun, choose([54, 60, 64, 72, 80, 90, 100, 108]),
@@ -263,7 +302,9 @@
       ids.add(p.id);
       const hits = p.hits.map(h => int(h, 0, p.period-1)).sort((a,b) => a-b);
       require(new Set(hits).size === hits.length);
+      if (p.drum!==undefined) require(drums.includes(p.drum));
       return { id:int(p.id,0,7), name:label(p.name,16), voice:int(p.voice,0,voices.length-1),
+        ...(p.drum===undefined?{}:{drum:p.drum}),
         degree:int(p.degree,-7,14), period:p.period, offset:p.offset, volume:int(p.volume,0,100),
         muted:p.muted, hits };
     });
@@ -277,13 +318,24 @@
         Array.isArray(l.notes) && l.notes.length <= maxLoopNotes);
       const loop = { length:l.length, grid:l.grid, muted:l.muted, solo:l.solo, notes:[] };
       for (const n of l.notes) {
-        require(n && ids.has(n.id) && Number.isFinite(n.beat) && n.beat >= 0 &&
-          n.beat < l.length && !duplicate(loop, n.id, n.beat));
+        require(n && ids.has(n.id) && Number.isFinite(n.beat) && n.beat >= 0 && n.beat < l.length);
         const key={ id:n.id, beat:n.beat };
+        require(expression(n,key));
         if (n.strength!==undefined) key.strength=int(n.strength,1,100);
         loop.notes.push(key);
       }
       loop.notes.sort(byTime);
+      // On a circular timeline a collision must involve adjacent notes on
+      // the same line. Checking the seam as well avoids a quadratic scan
+      // when opening a queue containing many complete performances.
+      const first=[], last=[];
+      for (const n of loop.notes) {
+        const prev=last[n.id];
+        if (prev) require(n.beat-prev.beat>=1/64-1e-10);
+        else first[n.id]=n;
+        last[n.id]=n;
+      }
+      first.forEach((start,id)=>require(l.length-last[id].beat+start.beat>=1/64-1e-10));
       score.loop = loop;
     }
     return score;
@@ -298,14 +350,14 @@
       if (start<0 || end<0) throw new Error('В открытке нет системы.');
       data=data.slice(start+marker.length,end);
     }
-    if (data.length>65536) throw new Error('Слишком большой файл.');
+    if (data.length>262144) throw new Error('Слишком большой файл.');
     const obj=JSON.parse(data);
     if (obj?.orbita!==1) throw new Error('Неизвестный формат системы.');
     return validate(obj.score);
   }
   const api = { names, voices, notes, pitches, scales, periods, presets, mod, clamp, clone, createPlanet,
     loopLengths, loopGrids, maxLoopNotes, createLoop, snapBeat, matchingNote, duplicate, putNote, setLoopLength, quantizeLoop,
-    midi, pitch, angleAt, setPeriod, toggle, note, events, generate, validate, parseFile };
+    midi, pitch, sounding, noteLabel, drums, drumNames, namedPitch, angleAt, setPeriod, toggle, note, events, generate, validate, parseFile };
   if (typeof module !== 'undefined') module.exports = api;
   else root.OrbitaScore = api;
 })(globalThis);

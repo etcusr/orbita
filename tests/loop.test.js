@@ -125,7 +125,8 @@ test('schema accepts off-grid history, detaches notes and rejects invalid loop d
 test('full loops survive JSON and postcard transfer, further recording leaves them untouched', () => {
   const score = system();
   score.loop.grid = 0;
-  for (let i = 0; i < 256; i++) assert.ok(S.putNote(score.loop, i % 2, i / 32 + 1 / 960));
+  score.loop.length=32;
+  for (let i = 0; i < S.maxLoopNotes; i++) assert.ok(S.putNote(score.loop, i % 2, i / 32 + 1 / 960,87,{gate:.75,shift:-12,drum:42}));
   const copy = S.clone(score);
   assert.equal(S.putNote(score.loop, 0, 1.25), null);
   assert.deepEqual(score, copy);

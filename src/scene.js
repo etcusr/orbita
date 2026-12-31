@@ -1,6 +1,6 @@
 (function() {
   'use strict';
-  const { angleAt, mod, clamp, pitch } = window.OrbitaScore;
+  const { angleAt, mod, clamp } = window.OrbitaScore;
   const tau = Math.PI*2;
   const radii = [14, 23, 31, 39, 50, 29, 34, 24];
   const distance = (x,y) => Math.hypot(x,y);
@@ -188,7 +188,7 @@
       if (old!==shape || palette!==this.palette) this.layout();
       for (const p of score.planets) {
         const btn = this.buttons.get(p.id);
-        const description = pitch(score,p.degree);
+        const description = OrbitaScore.noteLabel(score,p);
         btn.setAttribute('aria-label',p.name+', '+OrbitaScore.voices[p.voice]+', '+description+(p.muted?', без звука':''));
         btn.firstChild.textContent = p.name;
         btn.lastChild.textContent = p.muted ? 'Выкл.' : description;

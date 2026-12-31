@@ -4,6 +4,10 @@ import json
 from playwright.sync_api import sync_playwright,expect
 from browser import ROOT, open_test, state, ERRORS, NETWORK
 URL=(ROOT/'index.html').as_uri()
+NIGHT=['transit','citrus','magnet','snow','tides']
+NAMES=['Ночная линия','Сицилийский дворик','Магнитный след','Снег на стекле','Прилив']
+DAWN=['water','kite','balcony','beacon','polar','tram']
+BOTH=DAWN+['windows','roofs','lamps']
 
 
 def queue(page):
@@ -24,15 +28,108 @@ def playback(p,playing):
     expect(p.locator('#play')).to_have_attribute('aria-label','Пауза' if playing else 'Играть')
 
 
-def album(browser):
+def night(browser):
     ctx=browser.new_context(offline=True,viewport=dict(width=1280,height=800))
     p=open_test(ctx,URL)
+    title(p,NAMES[0])
+    playback(p,True)
+    expect(p.locator('#pads .pad')).to_have_count(8)
+    assert state(p) is None and queue(p)['source']=='night' and queue(p)['items']==NIGHT
+    p.keyboard.press('q')
+    expect(p.locator('#q-night')).to_have_attribute('aria-pressed','true')
+    expect(p.locator('#q-items .q-row b')).to_have_text(NAMES)
+    expect(p.locator('#q-info')).to_contain_text('6:43')
+    expect(p.locator('#q-download')).to_be_hidden()  # file:// never links to a missing external album.
+    expect(p.locator('#q-duration')).to_have_text('1:23')
+    assert abs(float(p.get_attribute('#q-seek','max'))-128*60/92)<.001
+    p.click('#q-view')
+    expect(p.locator('#q-info')).to_contain_text('92 BPM')
+    expect(p.locator('#q-voices')).to_contain_text('Электропиано')
+    expect(p.locator('#q-voices')).to_contain_text('Ударные')
+    for i,name in enumerate(NAMES[1:]+NAMES[:1]):
+        seek(p,float(p.get_attribute('#q-seek','max'))-.5,'#q-seek')
+        title(p,name)
+        expect(p.locator('#q-title')).to_have_text(name)
+        assert queue(p)['index']==(i+1)%len(NIGHT)
+        playback(p,True)
+    p.click('#q-play')
+    p.click('#q-view')
+    p.click('#q-album')
+    title(p,'Тихая вода')
+    p.click('#q-night')
+    title(p,NAMES[0])
+    assert queue(p)['items']==NIGHT
+    p.click('#q-album')
+    p.click('#q-edit')
+    p.click('#q-pick')
+    p.click('#q-night')
+    expect(p.locator('#q-items .q-row b')).to_have_text(NAMES)
+    p.click('#q-end')
+    for i in range(len(NIGHT)):
+        p.click('#q-item-'+str(i))
+    assert queue(p)['items']==DAWN+NIGHT and queue(p)['source']=='mix'
+    title(p,'Тихая вода')
+    playback(p,False)
+    p.click('#dismiss')
+    p.goto(URL+'#night')
+    title(p,NAMES[0])
+    assert queue(p)['items']==NIGHT and queue(p)['mix']['items']==DAWN+NIGHT
+    assert state(p) is None
+    ctx.close()
+    print('Night Line on first launch, all five transitions, full picker, #night and protected mix passed')
+
+
+def upgrade(browser):
+    # A previous release saved the automatically playing combined program
+    # even when the listener never chose a collection by hand.
+    old=dict(source='all',items=BOTH,index=0,position=0,active=True,autoplay=True,paused=False,repeat=False)
+    def launch(ctx,overrides,link=''):
+        saved=json.dumps(dict(old,**overrides))
+        ctx.add_init_script('if(!localStorage.length) localStorage.setItem("orbita.v1.queue",'+json.dumps(saved)+')')
+        return open_test(ctx,URL+link)
+    with browser.new_context(offline=True) as ctx:
+        p=launch(ctx,{})
+        title(p,NAMES[0])
+        assert queue(p)['source']=='night'
+        assert p.evaluate("localStorage.getItem('orbita.v1.edition')")=='4'
+        p.goto(URL+'#all')
+        title(p,'Тихая вода')
+        playback(p,True)
+        p.reload()
+        title(p,'Тихая вода')
+        assert queue(p)['items']==BOTH
+    for preferences in [dict(paused=True,index=1,position=10),dict(autoplay=False),dict(repeat=True),
+                        dict(mix=dict(items=['beacon','kite'],index=1))]:
+        with browser.new_context(offline=True) as ctx:
+            p=launch(ctx,preferences)
+            title(p,'Бумажный змей' if preferences.get('paused') else 'Тихая вода')
+            current=queue(p)
+            assert current['items']==BOTH and current['source']=='all'
+            if 'mix' in preferences:
+                assert current['mix']==preferences['mix']
+            elif preferences.get('repeat'):
+                assert current['repeat']
+            else:
+                playback(p,False)
+            if preferences.get('paused'):
+                assert current['position']==10 and current['index']==1
+    for link,expected in [('#all',BOTH),('#album',DAWN),('#windows',['windows','roofs','lamps']),('#night',NIGHT)]:
+        with browser.new_context(offline=True) as ctx:
+            p=launch(ctx,{},link)
+            assert queue(p)['items']==expected,link
+    print('Only the previous automatic queue upgrades once. Links, pauses, settings and mixes take precedence.')
+
+
+def album(browser):
+    ctx=browser.new_context(offline=True,viewport=dict(width=1280,height=800))
+    p=open_test(ctx,URL+'#all')
     title(p,'Тихая вода')
     playback(p,True)
     expect(p.locator('#pads .pad')).to_have_count(8)
     expect(p.locator('#looper')).to_be_hidden()
-    assert queue(p)['items']==['water','kite','balcony','beacon','polar','tram','windows','roofs','lamps']
+    assert queue(p)['items']==BOTH
     p.keyboard.press('q')
+    expect(p.locator('#q-all')).to_have_text('Архив')
     expect(p.locator('#q-all')).to_have_attribute('aria-pressed','true')
     expect(p.locator('#q-info')).to_contain_text('7:54')
     for w,h in [(320,568),(375,667),(448,768),(568,320),(667,375),(960,600),(1280,800)]:
@@ -50,7 +147,7 @@ def album(browser):
     seek(p,51.12,'#q-seek')
     title(p,'Тихая вода')
     p.click('#q-album')
-    assert queue(p)['items']==['water','kite','balcony','beacon','polar','tram']
+    assert queue(p)['items']==DAWN
     assert state(p) is None
     expect(p.locator('#q-items button')).to_have_count(6)
     expect(p.locator('#q-info')).to_contain_text('5:26')
@@ -120,7 +217,7 @@ def album(browser):
 
 def work(browser):
     ctx=browser.new_context(offline=True,viewport=dict(width=1200,height=800))
-    p=open_test(ctx,URL)
+    p=open_test(ctx,URL+'#album')
     playback(p,True)
     p.keyboard.press('Digit4')
     assert queue(p)['active'] and not state(p)
@@ -218,7 +315,8 @@ def guarded(browser):
     p.goto(origin)
     p.wait_for_timeout(700)
     playback(p,False)
-    title(p,'Тихая вода')
+    title(p,NAMES[0])
+    assert queue(p)['items']==NIGHT
     p.click('#queue-open')
     playback(p,False)
     p.focus('#autoplay')
@@ -256,6 +354,7 @@ def mixes(browser):
     p.tap('#q-only')
     p.tap('#q-repeat')
     p.tap('#q-pick')
+    p.tap('#q-album')
     p.tap('#q-item-4')
     p.tap('#q-item-0')
     p.tap('#q-classic')
@@ -353,6 +452,8 @@ def private_file(browser):
 if __name__=='__main__':
     with sync_playwright() as pw:
         with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=no-user-gesture-required']) as browser:
+            night(browser)
+            upgrade(browser)
             album(browser)
             work(browser)
             touch(browser)

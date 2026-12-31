@@ -3,11 +3,13 @@
   'use strict';
 
   const PPQ = 960;
+  const DRUMS = 15;
   const utf8 = new TextEncoder();
   // Zero-based GM programs and note lengths in beats, in score voice order.
   // Piano, harp, glass, cello, marimba, flute, acoustic bass, vibraphone.
-  const programs = [0, 46, 98, 42, 12, 73, 32, 11];
-  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2];
+  // Electric piano, clarinet, violin, kalimba, warm pad, synth bass, pulse lead, drums.
+  const programs = [0, 46, 98, 42, 12, 73, 32, 11, 4, 71, 40, 108, 89, 38, 80];
+  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2, 1.5, 1.5, 2, 1, 4, .75, .75, .25];
   const u16 = n => [n >>> 8, n & 255];
   const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
@@ -35,22 +37,28 @@
 
   function part(planet, index, notes, end, recorded) {
     const out = track(recorded ? 'Петля · ' + planet.name : planet.name, end);
+    const drums = planet.voice === DRUMS;
     // GM reserves channel 10 for percussion. A full eight-planet ensemble
     // plus all eight loop parts needs a second port for its last melody.
-    const channel = index === 15 ? 7 : index < 9 ? index : index + 1;
-    if (index === 15) out.at(0, 0xff, 0x21, 1, 1);
-    out.at(0, 0xc0 | channel, programs[planet.voice]);
+    const channel = drums ? 9 : index === 15 ? 7 : index < 9 ? index : index + 1;
+    if (!drums) {
+      if (index === 15) out.at(0, 0xff, 0x21, 1, 1);
+      out.at(0, 0xc0 | channel, programs[planet.voice]);
+    }
     let lastPan;
     for (let i = 0; i < notes.length; i++) {
-      const { tick, midi, velocity, pan } = notes[i];
-      const position = clamp(Math.round((pan + 1) * 63.5), 0, 127);
-      if (position !== lastPan) out.at(tick, 0xb0 | channel, 10, position);
-      lastPan = position;
+      const { tick, midi, velocity, pan, off } = notes[i];
+      // CC10 would move every instrument on the shared drum channel.
+      if (!drums) {
+        const position = clamp(Math.round((pan + 1) * 63.5), 0, 127);
+        if (position !== lastPan) out.at(tick, 0xb0 | channel, 10, position);
+        lastPan = position;
+      }
 
       // One part is monophonic. Always release before a retrigger at the same tick.
       const next = notes[i + 1]?.tick ?? end;
       out.at(tick, 0x90 | channel, midi, clamp(Math.round(velocity * 127), 1, 127));
-      out.at(Math.min(tick + gates[planet.voice] * PPQ, next), 0x80 | channel, midi, 0);
+      out.at(Math.min(off, next), 0x80 | channel, midi, 0);
     }
     return out.finish();
   }
@@ -66,22 +74,46 @@
     master.at(0, 0xff, 0x58, 4, score.meter===3?3:4, 2, 24, 8);
 
     const planets = score.planets.filter(planet => !planet.muted);
-    const parts = new Map(planets.map(p => [p.id, { orbit: [], loop: [] }]));
+    const parts = new Map(planets.map(p => [p.id, { voice: p.voice, orbit: [], loop: [] }]));
+    const drums = new Map();
     for (const event of events) {
       if (!(event.beat >= 0 && event.beat < durationBeats && event.velocity > 0)) continue;
+      const row = parts.get(event.id);
+      if (!row || (event.loop ? score.loop?.muted : score.loop?.solo)) continue;
+      const line = event.loop ? row.loop : row.orbit;
       // Round absolute positions, never successive deltas, to avoid accumulated drift.
       const tick = Math.min(end - 1, Math.round(event.beat * PPQ));
-      parts.get(event.id)?.[event.loop ? 'loop' : 'orbit'].push({
-        tick, midi:event.midi, velocity:event.velocity, pan:event.pan
-      });
+      const { midi, velocity, pan, gate } = event;
+      const beats = Number.isFinite(gate) && gate > 0 ? clamp(gate, 1/32, 16) : gates[row.voice];
+      const hit = { tick, midi, velocity, pan, off: tick + Math.round(beats * PPQ) };
+      if (row.voice === DRUMS) {
+        // A release from a different track can silence a later hit of the
+        // same drum. Leave a tick between them when track order is ambiguous.
+        const held = drums.get(midi) ?? [];
+        if (held.length && held[0].tick !== tick) {
+          for (const old of held) {
+            const stop = old === line.at(-1) ? tick : Math.max(old.tick + 1, tick - 1);
+            old.off = Math.min(old.off, stop);
+          }
+          held.length = 0;
+        }
+        held.push(hit);
+        drums.set(midi, held);
+      }
+      line.push(hit);
     }
     const tracks = [master.finish()];
+    let melodic = 0;
+    function add(p, notes, recorded) {
+      tracks.push(part(p, melodic, notes, end, recorded));
+      if (p.voice !== DRUMS) melodic++;
+    }
     if (!score.loop?.solo) for (const p of planets) {
-      tracks.push(part(p, tracks.length - 1, parts.get(p.id).orbit, end, false));
+      add(p, parts.get(p.id).orbit, false);
     }
     if (!score.loop?.muted) for (const p of planets) {
       const { loop } = parts.get(p.id);
-      if (loop.length) tracks.push(part(p, tracks.length - 1, loop, end, true));
+      if (loop.length) add(p, loop, true);
     }
     const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1,
       ...u16(tracks.length), ...u16(PPQ)];

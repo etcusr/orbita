@@ -34,7 +34,7 @@ for (const type of ['DynamicsCompressor', 'WaveShaper', 'Gain', 'BiquadFilter', 
 }
 const window = {};
 const globals = { window, OfflineAudioContext: DrySink, Blob, Math, atob, setTimeout, performance };
-for (const path of ['../assets/samples.js', '../src/audio.js']) {
+for (const path of ['../assets/samples.js', '../src/synth.js', '../src/audio.js']) {
   runInNewContext(readFileSync(require.resolve(path), 'utf8'), globals);
 }
 const engine = new window.OrbitaAudio();
@@ -101,7 +101,7 @@ function power(pcm, hz) {
 
 test('voice numbers in saved scores keep their sample assignments', () => {
   const names = Array.from(window.ORBIT_SAMPLES, take => take.name);
-  assert.deepEqual(names, ['felt', 'string', 'glass', 'cello', 'marimba', 'flute', 'bass', 'vibraphone']);
+  assert.deepEqual(names, ['felt', 'string', 'glass', 'cello', 'marimba', 'flute', 'bass', 'vibraphone', 'epiano', 'clarinet', 'violin', 'kalimba']);
 });
 
 test('packed notes are bounded mono PCM16 takes with clean cuts and headroom', () => {
@@ -136,7 +136,7 @@ test('packed notes are bounded mono PCM16 takes with clean cuts and headroom', (
 test('middle C stays in tune and at the calibrated level for each voice', async () => {
   // Use a quiet, hard-right note so the WAV peak limiter cannot hide a gain change.
   // Reference RMS in dBFS over the first 420 ms, before the export fade.
-  const targets = [-18, -20, -21, -24, -18, -23, -21, -21];
+  const targets = [-18, -20, -21, -24, -18, -23, -21, -21, -20, -23, -25, -20];
   const hz = 440 * 2 ** ((60 - 69) / 12);
   for (const [voice, { name }] of window.ORBIT_SAMPLES.entries()) {
     const pcm = await render([{ ...note, voice, time: 0, velocity: .32 }], 1);
@@ -167,5 +167,41 @@ test('each sampled instrument stays in tune across the playable registers', asyn
       const neighbor = Math.max(power(pcm, hz * 2 ** (1 / 12)), power(pcm, hz * 2 ** (-1 / 12)));
       assert.ok(power(pcm, hz) > neighbor * 10, 'voice ' + voice + ', MIDI ' + midi);
     }
+  }
+});
+
+test('synth, bass and pulse stay pitched, eight percussion sounds are distinct and reproducible',async()=>{
+  for (const voice of [12,13,14]) for (const midi of [43,60,76]) {
+    const pcm=await render([{ ...note,voice,midi,time:0 }],1.4);
+    const hz=440*2**((midi-69)/12);
+    const main=power(pcm,hz);
+    for(const neighbor of [-1,1]) assert.ok(main>3*power(pcm,hz*2**(neighbor/12)));
+  }
+  const sounds=new Set();
+  for (const midi of [36,38,42,46,37,39,45,51]) {
+    const hit=[{...note,voice:15,midi,time:0}];
+    const pcm=await render(hit,1);
+    assert.deepEqual(await render(hit,1),pcm);
+    assert.ok(pcm.subarray(44).some(Boolean));
+    sounds.add(pcm.subarray(44,1500).toString('base64'));
+  }
+  assert.equal(sounds.size,8);
+  for(let i=0;i<16;i++) {
+    const bins=window.OrbitaAudio.envelope(i);
+    assert.equal(bins.length,44);
+    assert.ok(bins.every(x=>Number.isFinite(x)&&x>=0&&x<=1));
+  }
+});
+
+test('key-up shortens only the held note, without clipping its attack',async()=>{
+  for (const voice of [0,8,9,10,12,13,14,15]) {
+    const start={...note,time:0,velocity:.2,midi:voice===15?51:60,voice};
+    const full=await render([start],2);
+    const short=await render([{...start,hold:.11}],2);
+    assert.deepEqual(full.subarray(44,44+rate*.4),short.subarray(44,44+rate*.4));
+    const at=44+Math.round(.5*rate)*4;
+    assert.ok(full.subarray(at).some(Boolean));
+    assert.ok(short.subarray(44+Math.round(rate*1.14)*4).every(x=>!x));
+    assert.notDeepEqual(full.subarray(at),short.subarray(at));
   }
 });

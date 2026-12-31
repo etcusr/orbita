@@ -43,7 +43,7 @@
     const grid=loop.grid;
     if (loop.length===4 && notes.some(n=>n.beat>=4)) {
       if (loop.notes.length*2>S.maxLoopNotes) return null;
-      const repeat=loop.notes.map(n=>({id:n.id,beat:n.beat+4}));
+      const repeat=loop.notes.map(n=>({...n,beat:n.beat+4}));
       loop.length=8;
       loop.notes.push(...repeat);
     }
@@ -135,7 +135,8 @@
         const a=this.score.planets.find(p=>p.id===id);
         const b=this.score.planets.find(p=>p.id===expected);
         // Two planets can be tuned to an indistinguishable pitch and voice.
-        if (a&&!a.muted&&a.volume&&a.voice===b.voice&&a.degree===b.degree) this.miss=false;
+        const S=root.OrbitaScore;
+        if (a&&!a.muted&&a.volume&&a.voice===b.voice&&S.sounding(this.score,a)===S.sounding(this.score,b)) this.miss=false;
       }
       if (!this.miss) {
         this.help=false;

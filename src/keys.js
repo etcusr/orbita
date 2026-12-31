@@ -127,12 +127,12 @@
       s.planets.forEach((p,i)=>{
         const btn=this.keys.get(p.id);
         const key=layouts[this.layout][i];
-        const description=OrbitaScore.pitch(s,p.degree);
+        const description=OrbitaScore.noteLabel(s,p);
         const silence=p.muted||!p.volume;
         const title=p.name+' · '+description+' · '+OrbitaScore.voices[p.voice]+(silence?' · Без звука':'');
         btn.firstChild.textContent=key;
         btn.querySelector('.pad-name').textContent=p.name;
-        btn.lastChild.textContent=silence?'Выкл.':description;
+        btn.lastChild.textContent=silence?'Выкл.':p.voice===15&&description.length>6?'Откр.':description;
         btn.classList.toggle('quiet',silence);
         btn.setAttribute('aria-label',key+' · '+title);
         btn.setAttribute('aria-keyshortcuts',String(i+1)+(this.layout?' '+layouts[1][i]:''));

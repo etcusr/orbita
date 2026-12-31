@@ -6,6 +6,17 @@
   const S=window.OrbitaScore;
   const plural=new Intl.PluralRules(document.documentElement.lang);
   const noun=n=>({one:'нота',few:'ноты',many:'нот',other:'нот'})[plural.select(n)];
+  const full='В партии 1024 ноты. Освободите место для новых.';
+  const durations=[0,1/32,1/16,1/8,1/6,1/4,1/3,1/2,2/3,3/4,1,1.25,1.5,1.75,2,2.5,3,3.5,4,5,6,7,8,10,12,16];
+  const fractions=new Map([[1/32,'1/32'],[1/16,'1/16'],[1/8,'⅛'],[1/6,'⅙'],[1/4,'¼'],[1/3,'⅓'],[1/2,'½'],[2/3,'⅔'],[3/4,'¾']]);
+  const number=new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:5});
+  const gateName=g=>g?(fractions.get(g)||number.format(g)):'Авто';
+  const stamp=b=>number.format(1+Math.round(b*1000)/1000);
+  const option=(value,text)=>new Option(text,String(value));
+  function title(id,text,shortcut) {
+    $(id).setAttribute('aria-label',text);
+    $(id).title=text+(shortcut?' ('+shortcut+')':'');
+  }
   class Roll {
     constructor({edit,hit,notify}) {
       Object.assign(this,{edit,hit,notify});
@@ -23,6 +34,7 @@
       this.canvas.addEventListener('focus',()=>{ this.paint();this.describe(); });
       this.canvas.addEventListener('blur',()=>this.paint());
       this.pointers();
+      this.noteTools();
       const change=fn=>edit(()=>{
         this.score.loop??=S.createLoop();
         fn(this.score.loop);
@@ -77,6 +89,8 @@
       b.setAttribute('aria-label',text);
       b.innerHTML=icon(zoomed?'shrink':'expand',17);
       $('fragments').hidden=!zoomed;
+      $('expression').hidden=!zoomed;
+      this.lastTap=null;
       this.cursor.b=this.step*Math.floor(this.playhead()/this.step);
       this.paint();
     }
@@ -126,12 +140,217 @@
     jump(direction) {
       if (!this.zoomed) return;
       this.follow=false;
+      this.lastTap=null;
       this.cursor.b=S.mod(this.start+this.span*direction,this.loop.length);
       this.paint();
       this.describe();
     }
 
+    noteTools() {
+      $('note-prev').onclick=()=>this.walk(-1);
+      $('note-next').onclick=()=>this.walk(1);
+      $('note-hear').onclick=()=>{
+        const n=this.selection();
+        if (n) this.hit(this.score.planets[this.cursor.i],n);
+        else this.walk(1);
+      };
+      for (const [id,kind,delta] of [['lower','pitch',-1],['raise','pitch',1],
+        ['shorter','gate',-1],['longer','gate',1]]) {
+        $('note-'+id).onclick=()=>this.adjust(kind,delta);
+      }
+      for (const kind of ['pitch','gate','strength']) {
+        const field=$('note-'+kind);
+        field.onchange=()=>this.changeNote(kind,Number(field.value));
+      }
+      // On macOS an unmodified arrow can open a picker without selecting
+      // anything. Step through values directly. Space still opens the menu.
+      for (const field of $('looper').querySelectorAll('select')) field.onkeydown=e=>{
+        if (e.metaKey || e.ctrlKey) return;
+        if (!e.altKey && ['ArrowDown','ArrowUp','Home','End'].includes(e.key)) {
+          e.preventDefault();
+          e.stopPropagation();
+          const last=field.options.length-1;
+          const step=e.key==='ArrowDown'?1:-1;
+          const index=e.key==='Home'?0:e.key==='End'?last:S.clamp(field.selectedIndex+step,0,last);
+          if (field.selectedIndex!==index) {
+            field.selectedIndex=index;
+            field.dispatchEvent(new Event('change',{bubbles:true}));
+          }
+        } else if (e.key==='Escape') {
+          e.stopPropagation();
+          this.canvas.focus({preventScroll:true});
+        } else if (['Enter',' ','PageUp','PageDown'].includes(e.key) ||
+            e.key.startsWith('Arrow') || /^\d$/.test(e.key)) e.stopPropagation();
+      };
+      $('note-strength').replaceChildren(...Array.from({length:100},(_,i)=>option(i+1,i+1+'%')));
+      $('note-copy').onclick=()=>this.duplicate();
+      $('note-delete').onclick=()=>{
+        const n=this.selection();
+        if (n) this.toggle(this.cursor.i,n.beat,n);
+        this.canvas.focus({preventScroll:true});
+      };
+      $('looper').addEventListener('pointerdown',e=>{
+        if (e.target!==this.canvas) this.lastTap=null;
+      });
+      $('expression').onkeydown=e=>{
+        if (e.key==='Escape') {
+          e.stopPropagation();
+          this.canvas.focus({preventScroll:true});
+        } else if (((e.metaKey||e.ctrlKey)&&e.code==='KeyD') ||
+            (e.target.matches('button') && (e.key.startsWith('Arrow') ||
+              ['Comma','Period','BracketLeft','BracketRight','Delete','Backspace'].includes(e.code)))) {
+          this.canvas.focus({preventScroll:true});
+          this.keyboard(e);
+        }
+      };
+    }
+
+    selection() {
+      const {i,b}=this.cursor;
+      const n=this.near(i,b);
+      return n && (!this.zoomed || this.visible(n.beat)) ? n : null;
+    }
+
+    // Visit every attack, including free-timed notes that share a grid cell.
+    walk(delta) {
+      const list=this.loop.notes, n=this.selection();
+      if (!list.length || this.drag || this.chord.size) return;
+      let index=list.indexOf(n);
+      if (index!==-1) index+=delta;
+      else {
+        index=list.findIndex(a=>a.beat>=this.cursor.b);
+        if (index===-1) index=0;
+        if (delta<0) index--;
+      }
+      const next=list[S.mod(index,list.length)];
+      const i=this.score.planets.findIndex(p=>p.id===next.id);
+      if (this.entering) this.stepMode(false);
+      this.follow=false;
+      this.cursor={i,b:next.beat};
+      this.paint();
+      this.describe();
+      this.hit(this.score.planets[i],next);
+    }
+
+    changeNote(kind,value) {
+      const n=this.selection();
+      if (!n || this.drag || this.chord.size) return;
+      const p=this.score.planets[this.cursor.i];
+      const key=kind==='pitch'?(p.voice===15?'drum':'shift'):kind;
+      const reset=key==='strength'?100:0;
+      if ((n[key]??reset)===value) return;
+      if (this.entering && n.beat!==this.cursor.b) this.stepMode(false);
+      this.follow=false;
+      this.cursor.b=n.beat;
+      this.edit(()=>{
+        if (value===reset) delete n[key];
+        else n[key]=value;
+      });
+      this.hit(p,n);
+      this.describe();
+      if (!this.zoomed) this.notify($('cell-info').textContent);
+    }
+
+    adjust(kind,delta) {
+      const n=this.selection();
+      if (!n) return;
+      const p=this.score.planets[this.cursor.i];
+      let next;
+      if (kind==='strength') next=S.clamp((n.strength??100)+delta*10,1,100);
+      else if (kind==='gate') {
+        const value=n.gate??this.step;
+        next=delta>0?durations.find(v=>v>value):durations.filter(v=>v<value).at(-1);
+      } else if (p.voice===15) {
+        const index=S.drums.indexOf(S.sounding(this.score,p,n));
+        next=S.drums[S.mod(index+delta,S.drums.length)];
+      } else {
+        const root=S.midi(this.score,p.degree);
+        const shift=S.sounding(this.score,p,n)-root;
+        next=S.clamp(shift+delta,Math.max(-48,24-root),Math.min(48,96-root));
+        if (next===shift) return;
+      }
+      if (next!==undefined) this.changeNote(kind,next);
+    }
+
+    duplicate() {
+      const n=this.selection(), l=this.loop;
+      if (!n || this.drag || this.chord.size) return;
+      if (l.notes.length>=S.maxLoopNotes) return this.notify(full);
+      // Keep the original and skip occupied steps, including at the seam.
+      const start=l.grid?Math.floor(n.beat/this.step)*this.step:n.beat;
+      for (let k=1;k<=l.length/this.step;k++) {
+        const b=S.snapBeat(l,start+k*this.step);
+        if (S.duplicate(l,n.id,b)) continue;
+        this.follow=false;
+        this.cursor.b=b;
+        let copy;
+        this.edit(()=>copy=S.putNote(l,n.id,b,n.strength,n));
+        this.hit(this.score.planets[this.cursor.i],copy);
+        this.describe();
+        return;
+      }
+      this.notify('В этой строке нет свободного шага.');
+    }
+
+    inspector(n) {
+      const p=this.score.planets[this.cursor.i];
+      const tools=$('note-tools'), nav=$('note-nav');
+      tools.hidden=!n;
+      const empty=!this.loop.notes.length;
+      $('note-prev').disabled=$('note-next').disabled=$('note-hear').disabled=empty;
+      const action=empty?'Добавьте ноту на сетке':n?'Послушать ноту':'Выбрать ноту';
+      title('note-hear',action);
+      $('note-name').textContent=n?p.name+' · '+stamp(n.beat):action;
+      if (!n) return;
+      nav.style.setProperty('--tone',PlanetArt.color(p.id));
+      const drum=p.voice===15, base=S.sounding(this.score,p);
+      const pitch=$('note-pitch'), gate=$('note-gate');
+      const value=drum?n.drum??0:n.shift??0;
+      const low=Math.max(-48,24-base), high=Math.min(48,96-base);
+      // A transposition can move an imported interval past the sounding
+      // range. Preserve the stored value until the pitch itself is edited.
+      const extra=!drum && (value<low||value>high)?value:'';
+      const key=[drum,base,extra].join('/');
+      if (this.pitchKey!==key) {
+        this.pitchKey=key;
+        const auto='По планете';
+        if (drum) pitch.replaceChildren(option(0,auto+' · '+S.noteLabel(this.score,p)),
+          ...S.drums.map((d,i)=>option(d,S.drumNames[i])));
+        else {
+          const choices=[];
+          for (let s=-48;s<=48;s++) {
+            if ((s<low||s>high)&&s!==value) continue;
+            const name=S.noteLabel(this.score,p,{shift:s});
+            choices.push(option(s,name+' · '+(s?(s>0?'+':'')+s:auto)));
+          }
+          pitch.replaceChildren(...choices);
+        }
+        $('note-kind').textContent=drum?'Удар':'Высота';
+        title('note-pitch',drum?'Звук удара':'Высота ноты');
+        title('note-lower',drum?'Предыдущий звук ударных':'На полтона ниже','Alt + ↓');
+        title('note-raise',drum?'Следующий звук ударных':'На полтона выше','Alt + ↑');
+        $('note-tone').classList.toggle('drum',drum);
+      }
+      pitch.value=value;
+      $('note-pitch-value').textContent=S.noteLabel(this.score,p,n);
+      $('note-lower').disabled=!drum&&value<=low;
+      $('note-raise').disabled=!drum&&value>=high;
+      const length=this.drag?.resizing?this.drag.gate:n.gate??0;
+      const custom=durations.includes(length)?null:length;
+      if (this.extraGate!==custom) {
+        this.extraGate=custom;
+        const list=custom?[...durations,custom].sort((a,b)=>a-b):durations;
+        gate.replaceChildren(...list.map(g=>option(g,gateName(g))));
+      }
+      gate.value=length;
+      $('note-gate-value').textContent=gateName(length);
+      $('note-longer').disabled=length>=16;
+      $('note-strength').value=n.strength??100;
+      $('note-strength-value').textContent=(n.strength??100)+'%';
+    }
+
     update(score,recording,layout) {
+      this.lastTap=null;
       if (this.score!==score) {
         this.drag=null;
         this.chord.clear();
@@ -185,11 +404,13 @@
       const grid=this.loop.grid;
       const b=this.start+(grid?Math.floor(local/grid)*grid:Math.min(this.span-1/960,Math.round(local*960)/960));
       const touch=e.pointerType==='touch';
-      const width=this.mark;
       const radius=Math.min(touch?8:4,this.unit*this.step*.2);
-      const rect=this.bars.filter(a=>a.i===i && x>=a.x-radius && x<=a.x+width+radius)
-        .sort((a,b)=>Math.abs(a.x+width/2-x)-Math.abs(b.x+width/2-x))[0];
-      return {i,b,x,y,note:rect?.n || this.near(i,b,false)};
+      const rect=this.bars.filter(a=>a.i===i && x>=a.x-radius && x<=a.x+a.width+radius)
+        .sort((a,b)=>Math.abs(a.x+a.width/2-x)-Math.abs(b.x+b.width/2-x))[0];
+      const grip=this.grip;
+      const resizing=grip && i===grip.i && Math.abs(x-grip.x)<(touch?13:8) &&
+        Math.abs(y-grip.y)<Math.min(this.row*.23,touch?12:7);
+      return {i,b,x,y,resizing,note:resizing?grip.n:rect?.n||this.near(i,b,false)};
     }
 
     pointers() {
@@ -200,8 +421,9 @@
         if (p.y<this.ruler) return;
         if (p.x<this.label) return this.hit(this.score.planets[p.i]);
         el.setPointerCapture(e.pointerId);
+        if (this.entering && p.note) this.stepMode(false);
         if (this.zoomed) this.follow=false;
-        this.drag={...p,pointerId:e.pointerId};
+        this.drag={...p,pointerId:e.pointerId,gate:p.note?.gate??this.step,origin:this.cursor};
         this.cursor={i:p.i,b:this.entering?p.b:p.note?.beat??p.b};
         this.paint();
       });
@@ -209,15 +431,29 @@
         const d=this.drag;
         const p=this.point(e);
         if (!d) {
-          el.style.cursor=p.y<this.ruler?'default':p.x<this.label?'pointer':p.note?'grab':'crosshair';
+          el.style.cursor=p.y<this.ruler?'default':p.x<this.label?'pointer':p.resizing?'ew-resize':p.note?'grab':'crosshair';
           return;
         }
         if (e.pointerId!==d.pointerId) return;
         if (!d.moved && Math.hypot(d.x-p.x,d.y-p.y)<5) return;
         d.moved=true;
         if (!d.note) return;
-        el.style.cursor='grabbing';
-        this.cursor={i:p.i,b:p.b};
+        if (d.resizing) {
+          el.style.cursor='ew-resize';
+          const beats=(p.x-this.label)/this.unit+this.start-d.note.beat;
+          d.gate=S.clamp(Math.round(beats*32)/32,1/32,16);
+        } else {
+          el.style.cursor='grabbing';
+          // A vertical gesture keeps the original off-grid attack. In free
+          // time the position follows the delta from the first contact.
+          const dx=p.x-d.x;
+          let b=p.b;
+          if (Math.abs(dx)<5 || (this.loop.grid && p.b===d.b)) b=d.note.beat;
+          else if (!this.loop.grid) {
+            b=S.clamp(Math.round((d.note.beat+dx/this.unit)*960)/960,this.start,this.start+this.span-1/960);
+          }
+          this.cursor={i:p.i,b};
+        }
         this.paint();
       });
       const up=e=>{
@@ -225,9 +461,18 @@
         if (!d||d.pointerId!==e.pointerId) return;
         this.drag=null;
         el.style.cursor='crosshair';
-        if (e.type==='pointerup') {
-          if (!d.moved) this.toggle(d.i,d.b,d.note);
-          else if (d.note) this.move(d.note,this.cursor);
+        if (d.moved || d.resizing) this.lastTap=null;
+        if (e.type!=='pointerup') this.cursor=d.origin;
+        if (e.type==='pointerup' && (!d.note||this.loop.notes.includes(d.note))) {
+          if (d.resizing) {
+            if (d.moved) this.changeNote('gate',d.gate);
+          } else if (d.moved) {
+            if (d.note) this.move(d.note,this.cursor);
+          } else if (this.zoomed && d.note && this.lastTap!==d.note) {
+            this.lastTap=d.note;
+            this.hit(this.score.planets[d.i],d.note);
+            this.describe();
+          } else this.lastTap=this.toggle(d.i,d.b,d.note??null);
         }
         this.paint();
       };
@@ -247,14 +492,17 @@
 
     toggle(i,b,near=this.near(i,b)) {
       const p=this.score.planets[i], l=this.loop;
-      if (!near && l.notes.length>=S.maxLoopNotes) return this.notify('В партии 256 нот. Освободите место для новых.');
+      if (!near && l.notes.length>=S.maxLoopNotes) return this.notify(full);
+      if (near && !l.notes.includes(near)) return;
+      let added;
       this.edit(()=>{
         this.score.loop??=S.createLoop();
         if (near) l.notes.splice(l.notes.indexOf(near),1);
-        else S.putNote(this.loop,p.id,b);
+        else added=S.putNote(this.loop,p.id,b);
       });
-      if (!near) this.hit(p);
+      if (added) this.hit(p,added);
       this.describe();
+      return added;
     }
 
     move(n,{i,b}) {
@@ -270,7 +518,7 @@
           copy.notes.push(moved);
           copy.notes.sort((a,b)=>a.beat-b.beat || a.id-b.id);
         }
-      } else moved=S.putNote(copy,id,b,n.strength);
+      } else moved=S.putNote(copy,id,b,n.strength,n);
       if (!moved) {
         this.cursor={i:this.score.planets.findIndex(p=>p.id===n.id),b:n.beat};
         this.notify('Это место уже занято. Нота осталась на месте.');
@@ -278,21 +526,37 @@
       }
       this.edit(()=>this.score.loop=copy);
       this.cursor={i,b:moved.beat};
-      this.hit(this.score.planets[i]);
+      this.hit(this.score.planets[i],moved);
       this.describe();
     }
 
     describe() {
       const {i,b}=this.cursor;
       const p=this.score.planets[i];
-      const has=this.near(i,b);
-      $('cell-info').textContent=p.name+' · '+(b+1).toFixed(3).replace(/\.?0+$/,'')+' · '+(has?'сила '+(has.strength??100)+'%':'пусто');
+      const n=this.near(i,b);
+      $('cell-info').textContent=p.name+' · '+stamp(n?.beat??b)+' · '+(n?
+        S.noteLabel(this.score,p,n)+' · '+'Длина ноты в долях'+' '+gateName(n.gate)+' · '+'сила '+(n.strength??100)+'%':'пусто');
     }
 
     keyboard(e) {
       // With Num Lock off a keypad note can also be reported as ArrowDown,
       // End, etc. Let the physical music key reach the instrument handler.
-      if (e.altKey||e.ctrlKey||e.metaKey||this.drag||/^Numpad[1-8]$/.test(e.code)) return;
+      if (this.drag||e.isComposing||/^Numpad[1-8]$/.test(e.code)) return;
+      this.lastTap=null;
+      const shortcut=this.zoomed&&(
+        (e.ctrlKey||e.metaKey)&&e.code==='KeyD'?'copy':
+        e.altKey&&e.key.startsWith('Arrow')?(['ArrowUp','ArrowDown'].includes(e.key)?'pitch':'gate'):
+        !(e.ctrlKey||e.metaKey||e.altKey)&&['Comma','Period'].includes(e.code)?'walk':null);
+      if (shortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.chord.size || (e.repeat&&shortcut==='copy')) return;
+        if (shortcut==='copy') this.duplicate();
+        else if (shortcut==='walk') this.walk(e.code==='Comma'?-1:1);
+        else this.adjust(shortcut,['ArrowUp','ArrowRight'].includes(e.key)?1:-1);
+        return;
+      }
+      if (e.altKey||e.ctrlKey||e.metaKey) return;
       if (this.chord.size && /^(Arrow|Page|Enter|End|Home|Delete|Backspace)/.test(e.key)) {
         e.preventDefault();
         e.stopPropagation();
@@ -302,20 +566,12 @@
       const {i,b}=this.cursor;
       const {length}=this.loop;
       const step=this.step;
-      const source=this.near(i,b);
+      const source=this.selection();
       if (source && ['BracketLeft','BracketRight'].includes(e.code)) {
         e.preventDefault();
         e.stopPropagation();
         if (e.repeat) return;
-        const strength=S.clamp((source.strength??100)+(e.code==='BracketLeft'?-10:10),10,100);
-        this.edit(()=>{
-          if (strength===100) delete source.strength;
-          else source.strength=strength;
-        });
-        const p=this.score.planets[i];
-        this.notify(p.name+' · Сила ноты '+strength+'%');
-        this.hit({...p,volume:p.volume*strength/100});
-        this.describe();
+        this.adjust('strength',e.code==='BracketLeft'?-1:1);
         return;
       }
       const column=Math.round(this.cursor.b/step);
@@ -332,13 +588,14 @@
           if (source && !e.repeat) this.toggle(i,b,source);
           break;
         case 'Enter':
-          if (!e.repeat) this.toggle(i,this.cursor.b);
+          if (!e.repeat) this.toggle(i,this.cursor.b,source);
           break;
         default: return;
       }
       if (this.zoomed) this.follow=false;
       if (e.shiftKey && e.key.startsWith('Arrow') && source) {
-        if (i!==this.cursor.i) this.cursor.b=source.beat;
+        if (e.key==='ArrowUp'||e.key==='ArrowDown') this.cursor.b=source.beat;
+        else if (!this.loop.grid) this.cursor.b=S.mod(source.beat+(e.key==='ArrowRight'?step:-step),length);
         this.move(source,this.cursor);
       }
       e.stopPropagation();
@@ -360,14 +617,24 @@
       if (list.childElementCount!==count) {
         list.replaceChildren(...Array.from({length:count},(_,index)=>{
           const b=document.createElement('button');
-          b.setAttribute('aria-label','Перейти к доле '+(1+index*this.span));
           b.onclick=()=>this.jump(index-this.start/this.span);
+          b.onkeydown=e=>{
+            if (!['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+            e.stopPropagation();
+            e.preventDefault();
+            const target=e.key==='Home'?0:e.key==='End'?count-1:index+(e.key==='ArrowRight'?1:-1);
+            this.jump(target-this.start/this.span);
+            list.children[this.start/this.span].focus({preventScroll:true});
+          };
           return b;
         }));
       }
+      const occupied=new Set(l.notes.map(n=>this.slice(n.beat)));
       for (const [i,b] of [...list.children].entries()) {
+        b.setAttribute('aria-label','Перейти к доле '+(1+i*this.span));
+        b.tabIndex=i===part?0:-1;
         b.setAttribute('aria-pressed',i===part);
-        b.classList.toggle('occupied',l.notes.some(n=>this.slice(n.beat)===i*this.span));
+        b.classList.toggle('occupied',occupied.has(i*this.span));
       }
       $('part-prev').disabled=$('part-next').disabled=count===1;
     }
@@ -392,7 +659,12 @@
       const row=this.row=(h-ruler)/tracks.length;
       const cell=beat*this.step;
       this.bars=[];
-      if (z) this.navigation();
+      this.grip=null;
+      const selected=z?this.selection():null;
+      if (z) {
+        this.navigation();
+        this.inspector(selected);
+      }
       c.font='600 '+(z&&row>23?13:11)+'px Manrope,sans-serif';
       c.textBaseline='middle';
       for (const [i,p] of tracks.entries()) {
@@ -410,7 +682,7 @@
             c.fillStyle=p.muted?'#888990':'#e0e0e3';
             c.fillText(p.name,38,y+1,70);
           }
-        } else c.fillText(w<520?key:key+'   '+S.pitch(this.score,p.degree),8,y+1);
+        } else c.fillText(w<520?key:key+'   '+S.noteLabel(this.score,p),8,y+1,label-11);
       }
       if (ruler) {
         c.fillStyle='#b8bdca';
@@ -430,29 +702,70 @@
         c.fillStyle='#ffe2ab';
         c.fillRect(x,0,cell,3);
       }
-      const noteWidth=this.mark=z?Math.max(4,cell*.76):Math.max(2.6,Math.min(17,cell*.74));
-      const paintNote=(i,b,alpha=1)=>{
+      const noteWidth=z?Math.max(4,cell*.76):Math.max(2.6,Math.min(17,cell*.74));
+      const paintNote=(i,b,alpha=1,n,width=noteWidth)=>{
         if (i<0 || !this.visible(b)) return;
         const p=tracks[i], x=label+beat*(b-this.start);
         c.globalAlpha=alpha*((l.muted||p.muted||p.volume===0)?.34:1);
         c.fillStyle=PlanetArt.color(p.id);
-        const bh=z?Math.max(6,Math.min(48,row*.68)):Math.min(11,Math.max(3,row-4));
-        const left=Math.min(w-3,x+(z?Math.min(4,cell*.1):1));
+        const bh=z?Math.max(6,Math.min(48,row*.62)):Math.min(11,Math.max(3,row-4));
+        const left=Math.min(w-3,x+(z?Math.min(4,cell*.1,width*.15):1));
+        const y=ruler+(i+.5)*row-(z&&row>=24?2:0);
         c.beginPath();
-        c.roundRect(left,ruler+(i+.5)*row-bh/2,noteWidth,bh,z?5:2);
+        c.roundRect(left,y-bh/2,width,bh,z?5:2);
         c.fill();
+        if (z&&n && width>=22&&bh>=14) {
+          const text=S.noteLabel(this.score,p,n);
+          c.fillStyle='#0c1016';
+          c.font='750 '+(bh>24?12:10)+'px Manrope,sans-serif';
+          c.textAlign='center';
+          c.fillText(text.length>4 && width<50?text.slice(0,3):text,left+width/2,y+.5,width-5);
+        }
+        if (n===selected) {
+          c.globalAlpha=1;
+          c.strokeStyle='#ffedce';
+          c.lineWidth=2;
+          c.stroke();
+        }
         return left;
       };
-      const moving=this.drag?.moved&&this.drag.note;
+      const moving=this.drag?.moved&&!this.drag.resizing&&this.drag.note;
+      // Draw durations under the heads, so a held tone never blocks insertion
+      // in the following cells. Only the current note has a draggable end.
+      const rows=new Map(tracks.map((p,i)=>[p.id,i]));
+      if (z) for (const n of l.notes) {
+        const active=n===selected && !moving;
+        const gate=active?(this.drag?.resizing?this.drag.gate:n.gate??this.step):n.gate;
+        if (!gate || n.beat>=this.start+this.span || n.beat+gate<=this.start) continue;
+        const i=rows.get(n.id), y=ruler+(i+1)*row-Math.min(6,row*.1);
+        const left=label+Math.max(0,n.beat-this.start)*beat;
+        const end=label+(n.beat+gate-this.start)*beat;
+        c.globalAlpha=active?1:.53;
+        c.fillStyle=active?'#ffdeaa':PlanetArt.color(n.id);
+        c.fillRect(left,y-1,Math.min(w,end)-left,2);
+        if (active && end<=w+.01 && row>=22) {
+          const x=S.clamp(end,label+5,w-5);
+          this.grip={x,y,n,i};
+          c.beginPath();
+          c.arc(x,y,Math.min(4,row*.1),0,2*Math.PI);
+          c.fill();
+        }
+      }
+      const last=[];
       for (const n of l.notes) {
         if (!this.visible(n.beat)) continue;
-        const i=tracks.findIndex(p=>p.id===n.id);
-        this.bars.push({i,n,x:paintNote(i,n.beat,moving===n ? .26 : .4+.6*(n.strength??100)/100)});
+        const i=rows.get(n.id), prev=last[i];
+        if (prev && z) prev.width=Math.max(3,Math.min(noteWidth,(n.beat-prev.n.beat)*beat-2));
+        this.bars.push(last[i]={i,n,width:noteWidth});
+      }
+      for (const bar of this.bars) {
+        const {i,n,width}=bar;
+        bar.x=paintNote(i,n.beat,moving===n ? .26 : .4+.6*(n.strength??100)/100,n,width);
       }
       if (moving) paintNote(this.cursor.i,this.cursor.b,.93);
       for (const id of this.chord) paintNote(tracks.findIndex(p=>p.id===id),this.cursor.b,.96);
       c.globalAlpha=1;
-      if (document.activeElement===el && el.matches(':focus-visible') && this.visible(this.cursor.b)) {
+      if (!selected && document.activeElement===el && el.matches(':focus-visible') && this.visible(this.cursor.b)) {
         const {i,b}=this.cursor;
         c.strokeStyle='#ffdeaa';
         c.lineWidth=z?2:1;

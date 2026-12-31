@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { runInNewContext } = require('node:vm');
 const { encode } = require('../src/midi.js');
@@ -163,17 +164,31 @@ test('classic browser script has the same API and byte output as Node', () => {
   assert.deepEqual([...context.window.OrbitaMidi.encode(...args)], [...encode(...args)]);
 });
 
-test('all eight instruments retain their GM program and gate on both orbit and loop tracks', () => {
+test('the legacy eight-voice, sixteen-part export is byte-identical', () => {
+  const planets = Array.from({ length: 8 }, (_, id) => planet(id, 'P' + id, id));
+  const events = [false, true].flatMap(loop => planets.map(p => ({
+    ...note(p.id, loop ? 3.125 : .5, p.id / 4 - 1), loop, midi: 48 + p.id, voice: p.voice
+  })));
+  const bytes = encode({ ...score, planets, meter: 3 }, events, 6);
+  // Captured from the previous encoder. Includes the second melodic port.
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),
+    'dd58cf4ab6d62d6e4f978d5ec27b0989c70aac272802ccf28fec75985c15e242');
+});
+
+test('all melodic instruments retain their GM program and gate on orbit and loop tracks', () => {
   const instruments = [
     ['Piano', 0, 1.5], ['Harp', 46, 1], ['Glass', 98, 2],
     ['Cello', 42, 1.75], ['Marimba', 12, .75], ['Flute', 73, 1.5],
-    ['Pizzicato bass', 32, .75], ['Vibraphone', 11, 2]
+    ['Pizzicato bass', 32, .75], ['Vibraphone', 11, 2],
+    ['Electric piano', 4, 1.5], ['Clarinet', 71, 1.5], ['Violin', 40, 2],
+    ['Kalimba', 108, 1], ['Warm pad', 89, 4], ['Synth bass', 38, .75],
+    ['Pulse lead', 80, .75]
   ];
   for (const [voice, [name, program, gate]] of instruments.entries()) {
     const piece = { ...score, planets: [planet(0, name, voice)] };
-    const events = [.125, 3, 3.25, 5.875].flatMap(beat =>
+    const events = [.125, 5, 5.25, 9.875].flatMap(beat =>
       [false, true].map(loop => ({ ...note(0, beat), voice, loop })));
-    const { tracks, division } = decode(encode(piece, events, 6));
+    const { tracks, division } = decode(encode(piece, events, 10));
     assert.equal(tracks.length, 3, name);
     for (const track of tracks.slice(1)) {
       assert.deepEqual(filter(track, 0xc0).map(e => [e.tick, ...e.data]), [[0, program]], name);
@@ -182,12 +197,91 @@ test('all eight instruments retain their GM program and gate on both orbit and l
       const strikes = track.filter(e => e.type === 0x90 || e.type === 0x80);
       assert.deepEqual(strikes.map(e => [e.type, e.tick / division]), [
         [0x90, .125], [0x80, .125 + gate],
-        [0x90, 3], [0x80, 3.25],
-        [0x90, 3.25], [0x80, 3.25 + gate],
-        [0x90, 5.875], [0x80, 6]
+        [0x90, 5], [0x80, 5.25],
+        [0x90, 5.25], [0x80, 5.25 + gate],
+        [0x90, 9.875], [0x80, 10]
       ], name);
     }
   }
+});
+
+test('per-note pitch and gate override the instrument, stopping at retriggers or the file end', () => {
+  const piece = { ...score, planets: [planet(0, 'A', 1), planet(1, 'B', 12)] };
+  const written = [
+    [.125, 49, 1/32], [.5, 71, 16], [17.125, 63, 1/11],
+    [18, 54, 16], [18.5, 77, 16]
+  ];
+  const events = written.flatMap(([beat, midi, gate]) => piece.planets.map(p =>
+    Object.freeze({ ...note(p.id, beat), loop: p.id === 1, voice: p.voice, midi, gate })));
+  const { tracks, division } = decode(encode(piece, Object.freeze(events), 19));
+  assert.equal(division, 960);
+  for (const track of [tracks[1], tracks[3]]) {
+    const strikes = track.filter(e => e.type === 0x90 || e.type === 0x80);
+    assert.deepEqual(strikes.map(e => [e.type, e.tick, e.data[0]]), [
+      [0x90, 120, 49], [0x80, 150, 49],
+      [0x90, 480, 71], [0x80, 15840, 71],
+      [0x90, 16440, 63], [0x80, 16527, 63],
+      [0x90, 17280, 54], [0x80, 17760, 54],
+      [0x90, 17760, 77], [0x80, 18240, 77]
+    ]);
+  }
+});
+
+const drumKeys = [36, 38, 42, 46, 37, 39, 45, 51];
+const drum = (id, beat, midi, loop = false, gate) => ({
+  ...note(id, beat, id % 2 ? 1 : -1), voice: 15, midi, loop, gate
+});
+
+test('all eight drum keys keep their note numbers on separate named channel-10 parts', () => {
+  const planets = drumKeys.map((_, id) => planet(id, 'D' + id, 15));
+  const events = [false, true].flatMap(loop => planets.map(p =>
+    drum(p.id, loop ? .5 : 0, drumKeys[(p.id + Number(loop)) % 8], loop)));
+  const { tracks, division } = decode(encode({ ...score, planets }, events, 2));
+  assert.equal(tracks.length, 17);
+  for (const [i, track] of tracks.slice(1).entries()) {
+    const loop = i >= 8;
+    const start = loop ? division / 2 : 0;
+    const key = drumKeys[(i + Number(loop)) % 8];
+    assert.equal(find(track, 3).toString(), (loop ? 'Петля · ' : '') + 'D' + (i % 8));
+    assert.equal(filter(track, 0x21).length, 0);
+    assert.deepEqual(track.filter(e => e.channel != null), [
+      { tick: start, type: 0x90, channel: 9, data: [key, 64] },
+      { tick: start + division / 4, type: 0x80, channel: 9, data: [key, 0] }
+    ]);
+  }
+});
+
+test('drums share their kit without consuming melodic channels or an extra port', () => {
+  const planets = [15, 8, 9, 10, 11, 12, 13, 14].map((v, id) => planet(id, String(id), v));
+  const events = [false, true].flatMap(loop => planets.map(p =>
+    p.voice === 15 ? drum(p.id, Number(loop), 36, loop) :
+      { ...note(p.id, Number(loop)), voice: p.voice, loop }));
+  const { tracks } = decode(encode({ ...score, planets }, events, 3));
+  const parts = tracks.slice(1);
+  assert.deepEqual(parts.map(t => filter(t, 0x90)[0].channel),
+    [9, 0, 1, 2, 3, 4, 5, 6, 9, 7, 8, 10, 11, 12, 13, 14]);
+  assert.ok(parts.every(t => !filter(t, 0x21).length));
+  assert.deepEqual(parts.flatMap(t => filter(t, 0xc0).map(e => e.data[0])),
+    [4, 71, 40, 108, 89, 38, 80, 4, 71, 40, 108, 89, 38, 80]);
+});
+
+test('shared drum releases respect simultaneous hits, later retriggers and loop isolation', () => {
+  const planets = [0, 1, 2, 3].map(id => planet(id, 'D' + id, 15));
+  planets[3].muted = true;
+  const events = [
+    drum(0, 0, 42, false, 16), drum(1, 0, 42, true, 16), drum(2, 0, 46, false, 16),
+    drum(3, .125, 42), drum(1, .25, 42, false, 16), drum(1, .5, 38, false, 16),
+    drum(0, .625, 42, true, 1/32)
+  ];
+  const stops = loop => decode(encode({ ...score, planets, loop }, events, 2)).tracks
+    .slice(1).map(t => filter(t, 0x80).map(e => [e.tick, e.data[0]]));
+  // Identical keys on different tracks release one tick before the next
+  // strike. On a single line, release and attack have a defined order.
+  const orbits = [[[239, 42]], [[480, 42], [1920, 38]], [[1920, 46]]];
+  assert.deepEqual(stops({}), [...orbits, [[630, 42]], [[239, 42]]]);
+  assert.deepEqual(stops({ muted: true }), orbits);
+  assert.deepEqual(stops({ solo: true }), [[[630, 42]], [[599, 42]]]);
+  assert.deepEqual(stops({ solo: true, muted: true }), []);
 });
 
 test('loop lines are named, separately editable parts with the current instrument', () => {

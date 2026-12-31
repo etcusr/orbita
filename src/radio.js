@@ -12,7 +12,7 @@
     colour:['#e9b879','#c7d994','#ddabd0','#84cff7','#ed8154','#f3ce88','#ffbbaf','#a996f2'][i]
   }));
   const sources=new Map([
-    ['album',album.tracks],['classic',classics],['windows',album.windows]
+    ['night',album.night],['album',album.tracks],['classic',classics],['windows',album.windows]
   ]);
   const builtins=new Map();
   for (const [source,tracks] of sources) {
@@ -65,6 +65,7 @@
   }
   class Radio {
     static album=album.tracks;
+    static night=album.night;
     static classics=classics;
     static windows=sources.get('windows');
     static all=sources.get('all');
@@ -90,7 +91,7 @@
     get total(){return this.items.reduce((t,item)=>t+duration(item),0);}
     get hasMix(){return this.source==='mix'||!!this.savedMix;}
     get collection(){return this.source==='all'?builtins.get(this.current.id).source:this.source;}
-    get name(){return {all:'Оба альбома',album:album.name,classic:'Классика',windows:album.windowsName,mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
+    get name(){return {all:'Архив',night:album.nightName,album:album.name,classic:'Классика',windows:album.windowsName,mine:'Мои системы',mix:'Моя очередь',shared:'Подборка'}[this.source];}
     get albumName(){return this.collection==='album'?album.name:this.collection==='windows'?album.windowsName:this.name;}
     serialize(active) {
       const state={source:this.source,items:pack(this.items),index:this.index,repeat:this.repeat,

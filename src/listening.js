@@ -5,10 +5,11 @@
   const $=id=>document.getElementById(id);
   const R=window.OrbitaRadio;
   const recordings={
+    night:['examples/night.m4a','Орбита — Ночная линия.m4a','Скачать альбом «Ночная линия» с обложкой и главами'],
     album:['examples/dawn.m4a','Орбита — До рассвета.m4a','Скачать альбом «До рассвета» с обложкой и главами'],
     windows:['examples/windows.m4a','Орбита — Синие окна.m4a','Скачать альбом «Синие окна» с обложкой и главами']
   };
-  const catalogues={album:R.album,windows:R.windows,classic:R.classics};
+  const catalogues={night:R.night,album:R.album,windows:R.windows,classic:R.classics};
   const pad=n=>String(n).padStart(2,'0');
   const mmss=t=>Math.floor(t/60)+':'+pad(Math.floor(t%60));
   const labels=(el,text)=>{ el.title=text; el.setAttribute('aria-label',text); };
@@ -229,9 +230,10 @@
           <div class="q-timeline"><output id="q-elapsed" aria-live="off"></output><input type="range" min="0" step=".05" value="0" id="q-seek" aria-label="Перемотка"><output id="q-duration"></output></div>
           <input type="text" id="q-url" readonly hidden aria-label="Ссылка">
           <div class="q-tabs choices">
-            <button id="q-all" data-list="all">Оба альбома</button>
+            <button id="q-night" data-list="night">Ночная линия</button>
             <button id="q-album" data-list="album">До рассвета</button>
             <button id="q-windows" data-list="windows">Синие окна</button>
+            <button id="q-all" data-list="all" title="До рассвета и Синие окна">Архив</button>
             <button id="q-classic" data-list="classic">Классика</button>
             <button id="q-mine" data-list="mine">Мои системы</button>
             <button id="q-mix" data-list="mix" hidden>Мой список</button>
@@ -319,7 +321,7 @@
       };
       $('q-pick').onclick=()=>{
         const source=this.radio.collection;
-        this.browse=catalogues[source]?source:source==='mine'&&this.library().length?'mine':'album';
+        this.browse=catalogues[source]?source:source==='mine'&&this.library().length?'mine':'night';
         this.after=false;
         this.list();
         $('q-items').scrollTop=0;
@@ -389,7 +391,7 @@
       const file=input.files[0];
       input.value='';
       if (!file) return;
-      if (file.size>1024*1024) return this.message('Выберите файл до 1 МБ.');
+      if (file.size>4*1024*1024) return this.message('Выберите файл до 4 МБ.');
       try {
         const data=JSON.parse(await file.text());
         if (!this.shown || !input.isConnected) return;

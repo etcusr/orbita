@@ -1,30 +1,34 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 3.5
+# Orbita 4.0
 
-**[Play all nine pieces](https://etcusr.github.io/orbita/en/#all)** · [Blue Windows](https://etcusr.github.io/orbita/en/#windows) · [Before Dawn](https://etcusr.github.io/orbita/en/#album) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) · [Open the studio](https://etcusr.github.io/orbita/en/#studio)
+**[Play Night Line · 6:43](https://etcusr.github.io/orbita/en/#night)** · [Download M4A](https://etcusr.github.io/orbita/examples/night-en.m4a) · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) · [Open the studio](https://etcusr.github.io/orbita/en/#studio)
 
-Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each also has a fixed key beneath the sky. Play solo, join the planets or record a part of your own.
+Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each has a fixed key beneath the sky. Play along with an album, record a part of your own or take any of the 14 pieces apart note by note.
 
-On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Before Dawn** followed by **Blue Windows**. If the browser needs permission to play audio, press **Space** or tap play. The nine pieces loop after **7:54**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
+On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If your browser needs permission to play audio, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
 
-[![Still Water playing in Orbita](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#track=water)
+[![Night Line playing in Orbita. Eight planets and their keys light up with the music.](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#night)
 
 Use **RU** or **EN** at the top to change languages. The two editions of the website share one local library, draft, queue and playback position. Your own titles and messages keep their spelling.
 
-## Blue Windows
+## Night Line
 
-[![A vibraphonist in an attic, swifts over the rooftops and a bass player on the waterfront](examples/windows.png)](https://etcusr.github.io/orbita/en/#windows)
+**[Play the album](https://etcusr.github.io/orbita/en/#night)** · [Download the stereo M4A with artwork and five chapters](https://etcusr.github.io/orbita/examples/night-en.m4a) · 6:43
 
-**[Play the album](https://etcusr.github.io/orbita/en/#windows)** · [Download the stereo M4A with three chapters](https://etcusr.github.io/orbita/examples/windows-en.m4a) · 2:27
-
-| Piece | Time | BPM | What to listen for |
+| Track | Time | BPM | Listen for |
 |---|---:|---:|---|
-| [Blue Windows](https://etcusr.github.io/orbita/en/#track=windows) | 0:48 | 80 | A vibraphone swings over two alternating bass notes. The flute takes over halfway through |
-| [Above the Rooftops](https://etcusr.github.io/orbita/en/#track=roofs) | 0:48 | 90 | A waltz for flute, with the harp answering between breaths |
-| [Streetlights](https://etcusr.github.io/orbita/en/#track=lamps) | 0:51 | 112 | The other instruments drop out for a few bars, leaving the plucked bass and marimba |
+| [Night Line](https://etcusr.github.io/orbita/en/#track=transit) | 1:23 | 92 | The kalimba answering the electric piano, then taking the lead halfway through |
+| [Sicilian Courtyard](https://etcusr.github.io/orbita/en/#track=citrus) | 1:09 | 112 | The clarinet sitting just behind the plucked bass, with vibraphone in the gaps |
+| [Magnetic Wake](https://etcusr.github.io/orbita/en/#track=magnet) | 1:17 | 124 | A long synth line over quick electric piano runs. Listen for the marimba when the drums drop out |
+| [Snow on Glass](https://etcusr.github.io/orbita/en/#track=snow) | 1:25 | 68 | A slow waltz. The violin carries a phrase across two bars and the piano answers in thirds |
+| [Rising Tide](https://etcusr.github.io/orbita/en/#track=tides) | 1:29 | 86 | The harp playing in groups of three against a four-beat pulse. The flute is nearly alone by the end |
 
-Press **Q**, then **C**, or tap the artwork in the queue. The player shows the instruments you can hear in the piece. Use the arrow keys to change tracks. **PNG** saves a 512 × 512 copy of the artwork. On the website, **M4A** downloads the album that’s currently playing.
+Orbita plays each piece live from its score. Use **1–8** to play along. To try a change to the title track, press **Z**, select a note on the top row and press **Alt + ↑** to hear it a semitone higher. Press **⌘/Ctrl + Z** to undo. Editing a note or starting a take opens a working copy in the studio. The original stays in the queue.
+
+Press **Q**, then **C**, or tap the artwork in the queue. The player shows the instruments you can hear in the piece. Use the arrow keys to change tracks. **PNG** saves a 512 × 512 copy of the artwork. When you select an album or Archive on the website, **M4A** downloads the current album.
+
+**[Play all 14 tracks · 14:37](https://etcusr.github.io/orbita/en/#mix=transit,citrus,magnet,snow,tides,water,kite,balcony,beacon,polar,tram,windows,roofs,lamps)** · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) plays the nine earlier pieces in order, starting with Before Dawn and continuing into Blue Windows.
 
 ## Before Dawn
 
@@ -39,24 +43,34 @@ Press **Q**, then **C**, or tap the artwork in the queue. The player shows the i
 | [Polar Night](https://etcusr.github.io/orbita/en/#track=polar) | 1:00 | 48 | The last traces of a bowed note in the space between phrases |
 | [Morning Tram](https://etcusr.github.io/orbita/en/#track=tram) | 0:58 | 100 | The opening piano idea returning in a major key |
 
-Orbita plays each piece live from its score. Press **L** to see the recorded part, **Z** to zoom in and **1–8** to play along. Start recording or edit a note to open a working copy in the studio. The original stays in the queue.
+## Blue Windows
 
-To play offline, visit [en/index.html](en/index.html) on GitHub, choose **Download raw file** and open it in a browser. The scores, samples, artwork and fonts are built in. No installation or microphone is needed.
+[![A vibraphonist in an attic, swifts over the rooftops and a bass player on the waterfront](examples/windows.png)](https://etcusr.github.io/orbita/en/#windows)
+
+**[Play the album](https://etcusr.github.io/orbita/en/#windows)** · [Download the stereo M4A with three chapters](https://etcusr.github.io/orbita/examples/windows-en.m4a) · 2:27
+
+| Track | Time | BPM | Listen for |
+|---|---:|---:|---|
+| [Blue Windows](https://etcusr.github.io/orbita/en/#track=windows) | 0:48 | 80 | A vibraphone swings over two alternating bass notes. The flute takes over halfway through |
+| [Above the Rooftops](https://etcusr.github.io/orbita/en/#track=roofs) | 0:48 | 90 | A waltz for flute, with the harp answering between breaths |
+| [Streetlights](https://etcusr.github.io/orbita/en/#track=lamps) | 0:51 | 112 | The other instruments drop out for a few bars, leaving the plucked bass and marimba |
 
 ## Make a mix
 
-Press **Q** or tap the cover to open **Queue**. Choose a track, scrub through it, repeat it, shuffle the list or set a sleep timer.
+Press **Q** or tap the cover to open **Queue**. Choose a track, scrub through it, repeat it, shuffle the list or set a sleep timer. You can combine tracks from all three albums, the eight original systems in **Classics** and your browser’s **My systems** collection.
 
-You can combine tracks from either album, the eight original systems in **Classics** and your browser’s **My systems** collection.
+Try [three waltzes from three albums](https://etcusr.github.io/orbita/en/#mix=snow,balcony,roofs). Each waltz is a little quicker than the last, from 68 to 90 BPM.
 
 1. Pick a track. Open **Queue → Edit** and choose **Keep only this** to start with it alone.
-2. Choose **Add tracks** and browse another collection. Decide whether to add a piece at the end or play it next, then tap the piece. You can include repeats, up to 32 tracks in all.
-3. Rearrange or remove tracks. Undo restores the previous order. From the studio, you can also add a copy of your work in progress.
+2. Choose **Add tracks** and browse another collection. Select **Add to end** or **Play next**, then tap a piece. You can include repeats, up to 32 tracks in all.
+3. Choose **Back to mix** to rearrange or remove tracks. Undo restores the previous order. In the studio, **Add to queue** adds a copy of your work in progress.
 4. Choose **My mix** to return to your order and selected track after listening to another collection.
 
-**Share a link** to any built-in track or a whole queue of them. Try [a three-track mix](https://etcusr.github.io/orbita/en/#mix=kite,balcony,tram). For your own music, **download the queue as JSON** and send the file. The recipient opens it in **Queue → Edit**. The file carries the track order and your scores. Listening preferences and playback position stay on your device. The import limit is 1 MB.
+Each built-in piece has a copy link button. Choose **Edit → Link** to share a whole queue of them. For a mix with your own music, choose **Download** and send the JSON file. The recipient opens it in **Queue → Edit → Open**. The file carries the track order and your scores. Listening preferences and playback position stay on your device. The import limit is 4 MB.
 
 Opening a shared queue leaves **My mix** available. Editing that queue replaces **My mix**. To keep both, download your existing mix before editing the new one.
+
+To play offline, visit [en/index.html](en/index.html) on GitHub, choose **Download raw file** and open it in a browser. The scores, samples, synthesizer, artwork and fonts are built in. No installation or microphone is needed.
 
 ## Your first minute
 
@@ -67,15 +81,22 @@ Opening a shared queue leaves **My mix** available. Editing that queue replaces 
 
 On a phone, use several fingers for a chord or slide along the row of keys. To edit a moving planet, open **Keys** in the top bar and tap the settings icon beside its name. On a computer, right-click its key below the sky.
 
-## Eight instruments
+## 16 instruments and 6 ensembles
 
-[Open Sounds](https://etcusr.github.io/orbita/en/#sounds) or press **I**. Pick a planet with **1–8**, then use the arrow keys to hear how different instruments play the same note. On a touch screen, tap a planet and an instrument. The waveform beside each name comes from its recording.
+[Open Sounds](https://etcusr.github.io/orbita/en/#sounds) or press **I**. Pick a planet with **1–8**, then use the arrow keys to hear how different instruments play the same note. On a touch screen, tap a planet and an instrument. Press **Space** and switch ensembles while the music plays.
 
-Try **flute**, **plucked upright bass** and **vibraphone** alongside piano, harp, glass bowl, cello and marimba. Press **Space** and switch ensembles while the music plays.
+Orbita uses a single recorded note for each of its twelve sampled instruments — piano, harp, glass bowl, cello, marimba, flute, plucked upright bass, vibraphone, electric piano, clarinet, violin and kalimba. The synthesizer adds four more sounds — **warm pad**, **synth bass**, **pulse lead** and **drum kit**.
+
+To put a drum on a key, hold **Shift** and press the planet’s key. Choose **Drum kit**, then pick a sound from the **Drum** menu. The kit includes a kick, snare, closed and open hi-hats, rim click, handclap, tom and ride cymbal. The piano roll lets you change individual hits. Try placing four closed hi-hats on one row, then opening just the last one.
+
+Ensembles assign instruments by pitch and keep your drum parts in place.
 
 - **Chamber** puts flute and harp above the low strings.
 - **Jazz** pairs vibraphone and upright bass with piano and marimba.
-- **Octet** gives each of the eight planets a different instrument.
+- **Octet** gives each melodic part its own instrument.
+- **Cinema** brings violin and clarinet to the front, backed by harp, strings and a warm pad.
+- **Retro** layers a pulse lead over electric piano, pad and synth bass.
+- **Lo-fi** pairs kalimba, vibraphone and clarinet with electric piano and upright bass.
 
 The current piece loops while the panel is open. Switch between **Original** and **My version** to compare. Press **Esc** to leave without changes. **Apply** brings the arrangement into the studio. A single **⌘/Ctrl + Z** undoes the whole change.
 
@@ -116,21 +137,42 @@ After you use **Tab** to focus a button, **Space** activates it. You can type in
 
 **Step entry.** Press **P**. The gold column marks the next step. Play a chord. The cursor moves when you release the last key. Press **→** or tap the rest button to leave a step silent. Press **Space** to hear the result.
 
-**Edit the piano roll.** Press **L** or tap the arrow beside Record. Each row represents a planet. Time moves from left to right. Tap to add or remove a note, or drag it to a new position. Press **Z** to see two beats at a time on a phone or up to eight on a wide screen. The follow control turns pages as the music plays. Changing pages by hand turns follow off.
+**Edit the piano roll.** Press **L** or tap the arrow beside Record. Each row represents a planet. Time moves from left to right. In the full view, tap an empty space to add a note or tap a note to remove it. Drag a note to move it in time or hand it to another planet.
+
+### Edit one note
+
+Press **Z** and tap a note to select it and hear it. A second tap removes it. The controls below the expanded grid affect just the selected note.
+
+- **Pitch** moves in semitones, up to four octaves in either direction within C1–C7. Each note keeps its interval from the planet’s pitch, so retuning the planet transposes the line. On a drum track, choose the sound of that hit under **Drum**.
+- **Beats** sets the length from 1/32 of a beat to 16 beats. You can also drag the dot below the note. **Auto** restores the instrument’s usual length. Short sounds may decay sooner.
+- **Velocity** sets the note’s strength from 1% to 100% of the planet’s level.
+- **Duplicate** copies the note and its settings to the next free step on the same row, wrapping around to the start if needed.
+
+On a phone, the expanded grid shows two beats at a time. On a wide screen it shows up to eight. **Follow** turns pages as the music plays. Changing pages by hand turns follow off.
 
 | In the piano roll | Action |
 |---|---|
 | Arrow keys | Select a cell |
 | Shift + arrow keys | Move a note to an empty cell |
+| `,` or `.` | Select the previous or next note, including notes between grid lines |
+| Alt + ↑ or ↓ | Raise or lower the pitch by a semitone or change the drum sound |
+| Alt + ← or → | Shorten or lengthen the note |
 | `[` or `]` | Lower or raise note velocity by 10 percentage points |
+| ⌘/Ctrl + D | Duplicate on the next free step |
 | Enter | Add or remove a note |
 | Delete or Backspace | Remove a note |
 | Home or End | Jump to the start or end of the part |
-| Page Up or Page Down | Change pages in the close view |
+| Page Up or Page Down | Change pages in the expanded grid |
 
-A part can span **4, 8, 16, 24, 32, 48, 64, 72 or 96 beats** and hold up to **256 notes**. Shortening a loop wraps later notes into the new length. For example, a note nine beats from the start lands one beat into an eight-beat loop. Matching notes on the same key merge. You can undo the change.
+On a Mac, use **Option** for **Alt**. The shortcuts for individual notes work in the expanded grid. In the settings menus, use **↑**, **↓**, **Home** or **End** to change values. Press **Esc** to return focus to the grid.
 
-**Free** timing captures your playing to 1/960 of a beat. The 1/16, 1/8 and 1/4 grids snap new strikes to the selected subdivision. Use **Quantize** to move notes already on the roll.
+### Loop length and timing
+
+A part can hold up to **1,024 notes** and span **4, 8, 16, 24, 32, 48, 64, 72, 96, 128, 144, 160 or 192 beats** at 40–160 BPM. At 192 beats, you have 48 bars in 4/4 or 64 bars in 3/4.
+
+Shortening a loop wraps later notes into the new length. For example, a note on beat nine lands on beat one of an eight-beat loop. Notes that land on the same key at the same time merge. You can undo the change.
+
+**Free** timing captures your playing to 1/960 of a beat. Notes on the same row can start as little as 1/64 of a beat apart. The 1/16, 1/8 and 1/4 grids snap new strikes to the selected subdivision. Use **Quantize** to move notes already on the roll.
 
 ## Echo
 
@@ -144,7 +186,7 @@ Press **E** or open Echo from **Keys**. You need at least two audible planets. L
 
 ## Shape the accompaniment
 
-Tap an empty spot on an orbit to add a bright point. Tap it again to remove it. Dragging a planet around its orbit shifts all its hits together. In the planet’s settings, choose its instrument and adjust the pitch, level and number of beats per revolution.
+Tap an empty spot on an orbit to add a bright point. Tap it again to remove it. Drag the planet to move the orbital pattern in time. The recorded notes stay put. In the planet’s settings, choose its instrument and adjust the pitch, level and number of beats per revolution.
 
 Try changing just one period in **Cassiopeia**. The six planets take 8, 12, 16, 16, 24 and 32 beats to complete a turn. They all return to their starting positions after 96 beats, or 80 seconds at 72 BPM. Change Atlas from 24 to 20 beats and the next full alignment takes **6 minutes 40 seconds**.
 
@@ -164,13 +206,15 @@ Your browser stores your draft, systems, queue, keyboard layout, effects, label 
 | MIDI | A Type 1 file with tempo, meter and pan. The orbits and your recorded part have separate tracks. The sounds depend on the receiving instrument |
 | Video | A 15- or 30-second clip at 30 fps in 1280 × 720 or 720 × 1280, with stereo audio, your chosen effects and an optional title. You can preview or cancel the render |
 | System | A JSON file containing the planets, settings, orbits and recorded notes of one piece |
-| Postcard | A self-contained HTML file with your music and a message. The recipient can listen or play along by touch, with the number keys or with ASDFGHJK |
+| Postcard | A self-contained HTML file with your music and a message of up to 160 characters. The recipient can listen or play along by touch, with the number keys or with ASDFGHJK |
 
-For WAV and MIDI, the full-loop option exports one pass through the recorded part with its orbital accompaniment. The tempo sets the duration. With 16 simultaneous MIDI parts, the last track uses a second port to keep the percussion channel free. Players that support a single port may apply its settings to another track.
+For WAV and MIDI, **Full loop** exports one pass through the recorded part with its orbital accompaniment. Turn on **Solo** to export just the recorded part. The tempo sets the duration.
+
+MIDI preserves pitch, velocity and note length. A new note on the same track cuts off the previous one. Drums share General MIDI channel 10. With 16 melodic tracks, the last track uses a second port. Players that support a single port may apply its settings to another track.
 
 Video renders locally with WebCodecs. Orbita uses MP4 when the browser can encode H.264 and AAC. It can also write WebM with VP9 or VP8 and Opus. The export panel tells you if suitable encoders are unavailable.
 
-The library can open system files and HTML postcards, including files from earlier releases. When you open a postcard in the studio, Orbita reads only the score data. Your saved library and undo history stay in the browser. To exchange several pieces together, use the JSON download in **Queue → Edit**.
+The library can open system files and HTML postcards, including files from earlier releases. The file limit is 12 MB, with up to 262,144 characters of score data in JSON. When you open a postcard in the studio, Orbita reads only the score data. Your saved library and undo history stay in the browser. To exchange several pieces together, use the JSON download in **Queue → Edit**.
 
 ### Examples
 
@@ -199,25 +243,33 @@ npm run test:browser
 npm run test:webkit
 python3 -B tests/playthrough.py
 python3 -B scripts/showcase.py
-python3 -B scripts/album.py
-python3 -B scripts/album.py --english
-python3 -B scripts/album.py --windows
-python3 -B scripts/album.py --windows --english
 ```
 
-- **Browser tests** use Python Playwright and Chromium in fresh offline profiles. They check autoplay, the queue, draft recovery, keyboard and touch input, the editor, Echo, file transfers and video decoding where the codecs are available.
-- **Full playback** is a separate real-time test in `tests/playthrough.py`. It checks every scheduled Web Audio onset against the score through the return to track one. Pass `--program windows --english` for just Blue Windows in English. Add `--public` to check the published build against the local file.
+- **Browser tests** use Python Playwright and Chromium in fresh offline profiles. They check autoplay, the queue, language switching, draft recovery, keyboard and touch input, the editor, Echo, file transfers and video decoding where the codecs are available. `tests/expression.py` checks individual note edits. Run `npm run check` for the build, Node tests and Chromium tests together.
+- **Full playback** is a separate real-time test in `tests/playthrough.py`. It compares every scheduled Web Audio onset in Night Line against the score through the return to track one. Pass `--program all` for Archive, `--program album` for Before Dawn or `--program windows` for Blue Windows. Add `--english` for the English edition or `--public` to compare the published build with the local file.
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
-- **Album** builds an M4A from the current scores on macOS and decodes it to verify the result. It uses Python Playwright, Chromium and the built-in `afconvert` utility. The recording goes to `.scratch/record/dawn.m4a` by default. Pass `--windows` for `windows.m4a`. The `--english` option reads the selected Russian edition from `examples` and writes an English copy ending in `-en.m4a`. When updating the music, copy the verified Russian release to `examples` first. The script compares the audio, cover and chapter timing across editions.
+
+### Render the albums
+
+On macOS, the recording script uses Python Playwright, Chromium and the built-in `afconvert` utility. It builds an M4A from the current scores and decodes the result to verify it.
+
+```sh
+python3 -B scripts/album.py --night
+cp .scratch/record/night.m4a examples/night.m4a
+python3 -B scripts/album.py --night --english
+```
+
+The English edition uses the verified Russian release in `examples`. The script writes `night-en.m4a` beside it and compares the audio, artwork and chapter timing across editions. For Blue Windows, replace `--night` with `--windows` and use `windows.m4a`. For Before Dawn, omit the album flag and use `dawn.m4a`.
 
 ### How Orbita works
 
-- `src/album.js` stores the performances bar by bar. `src/radio.js` manages track order and duration. `src/listening.js` connects the queue to the player and system media controls. `src/covers.js` draws the cover art.
+- In the [source folder](src/), `night.js` holds the five Night Line scores. `arrange.js` assembles bars and places notes to the nearest 1/960 of a beat. `album.js` holds the earlier scores and brings the three albums together.
+- `src/radio.js` manages track order and duration. `src/listening.js` connects the queue to the player and system media controls. `src/covers.js` draws the cover art.
 - `src/score.js` turns orbits and recorded notes into events. For an initial offset **s**, period **p** and elapsed beats **b**, a planet’s position in turns is `((s + b) mod p) / p`. Musical timing determines the scale and periods.
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
-- `src/audio.js` tunes eight samples and handles stereo placement, early reflections and reverb. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments on a temporary copy of the score.
-- `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/app.js` connects them to undo history, the collection and the panels.
+- `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates the pad, synth bass, pulse lead and eight drum sounds. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and the six ensembles on a temporary copy of the score.
+- `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
 - `src/sun.js`, `src/nebula.js`, `src/planets.js`, `src/scene.js` and `src/constellation.js` draw the star, nebula, planet surfaces, rings, shadows and lines of light in Canvas 2D.
 - `src/export.js` coordinates exports. `src/card.js` builds postcards. `src/midi.js` writes tracks without a MIDI device. `src/movie.js`, `src/film.js` and `src/mux.js` assemble video frame by frame.
 

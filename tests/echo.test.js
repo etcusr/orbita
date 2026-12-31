@@ -282,19 +282,19 @@ test('a short loop grows only when needed and repeats free timing exactly on the
 function packed(count, length = 8) {
   const score = piece();
   score.loop = { ...S.createLoop(), grid: 0, length };
-  for (let i = 0; i < count; i++) assert.ok(S.putNote(score.loop, 1, i / 64));
+  for (let i = 0; i < count; i++) assert.ok(S.putNote(score.loop, 1+Math.floor(i/(64*length)), i / 64));
   return score;
 }
 
 test('transfer either fits every note or leaves the project untouched, including a doubled loop', () => {
   const score = piece();
-  score.planets = score.planets.filter(p => p.id !== 1);
+  score.planets = score.planets.filter(p => p.id !== 1 && p.id !== 2 && p.id !== 3);
   const phrase = Echo.phrase(score, () => 0);
   const exact = packed(S.maxLoopNotes - phrase.length);
   const result = Echo.merge(exact, phrase);
   assert.equal(result.notes.length, S.maxLoopNotes);
-  assert.deepEqual(result.notes.filter(n => n.id !== 1), phrase);
-  for (const full of [packed(S.maxLoopNotes - phrase.length + 1), packed(125, 4), packed(129, 4)]) {
+  assert.deepEqual(result.notes.filter(n => ![1,2].includes(n.id)), phrase);
+  for (const full of [packed(S.maxLoopNotes - phrase.length + 1), packed(509, 4), packed(513, 4)]) {
     const original = S.clone(full);
     assert.equal(Echo.merge(full, phrase), null);
     assert.deepEqual(full, original);
@@ -309,6 +309,6 @@ test('a full free loop accepts existing notes across its seam but still rejects 
   const phrase = [{ id: 0, beat: 0 }, { id: 1, beat: 1 }, { id: 0, beat: 2 }];
   assert.equal(score.loop.notes.length, S.maxLoopNotes);
   assert.deepEqual(Echo.merge(score, phrase), original.loop);
-  assert.equal(Echo.merge(score, [...phrase, { id: 2, beat: 3.5 }]), null);
+  assert.equal(Echo.merge(score, [...phrase, { id: 3, beat: 3.5 }]), null);
   assert.deepEqual(score, original);
 });
