@@ -150,12 +150,14 @@
       clock.localOnly=false;
       if (remember) write('mediaPlayer',prefer);
       if($('native-player'))$('native-player').checked=prefer;
-      if(!volume&&retry)updateVolume(previousVolume);
       if(running)play();
       else updatePlayer();
     }
   });
-  on('sound-switch',()=>clock.options.switch(!clock.prefer,true));
+  on('sound-switch',()=>{
+    if (!volume) updateVolume(previousVolume);
+    clock.options.switch(!clock.prefer,true);
+  });
   const soundPrompt=$('listen-start').querySelector('span');
   if (OrbitaPlayer.apple||clock.prefer) {
     soundPrompt.textContent='Включить звук';
@@ -181,10 +183,10 @@
   });
   on('sound-retry',()=>{
     hideSoundError();
+    if (!volume) updateVolume(previousVolume);
     if(listening()&&clock.prefer&&OrbitaAudio.supported)return clock.options.switch(false,true,false);
     if (clock.playing||clock.pending) clock.pause();
     audio.reset();
-    if (!volume) updateVolume(previousVolume);
     if (echo.active) echo.replay();
     else play();
   });

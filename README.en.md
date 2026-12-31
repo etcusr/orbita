@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.5
+# Orbita 4.5.1
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
@@ -17,6 +17,8 @@ On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Nigh
 **In Safari**, tap **Unmute**. No microphone access is needed. Use the volume buttons on your iPhone or iPad. In the studio you can tap any key below the planets right away.
 
 Safari uses its built-in player to stream the album recording in M4A. For radio, personal pieces and offline listening, Orbita creates a WAV on your device. If the player fails, Orbita tries live synthesis. If Safari blocks both, tap **▶** on the browser controls that appear or open the recording separately. You can also switch players in the queue (**Q**).
+
+Tap **▶** once to play consecutive chapters of the same album. If a stalled download leaves the playhead stuck for about nine seconds while the tab is visible, Orbita tries to resume from the same position using audio made on your device.
 
 [![Night Line playing in Orbita. Eight planets and their keys light up with the music.](examples/dawn-en.png)](https://etcusr.github.io/orbita/en/#night)
 
@@ -340,7 +342,7 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/radio.js` manages track order and duration. `src/listening.js` connects the queue to the player and system media controls. `src/covers.js` draws the cover art.
 - `src/score.js` turns orbits and recorded notes into events. For an initial offset **s**, period **p** and elapsed beats **b**, a planet’s position in turns is `((s + b) mod p) / p`. Musical timing determines the scale and periods.
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
-- `src/media.js` keeps animation in sync with Safari’s media player. `tests/media.py` checks album chapters, radio without Web Audio, network failure and recovery after a system pause.
+- `src/media.js` keeps animation in sync with Safari’s media player. `tests/media.py` checks album chapters, radio without Web Audio, network failure and recovery after a system pause. `tests/player_edges.py` checks chapter changes after a manual start, preservation of mute and a stalled download after seeking.
 - `src/director.js` picks phrase boundaries from tempo, metre, accents and instruments entering and leaving the arrangement. `tests/autoflight.py` checks one continuous minute in each player. Add `--public` to test the published website.
 - `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates eight instruments including the eight-piece drum kit. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and eight ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.

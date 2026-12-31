@@ -4,14 +4,13 @@
 (function(root){
   'use strict';
   const S=OrbitaScore;
-  const rate=22050;
+  const rate=22050, waitLimit=8500;
   const tau=Math.PI*2;
   const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 
   // Generate a playable file synchronously in the gesture. No microphone,
   // server, autoplay trick, live context or OfflineAudioContext is needed.
-  // Cache a key's resampling in this mix, with a bound for large scores.
   function recording(events,seconds,space) {
     if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
     const size=Math.round(seconds*rate);
@@ -24,31 +23,38 @@
     word(20,1);word(22,2);int(24,rate);int(28,4*rate);word(32,4);word(34,16);
     tag(36,'data');int(40,4*size);
     const left=new Float32Array(size),right=new Float32Array(size);
-    const keys=new Map();
+    // A dense four-beat loop may unfold into 35,840 strikes. Only such
+    // repeated scores need a note cache. 64 s of mono Float64 fit in 11 MiB.
+    const stems=new Map();
+    let budget=events.length>S.maxLoopNotes?64*rate:0;
     for(const ev of events) {
       if(!(ev.velocity>0&&ev.time>=0&&ev.time<seconds)) continue;
       const {gain,pan,samples,rate:original,hold,release}=OrbitaAudio.sample(ev);
       const begin=Math.round(ev.time*rate),ratio=original/rate;
-      const key=ev.voice*256+ev.midi+(ev.velocity>=.68&&ev.voice>=16?128:0);
-      let mono=keys.get(key);
-      if(!mono) {
-        const length=Math.min(Math.floor((samples.length-1)/ratio),size,rate*12);
-        mono=new Float32Array(length);
-        for(let i=0;i<length;i++){
-          const x=i*ratio, j=x|0;
-          mono[i]=samples[j]+(samples[j+1]-samples[j])*(x-j);
-        }
-        if(keys.size>=64) keys.delete(keys.keys().next().value);
-        keys.set(key,mono);
-      }
+      // Resample only the audible part, up to the note release.
+      const length=Math.min(Math.floor((samples.length-1)/ratio),rate*12);
       const gate=Math.round(hold*rate);
-      const last=Math.min(size-begin,mono.length,gate+Math.round(7*release*rate));
+      const last=Math.min(size-begin,length,gate+Math.round(7*release*rate));
       const damp=Math.exp(-1/(release*rate));
       const l=gain*Math.cos((pan+1)*tau/8),r=gain*Math.sin((pan+1)*tau/8);
+      const key=ev.voice*256+ev.midi+(ev.velocity>=.68&&ev.voice>=16?128:0);
+      const old=stems.get(key);
+      if(old?.gate===gate&&old.mono.length>=last){
+        const {mono}=old;
+        for(let j=0;j<last;j++){
+          left[begin+j]+=l*mono[j];
+          right[begin+j]+=r*mono[j];
+        }
+        continue;
+      }
+      const mono=!old&&last>0&&last<=budget?new Float64Array(last):null;
+      if(mono){budget-=last;stems.set(key,{gate,mono});}
       let weight=1;
       for(let j=0;j<last;j++){
         if(j>=gate) weight*=damp;
-        const x=mono[j]*weight;
+        const at=j*ratio, i=at|0;
+        const x=Math.fround(samples[i]+(samples[i+1]-samples[i])*(at-i))*weight;
+        if(mono)mono[j]=x;
         left[begin+j]+=l*x;
         right[begin+j]+=r*x;
       }
@@ -116,10 +122,13 @@
         el.onpause=()=>{
           // Pause notifications from an earlier src can arrive after play().
           const m=this.media;
-          if(!m||!this.playing||!el.paused||el.ended||el.error)return;
-          if(this.seconds>=m.seconds-.001)this.advance();
+          if(!m||!el.paused||el.ended||el.error)return;
+          if(this.playing&&this.seconds>=m.seconds-.001)this.advance();
           else {
+            // A pause during load can reject play() with AbortError. Retire
+            // this attempt before its rejection can restart another player.
             const early=this.interruptedAtStart;
+            this.pending=false;
             this.pause();
             this.options.paused?.();
             if(early)this.onError({player:true,early});
@@ -238,17 +247,22 @@
         m.offset=source.offset;
         if(!this.cached?.url||m.url!==this.cached.url)this.drop();
         el.onerror=()=>{if(el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
-        if(el.getAttribute('src')!==m.url||el.error)el.src=m.url;
+        const same=el.getAttribute('src')===m.url&&!el.error;
+        if(!same)el.src=m.url;
         this.setVolume(this.gain);
         this.position();
-        // Keep this call in the same click or key event, even on a cold load.
-        const first=direct?Promise.resolve():el.play();
+        // Start in the original gesture. A running album needs no new
+        // play() when it reaches the next chapter via native controls.
+        const running=same&&!el.paused&&!el.ended;
+        const first=direct||running?Promise.resolve():el.play();
         this.onState();
-        m.timer=setTimeout(()=>fail(new DOMException('No media response','TimeoutError')),8500);
+        m.timeout=()=>fail(new DOMException('No media response','TimeoutError'));
+        m.timer=setTimeout(m.timeout,waitLimit);
         await first;
         if(this.media!==m)return;
         clearTimeout(m.timer);
         this.position();
+        if(el.paused&&!el.ended)return el.onpause();
         this.pending=false;
         this.playing=true;
         this.failures=[];
@@ -329,7 +343,13 @@
     pulses(onNote) {
       if(!this.media)return super.pulses(onNote);
       if(!this.playing||this.advance())return;
-      const m=this.media,when=this.seconds;
+      const m=this.media,when=this.seconds,now=performance.now();
+      // A stalled byte range after start or seek never rejects play().
+      // Count visible frames only. Re-arm on return from a suspended tab.
+      if(document.hidden||m.previous!==when||now-m.observed>1800)m.progress=now;
+      else if(now-m.progress>waitLimit)return m.timeout();
+      m.previous=when;
+      m.observed=now;
       while(m.index<m.events.length&&m.events[m.index].time<=when) {
         const e=m.events[m.index++];
         if(when-e.time<.25)onNote(e.id,!!e.loop,(when-e.time)*1000,e);

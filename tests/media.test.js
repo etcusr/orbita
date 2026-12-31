@@ -65,6 +65,20 @@ test('unsorted events keep their timing, per-note gates, panning and velocity la
   assert.ok((await mix(skipped, .5, 1)).every(x => !x));
 });
 
+test('a dense loop reuses only the same pitch, dynamic layer and note length', async () => {
+  // Start with a cropped tail to exercise unsorted events and a later
+  // request for a longer piece of the very same waveform.
+  const strike = { ...note, voice: 17, hold: .25 };
+  const audible = [
+    { ...strike, time: 1.18 }, strike, { ...strike, time: .08, hold: .04 },
+    { ...strike, time: .19, velocity: .92 }, { ...strike, time: .21, midi: 65 },
+    { ...strike, time: .46, velocity: .93, hold: .04 }, { ...strike, time: .53, pan: 1 },
+    { ...strike, time: .71, velocity: .95 }
+  ];
+  const repeated = [ ...audible, ...Array(Score.maxLoopNotes).fill({ ...note, velocity: 0 }) ];
+  assert.deepEqual(await mix(repeated, 1.2, .4), await mix(audible, 1.2, .4));
+});
+
 // A narrow-band energy measurement on the stable part of the note.
 function power(pcm, hz) {
   const w = 2 * Math.cos(2 * Math.PI * hz / rate);
