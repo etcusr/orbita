@@ -89,7 +89,7 @@
         b.style.setProperty('--tint',PlanetArt.color(p.id));
         b.innerHTML='<canvas width="112" height="76" aria-hidden="true"></canvas><kbd></kbd>';
         b.lastChild.textContent=OrbitaKeys.layouts[this.layout()][i];
-        PlanetArt.draw(b.firstChild.getContext('2d'),p.id,56,38,p.id===4?25:31,-.71,-.7,0);
+        OrbitaMiniatures.icon(b.firstChild.getContext('2d'),p.id,56,38,p.id===4?25:31);
         b.onclick=()=>this.select(i);
         pads.append(b);
       });

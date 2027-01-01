@@ -23,22 +23,12 @@
   const mmss=t=>Math.floor(t/60)+':'+pad(Math.floor(t%60));
   const labels=(el,text)=>{ el.title=text; el.setAttribute('aria-label',text); };
   const button=(id,name,text)=>'<button type="button" class="square" id="'+id+'" title="'+text+'" aria-label="'+text+'">'+icon(name,18)+'</button>';
-  const screens=new Map();
-  function paint(canvas,score) {
-    const key=OrbitaCovers.key(score);
-    if (canvas.dataset.key===key) return;
+  function paint(canvas,score,full=false,updated) {
+    const key=(full?'full:':'small:')+OrbitaCovers.key(score);
+    if(canvas.dataset.key===key)return;
     canvas.dataset.key=key;
     canvas.dataset.name=score.name;
-    const size=canvas.width, id=size+'·'+key;
-    let art=screens.get(id);
-    if (!art) {
-      art=document.createElement('canvas');
-      art.width=art.height=size;
-      OrbitaCovers.draw(art,score);
-      if (screens.size>=42) screens.delete(screens.keys().next().value);
-      screens.set(id,art);
-    }
-    canvas.getContext('2d').drawImage(art,0,0);
+    OrbitaCovers.draw(canvas,score,!full,updated);
   }
 
   // This is a thumbnail of the actual score. The columns accumulate note
@@ -165,7 +155,7 @@
         $('counter').textContent=r.source==='wave'?'Радио · '+OrbitaComposer.rooms[OrbitaComposer.read(track.id).room].name:
           r.albumName+' · '+pad(r.index+1)+' / '+pad(r.length);
         $('app').style.setProperty('--album',track.colour);
-        paint($('art'),track.score);
+        paint($('art'),track.score,false,()=>this.metadata());
         if (this.station!==track) {
           this.station=track;
           this.fitTitle();
@@ -529,7 +519,7 @@
       this.summary();
       $('q-title').textContent=track.score.name;
       $('q-title').title=track.score.name;
-      paint($('q-art'),track.score);
+      paint($('q-art'),track.score,this.artwork);
       $('q-duration').textContent=mmss(Math.round(R.duration(track)));
       $('q-seek').max=R.duration(track);
       if (!this.active()) {

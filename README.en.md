@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.7
+# Orbita 4.7.1
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
@@ -44,6 +44,8 @@ Press **C** or open **Scenes** above the keys. The default setting, **To music**
 In every scene except Orbits, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo. Reduced motion in the gallery or your device settings suspends automatic transitions.
 
 **Scenes → Graphics** defaults to **Auto**. Orbita measures frame intervals for each scene on your device. If a scene slows down, it simplifies particles and trails first, then lowers the resolution of the moving layer. Detail returns gradually once the frame rate recovers. Try **Smooth** on your phone or select **Detail** for full resolution. These settings leave music, snapshots and exported video unchanged.
+
+On phones, **Auto** uses a single GPU pass for the light and spin of all eight planets. If WebGL is unavailable, the player blends adjacent views from a sheet of prelit planets. The queue opens with ready-made thumbnails for the published albums. Enlarge a cover to render the full artwork.
 
 Press **U** or choose **Scenes → Snapshot** to capture the view without controls or labels. The music keeps playing as you reframe the same instant for a [1920 × 1080 desktop](https://etcusr.github.io/orbita/examples/horizon.png), a [1080 × 1920 phone](https://etcusr.github.io/orbita/examples/observatory.png) or a 1440 × 1440 square. Download the PNG or touch and hold the picture on your phone.
 
@@ -333,6 +335,8 @@ python3 -B scripts/scenes.py --video
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
 - `tests/frames.py` measures frame intervals and JavaScript time on the same passage of Night Line. Pass several HTML paths to compare builds. The default viewport is 390 × 844. Timings reflect the machine running the test.
+- Run `python3 -B tests/frames.py --jitless --profile -s orbits -w 402 -H 637 -d 3` to test Chromium on the host without just-in-time compilation. Add `--cpu` to disable hardware graphics acceleration as well.
+- `python3 -B scripts/scenes.py --materials assets` generates the small planets, sun and asteroids. Run the same script with `--sleeves assets` for album covers or `--backdrop assets` for the WebP copy of the star field. Run `npm run build` after refreshing the assets.
 - `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 38-second film or `--screen` for both player screenshots. Run `python3 -B scripts/scenes.py --limb assets` to regenerate the planetary night side from `scripts/limb.mjs`. The default destination is `.scratch/scenes`.
 
 ### Render the albums

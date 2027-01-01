@@ -503,7 +503,8 @@
         }
       }
       if(effects&&this.view.nebula) dust(c,this.cx,this.cy,this.sunRadius,scale,time,this.pan,this.elevation);
-      OrbitaSun.sun(c,this.cx,this.cy,this.sunRadius,energy,time,effects,flares);
+      const small=OrbitaMiniatures.active(this);
+      OrbitaSun.sun(c,this.cx,this.cy,this.sunRadius,energy,time,effects,flares,small);
       for (let i=0; i<this.score.planets.length; i++) {
         const p=this.score.planets[i], o=this.orbits[i], id=p.id;
         const a=angleAt(p,beat);
@@ -574,6 +575,7 @@
       this.lights.draw(c,positions,now,{cx:this.cx,cy:this.cy,radius:this.sunRadius,scale,mode:this.mode,reduce});
       this.debris.limb(c,this,this.pose.phase,energy);
       if(move)this.debris.encounter(c,this,this.pose.phase,this.detail??1);
+      if(small)OrbitaMiniatures.frame(this,positions,reduce?0:time);
       const labels=[];
       for (const {p,x,y,r,active,muted,color,depth} of [...positions].sort((a,b)=>a.depth-b.depth)) {
         const id=p.id;
@@ -602,7 +604,8 @@
           c.arc(this.cx,this.cy,this.sunRadius,0,tau);
           c.clip('evenodd');
         }
-        PlanetArt.draw(c,id,x,y,r,(this.cx-x)/d,(this.cy-y)/d,reduce?0:time,this.actions.renderSize?false:this.dpr);
+        if(small)OrbitaMiniatures.paint(c,id,x,y,r);
+        else PlanetArt.draw(c,id,x,y,r,(this.cx-x)/d,(this.cy-y)/d,reduce?0:time,this.actions.renderSize?false:this.dpr);
         c.restore();
         if (this.actions.renderSize) continue;
         const btn=this.buttons.get(id);

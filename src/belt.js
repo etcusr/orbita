@@ -440,6 +440,7 @@
     }
     draw(ctx,{x,y,r,time=0,seed=0,lx=-1,ly=0,lz=.16,alpha=1}) {
       if (!(r>0&&alpha>0)) return;
+      if(this.fast&&(!OrbitaMiniatures.image.complete||OrbitaMiniatures.image.naturalWidth))return OrbitaMiniatures.rock(ctx,x,y,r,lx,ly,lz,alpha,seed,time);
       const type=((seed|0)%6+6)%6,serial=hash(seed+74821);
       const turn=((serial&1023)/1024+time*(.016+((serial>>>11)&255)*.000084)*(serial&0x400?1:-1))%1;
       const angle=tau*(serial>>>20)/4096 + time*(serial&0x80000?.052:-.063);

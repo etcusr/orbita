@@ -16,6 +16,7 @@ ap.add_argument('-d','--dpr',type=float,default=3)
 ap.add_argument('--profile',action='store_true')
 ap.add_argument('--quality',choices=['auto','smooth','detail'],default='auto')
 ap.add_argument('--cpu',action='store_true')
+ap.add_argument('--jitless',action='store_true',help='Run without runtime compilation of JavaScript')
 ap.add_argument('--json')
 args=ap.parse_args()
 if args.seconds<1:ap.error('Measure at least one second')
@@ -32,7 +33,7 @@ ready="""profile=>{
     };
   };
   if(profile) {
-    for(const [object,method,key=method] of [[OrbitaLights.prototype,'draw','lights'],[OrbitaSun,'sun'],[OrbitaSky.prototype,'background'],[PlanetArt,'draw','planets'],[window.OrbitaBelt?.prototype||{},'draw','rocks'],[OrbitaSky.prototype,'project']]) time(object,method,key);
+    for(const [object,method,key=method] of [[OrbitaLights.prototype,'draw','lights'],[OrbitaSun,'sun'],[OrbitaSky.prototype,'background'],[PlanetArt,'draw','planets'],[window.OrbitaMiniatures||{},'frame','minis'],[window.OrbitaBelt?.prototype||{},'draw','rocks'],[OrbitaSky.prototype,'project']]) time(object,method,key);
   }
   window.startProbe=sec=>new Promise((res,fail)=>{
     const begin=performance.now(),abort=setTimeout(()=>fail(Error('No frames')),sec*1200+5000);
@@ -50,6 +51,7 @@ ready="""profile=>{
   });
 }"""
 opts=['--mute-audio','--autoplay-policy=no-user-gesture-required']
+if args.jitless:opts+=['--js-flags=--jitless']
 if args.cpu:opts+=['--disable-webgl','--disable-gpu']
 elif sys.platform=='darwin':opts+=['--enable-gpu','--use-angle=metal']
 data=[]

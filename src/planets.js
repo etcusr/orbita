@@ -21,6 +21,7 @@
     ['#88daba', .39, .18, 45, 256, 152, .72, '0f4841 2a7b6e 68b193 8fd8be 9de1cf c5efcd f7f4c9'],
     ['#ed9cb3', -.28, .10, -70, 256, 128, .11, '50233f 813550 af4c6a da7692 f4a3b0 fbc6b5'],
   ].map(([accent, tilt, s, period, w, d, haze, palette]) => ({ accent, tilt, s, period, w, d, haze, palette }));
+  window.OrbitaMiniatures?.register(bodies);
   const cache = new Map(), miniatures = new Map(), materials = new Map();
 
   function random(seed) {
@@ -213,7 +214,7 @@
   // same map synchronously. The larger CPU close-ups use independent maps.
   const moons = new Map();
   function warmMoons() {
-    if (document.hidden) return;
+    if (document.hidden || window.OrbitaMiniatures?.close()) return;
     const until = performance.now() + 3;
     for (const id of [5, 7]) {
       if (materials.has(8 * bodies[id].w + id)) continue;

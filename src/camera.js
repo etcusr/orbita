@@ -224,6 +224,9 @@
     photo() {
       const s=this.sky;
       const frame=OrbitaMovie.exposure(s,this.clock);
+      // Reuse a developed format for this one exposure. Changing back
+      // must recover the same pixels even if the browser switched GPU.
+      const formatsReady=new Map();
       const title=titles[s.scene];
       this.before();
       this.show('Снимок',`<div id="photo">
@@ -255,6 +258,7 @@
         // dialog has reopened for a new snapshot. Keep that preview alive.
         if(event&&dialog.open&&body.isConnected)return;
         revision++;
+        formatsReady.clear();
         release();
         if(this.closePhoto===done)this.closePhoto=null;
         dialog.removeEventListener('close',done);
@@ -274,8 +278,14 @@
         await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
         if(!valid())return;
         try {
-          s.actions.reserve?.();
-          const blob=await frame(w,h);
+          if(!formatsReady.has(kind)){
+            s.actions.reserve?.();
+            formatsReady.set(kind,frame(w,h).catch(error=>{
+              formatsReady.delete(kind);
+              throw error;
+            }));
+          }
+          const blob=await formatsReady.get(kind);
           if(!valid())return;
           release();
           img.src=url=URL.createObjectURL(blob);
@@ -286,6 +296,7 @@
           button.disabled=false;
         } catch {
           if(!valid())return;
+          formatsReady.delete(kind);
           img.hidden=true;
           $('photo-size').textContent='Не удалось подготовить кадр. Попробуйте другой формат.';
         } finally {

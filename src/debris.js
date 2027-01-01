@@ -110,6 +110,7 @@
     layout(s) {
       if(s.view.nebula&&!hemisphere?.complete)ready().then(s.actions.invalidate);
       this.small=s.w<740&&!s.actions.renderSize;
+      this.art.fast=OrbitaMiniatures.active(s);
       if(s.orbits.length<3||!s.view.nebula||this.dust&&this.small===this.dim)return;
       this.dim=this.small;
       this.dust=sheet(this.small);

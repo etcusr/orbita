@@ -753,7 +753,7 @@
   function portrait(canvas,id) {
     const c=canvas.getContext('2d');
     c.clearRect(0,0,canvas.width,canvas.height);
-    PlanetArt.draw(c,id,canvas.width/2,canvas.height/2,id===4?31:37,-.7,-.71,0);
+    OrbitaMiniatures.icon(c,id,canvas.width/2,canvas.height/2,id===4?31:37);
   }
   function updateEditor() {
     const p=selected();
@@ -901,7 +901,7 @@
         row.innerHTML='<button><kbd></kbd><canvas width="104" height="72" aria-hidden="true"></canvas><b></b><small></small></button><button class="square">'+icon('tune',18)+'</button>';
         const name=OrbitaKeys.layouts[keys.layout][i];
         row.querySelector('kbd').textContent=name;
-        PlanetArt.draw(row.querySelector('canvas').getContext('2d'),p.id,52,36,p.id===4?24:29,-.72,-.69,0);
+        OrbitaMiniatures.icon(row.querySelector('canvas').getContext('2d'),p.id,52,36,p.id===4?24:29);
         row.querySelector('b').textContent=p.name;
         row.querySelector('small').textContent=S.noteLabel(score,p)+' · '+S.voices[p.voice];
         row.firstChild.onclick=()=>perform(p);

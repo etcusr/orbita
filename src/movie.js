@@ -11,7 +11,7 @@
   let image;
   async function artwork() {
     if (!image) {
-      const match=document.getElementById('theme').textContent.match(/url\((data:image\/png;base64,[A-Za-z0-9+/=]+)\)/);
+      const match=document.getElementById('theme').textContent.match(/url\((data:image\/(?:webp|png);base64,[A-Za-z0-9+/=]+)\)/);
       if (!match) throw new Error('В сборке отсутствует звёздное небо');
       image=new Image();
       image.src=match[1];

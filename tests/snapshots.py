@@ -96,6 +96,14 @@ def close(p,key='u'):
 
 
 def shutter(p,kind):
+    p.evaluate("""()=>{
+        const expose=OrbitaMovie.exposure;
+        window.formats=[];
+        OrbitaMovie.exposure=(...args)=>{
+            const render=expose(...args);
+            return (w,h)=>{formats.push([w,h]);return render(w,h);};
+        };
+    }""")
     p.keyboard.press('u')
     first=download(p,kind)
     before=float(p.input_value('#seek'))
@@ -105,6 +113,7 @@ def shutter(p,kind):
     p.click('[data-photo="'+kind+'"]')
     last=download(p,kind)
     assert first==last, (len(first),len(last))
+    assert sorted(p.evaluate('formats'))==sorted(list(size) for size in SIZES.values())
     assert float(p.input_value('#seek'))>before
     close(p)
 

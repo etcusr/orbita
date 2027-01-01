@@ -312,10 +312,13 @@
   }
 
   let map,wind,loops,flare;
-  function sun(c,x,y,r,pulse,time=0,effects=true,flares=[]) {
+  function sun(c,x,y,r,pulse,time=0,effects=true,flares=[],small=false) {
     if(r<=0)return;
-    map??=plasma();
-    wind??=corona();
+    const thumbnail=small&&OrbitaMiniatures.image;
+    if(!small){
+      map??=plasma();
+      wind??=corona();
+    }
     loops??=[357,8821,4379,1530].map(loop);
     if(!effects)time=pulse=0;
     c.save();
@@ -334,7 +337,8 @@
     c.rotate(time*.023+.027*Math.sin(time*.49));
     const s=radius*(4+.12*pulse);
     c.globalAlpha=.78+.12*pulse;
-    c.drawImage(wind,-s,-s,2*s,2*s);
+    if(!small)c.drawImage(wind,-s,-s,2*s,2*s);
+    else if(thumbnail.naturalWidth)c.drawImage(thumbnail,0,336,432,432,-s,-s,2*s,2*s);
     c.restore();
     prominences(c,loops,radius,time,pulse);
     c.globalCompositeOperation='source-over';
@@ -343,7 +347,17 @@
     const {a,b}=c.getTransform();
     const pixels=r*Math.hypot(a,b);
     const d=pixels<=48?112:pixels<=84?192:288;
-    c.drawImage(rotate(map,d,time),-radius,-radius,2*radius,2*radius);
+    if(!small)c.drawImage(rotate(map,d,time),-radius,-radius,2*radius,2*radius);
+    else if(thumbnail.naturalWidth) {
+      c.save();
+      const f=time/18,frame=Math.floor(f),p=f-frame;
+      c.rotate(.05*Math.sin(time*.19));
+      for(const index of [frame,(frame+1)%3]){
+        c.drawImage(thumbnail,440+(index%3)*192,336,192,192,-radius,-radius,2*radius,2*radius);
+        c.globalAlpha=p*p*(3-2*p);
+      }
+      c.restore();
+    }
     c.globalCompositeOperation='lighter';
     c.rotate(.21+.011*time);
     for(const [a,intensity] of [[-.7,.76],[2.76,.66],[.51,.35]]){

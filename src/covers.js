@@ -2991,13 +2991,53 @@
   }
 
 
+  // Print the original covers once at build time for lists and the compact
+  // player. Work out the slots by stable track ID, not by translated name.
+  // Large artwork, the PNG download and all broadcasts are still painted.
+  const cards=new Map(),pending=new WeakMap();
+  const ids=/* print order */[];
+  let sheet;
+  if(ids.length) {
+    for(const [i,id] of ids.entries())cards.set(key(root.OrbitaRadio.find(id).score),i);
+    sheet=new Image();
+    sheet.src='/* small print */';
+  }
+  function thumbnail(canvas,score,updated) {
+    const i=cards.get(key(score));
+    if(i===undefined)return false;
+    const finish=()=>{
+      if(sheet.naturalWidth) {
+        const c=canvas.getContext('2d');
+        c.imageSmoothingQuality='high';
+        c.drawImage(sheet,(i%5)*192,Math.floor(i/5)*192,192,192,0,0,canvas.width,canvas.height);
+      }else draw(canvas,score,false);
+    };
+    if(sheet.complete)finish();
+    else {
+      const waiting=()=>{
+        sheet.removeEventListener('load',waiting);
+        sheet.removeEventListener('error',waiting);
+        if(pending.get(canvas)!==waiting)return;
+        pending.delete(canvas);
+        finish();
+        updated?.();
+      };
+      pending.set(canvas,waiting);
+      sheet.addEventListener('load',waiting);
+      sheet.addEventListener('error',waiting);
+    }
+    return true;
+  }
+
   // Supersample list thumbnails, retaining only a bounded set of cover
   // surfaces. Selection changes and player refreshes then cost one blit.
   const cache=new Map();
   let pixels=0;
-  function draw(canvas,score) {
+  function draw(canvas,score,compact=canvas.width<=224,updated) {
+    pending.delete(canvas);
+    if(compact&&sheet&&thumbnail(canvas,score,updated))return canvas;
     const name=title(score);
-    const size=canvas.width<=96?128:canvas.width<=(hasSeed(score)?224:160)?224:512;
+    const size=canvas.width<=96?128:compact?224:512;
     const slot=size+'_'+key(score);
     let entry=cache.get(slot);
     if(entry) {

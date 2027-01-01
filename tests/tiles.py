@@ -1,0 +1,87 @@
+"""Thumb sheets and GPU/Canvas lighting are local and follow the current track."""
+import sys
+from browser import ROOT, open_test, ERRORS, NETWORK
+from playwright.sync_api import sync_playwright
+
+PROBE=r"""async () => {
+    const by=id=>document.getElementById(id);
+    const M=OrbitaMiniatures;
+    const assert=(ok,message)=>{if(!ok)throw Error(message);};
+    assert(await M.ready,'maps');
+    const icon=document.createElement('canvas');
+    icon.width=icon.height=192;
+    const ctx=icon.getContext('2d',{willReadFrequently:true});
+    const pixels=()=>ctx.getImageData(0,0,192,192).data;
+    const art=by('art');
+    const order=window.order;
+    const slots=new Set(),covers=new Set();
+    for(const id of order) {
+        const {score}=OrbitaRadio.find(id);
+        const key=OrbitaCovers.key(score);
+        slots.add(key);
+        OrbitaCovers.draw(icon,score);
+        const bitmap=icon.toDataURL();
+        covers.add(bitmap);
+        if(id===order[0])assert(bitmap===art.toDataURL(),'initial cover does not match');
+    }
+    assert(slots.size===order.length&&covers.size===order.length,'cover slots');
+    const keys=Array.from(document.querySelectorAll('#pads canvas'));
+    assert(keys.length===8&&new Set(keys.map(k=>k.toDataURL())).size===8,'keyboard artwork');
+    const points=Array.from({length:8},(_,id)=>({p:{id},x:70,y:50}));
+    const sky={cx:120,cy:50,actions:{invalidate(){}}};
+    const shot=()=>{
+        ctx.clearRect(0,0,192,192);
+        M.frame(sky,points,1.9);
+        let active=0,front=0,back=0;
+        for(let i=0;i<8;i++){
+            const x=24+(i%4)*48,y=48+96*(i>>2);
+            M.paint(ctx,i,x,y,i===4?10:17);
+        }
+        const data=pixels();
+        for(let y=0;y<192;y++)for(let x=0;x<192;x++){
+            const i=4*(x+y*192),v=data[i]+data[i+1]+data[i+2];
+            if(data[i+3]>245)active++;
+            if(x%48>=24)front+=v;
+            else back+=v;
+        }
+        assert(active>5700&&active<7600,'missing disks or opaque background '+active);
+        return (front-back)/(front+back);
+    };
+    const f=shot();
+    sky.cx=20;
+    const b=shot();
+    assert(f>.16&&b<-.16,'illumination '+f+' '+b);
+    const outgoing=by('art').toDataURL();
+    by('next').click();
+    OrbitaCovers.draw(icon,OrbitaRadio.find(order[1]).score);
+    assert(outgoing!==by('art').toDataURL()&&icon.toDataURL()===by('art').toDataURL(),'skip cover');
+    by('sleeve').click();
+    const large=by('q-art'),preview=large.toDataURL();
+    by('q-view').click();
+    assert(large.width===512&&large.toDataURL()!==preview,'cover should be re-rendered at full resolution');
+    const full=large.toDataURL();
+    by('q-view').click();
+    by('q-view').click();
+    assert(large.toDataURL()===full,'repeated cover');
+    return [slots.size,keys.length,Math.round(f*100),Math.round(b*100)];
+}"""
+
+def exercise(browser,lang,mode):
+    with browser.new_context(offline=True,has_touch=True,is_mobile=True,device_scale_factor=3,
+                             viewport=dict(width=402,height=637)) as c:
+        p=open_test(c,(ROOT/lang/'index.html').as_uri()+'?auto=off&audio=player#night')
+        order=(ROOT/'assets/sleeves.txt').read_text().split()
+        p.evaluate('ids=>{window.order=ids}',order)
+        assert len(order)==len(set(order))==30
+        result=p.evaluate(PROBE)
+        print(mode,lang or 'ru','unique covers, keyboard and directional light',result,flush=True)
+
+if __name__=='__main__':
+    args=['--mute-audio','--autoplay-policy=user-gesture-required']
+    gpu=['--enable-gpu','--use-angle=metal'] if sys.platform=='darwin' else []
+    with sync_playwright() as pw:
+        for mode,extra in [('accelerated',gpu),('fallback',['--disable-webgl','--js-flags=--jitless'])]:
+            with pw.chromium.launch(args=args+extra) as b:
+                for edition in ['', 'en']:
+                    exercise(b,edition,mode)
+    assert not ERRORS and not NETWORK,(ERRORS,NETWORK)

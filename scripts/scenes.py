@@ -116,12 +116,62 @@ def globe(browser, folder):
         print(dest,dest.stat().st_size)
 
 
-def generate(folder, video, screen=False, limb=False):
+def materials(browser, folder):
+    """Make the live miniature sheet directly from the full-size renderer."""
+    page=browser.new_page(offline=True)
+    for name in ['sun','belt','planets']:
+        code=(ROOT/'src'/(name+'.js')).read_text()
+        if name=='sun':
+            code=code.replace('window.OrbitaSun=', 'window.sunLayers={corona,plasma,rotate};window.OrbitaSun=')
+        if name=='planets':
+            code=code.replace('window.PlanetArt =', 'window.materials={texture,bodies};window.PlanetArt =')
+        page.add_script_tag(content=code)
+    with page.expect_download() as job:
+        page.evaluate((ROOT/'scripts/materials.js').read_text())
+    dest=folder/'materials.webp'
+    job.value.save_as(dest)
+    print(dest,dest.stat().st_size)
+
+
+def sleeves(browser, folder):
+    """Render the queue thumbnails with the same paint functions as the PNGs."""
+    page=browser.new_page(offline=True)
+    for name in ['score','arrange','night','standard','album','composer','radio','covers']:
+        page.add_script_tag(path=str(ROOT/'src'/(name+'.js')))
+    with page.expect_download() as job:
+        ids=page.evaluate((ROOT/'scripts/sleeves.js').read_text())
+    dest=folder/'sleeves.webp'
+    job.value.save_as(dest)
+    (folder/'sleeves.txt').write_text(' '.join(ids)+'\n')
+    print(dest,dest.stat().st_size)
+
+
+def backdrop(browser, folder):
+    """Re-encode the star field without changing resolution or composition."""
+    page=browser.new_page(offline=True)
+    page.set_content('<input type=file>')
+    page.set_input_files('input',str(ROOT/'assets'/'sky.png'))
+    with page.expect_download() as job:
+        result=page.evaluate((ROOT/'scripts/backdrop.js').read_text(),.94)
+    if result['miss'] or result['luma']<45:
+        raise ValueError('Check sky detail',result)
+    dest=folder/'sky.webp'
+    job.value.save_as(dest)
+    print(dest,result)
+
+
+def generate(folder, video, screen=False, limb=False, sheet=False, covers=False, sky=False):
     folder.mkdir(exist_ok=True,parents=True)
     flags=['--mute-audio']
     if sys.platform=='darwin':
         flags.extend(['--use-angle=metal','--enable-gpu'])
     with sync_playwright() as pw, pw.chromium.launch(args=flags) as browser:
+        if sky:
+            return backdrop(browser, folder)
+        if covers:
+            return sleeves(browser, folder)
+        if sheet:
+            return materials(browser, folder)
         if limb:
             return globe(browser, folder)
         if screen:
@@ -153,5 +203,8 @@ if __name__ == '__main__':
     kind.add_argument('--video', action='store_true')
     kind.add_argument('--screen', action='store_true')
     kind.add_argument('--limb', action='store_true')
+    kind.add_argument('--materials', action='store_true')
+    kind.add_argument('--sleeves', action='store_true')
+    kind.add_argument('--backdrop', action='store_true')
     args=parser.parse_args()
-    generate(args.folder,args.video,args.screen,args.limb)
+    generate(args.folder,args.video,args.screen,args.limb,args.materials,args.sleeves,args.backdrop)

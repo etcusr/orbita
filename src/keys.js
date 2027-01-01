@@ -119,7 +119,7 @@
           btn.dataset.index=i;
           btn.style.setProperty('--tint',PlanetArt.color(p.id));
           btn.innerHTML='<kbd></kbd><canvas aria-hidden="true" width="104" height="72"></canvas><span class="pad-name"></span><small></small>';
-          PlanetArt.draw(btn.querySelector('canvas').getContext('2d'),p.id,52,36,p.id===4?24:29,-.72,-.69,0);
+          OrbitaMiniatures.icon(btn.querySelector('canvas').getContext('2d'),p.id,52,36,p.id===4?24:29);
           this.keys.set(p.id,btn);
           this.el.append(btn);
         }
