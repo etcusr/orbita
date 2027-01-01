@@ -126,3 +126,26 @@ test('Close-ups also work without WebGL, stay periodic and preserve the original
     assert.deepEqual(render(id,1,0)[0].data,miniature.data);
   }
 });
+
+test('The isolated planet worker transfers exactly the fallback materials and no score', () => {
+  const {factory, args}=window.PlanetArt.materials;
+  const [inner,outer,palettes]=args();
+  assert.equal(palettes.length,8);
+  const Relief=vm.runInNewContext('('+factory+')()');
+  const relief=new Relief();
+  relief.build(inner, outer, palettes);
+  const transfer=[], tiles=relief.tiles(transfer);
+  assert.deepEqual(Object.keys(tiles),['volume','ice','colors','pits']);
+  assert.deepEqual(transfer.map(x=>x.byteLength),[32**3*4,1024*4,1024*8*3,1280*640*2]);
+  const received=structuredClone(tiles,{transfer});
+  assert.ok(transfer.every(x=>x.byteLength===0));
+  const local=factory();
+  assert.deepEqual(received.volume,local.atmosphere());
+  assert.deepEqual(received.ice,local.iceProfile(inner,outer));
+  assert.deepEqual(received.pits,local.impacts(1280));
+  for (const [i,palette] of palettes.entries()){
+    const colors=new Uint8Array(local.math.ramp(palette));
+    assert.deepEqual(received.colors.subarray(i*3072,(i+1)*3072),colors);
+  }
+  assert.ok(received.pits.some(value=>value<60)&&received.pits.some(value=>value>156));
+});

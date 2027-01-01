@@ -40,6 +40,30 @@ def at(page,seconds):
     wait_until(page,"t=>Number(document.getElementById('seek').value)>t",seconds)
 
 
+def per_track(browser):
+    with browser.new_context(offline=True,reduced_motion='no-preference') as ctx:
+        p=ctx.new_page()
+        p.on('pageerror',lambda e:ERRORS.append(str(e)))
+        p.goto(LOCAL+'?scene=galaxy&auto=track#classic')
+        playback(p,True)
+        scene(p,'galaxy')
+        p.evaluate("""()=>{
+          const prepare=OrbitaScene.prototype.prepare;
+          OrbitaScene.prototype.prepare=function(name){
+            if(name==='planet'&&this.scene==='galaxy')window.ahead=true;
+            return prepare.call(this,name);
+          };
+        }""")
+        end=float(p.get_attribute('#seek','max'))
+        seek(p,end-6)
+        wait_until(p,'()=>window.ahead')
+        scene(p,'galaxy')
+        seek(p,end-.6)
+        scene(p,'planet')
+        assert cycle(p)=='track'
+        print('One camera per song prepares the next world before the downbeat',flush=True)
+
+
 def by_hand(b):
     with b.new_context(offline=True,viewport=dict(width=390,height=844),is_mobile=True,
                        has_touch=True,reduced_motion='no-preference') as ctx:
@@ -138,6 +162,7 @@ if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=no-user-gesture-required']
     with sync_playwright() as pw,pw.chromium.launch(args=args) as b:
         defaults(b)
+        per_track(b)
         radio(b)
         by_hand(b)
     assert not NETWORK and not ERRORS,(ERRORS,NETWORK)

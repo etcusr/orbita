@@ -76,7 +76,15 @@
       if(name!==this.scene&&this.scenery.job&&this.scenery.job.view===this.renderers.get(this.scene))return false;
       const h=this.alternate?this.h:this.full;
       const size=types[name].staticSize?[1,1,1]:[this.w,h,this.density(name,this.w,h)];
-      return this.scenery.prepare(this.renderer(name),size);
+      const view=this.renderer(name);
+      view.preflight?.(this.w,h,this.density(name,this.w,h));
+      return this.scenery.prepare(view,size);
+    }
+    poster() {
+      // The gallery shows Atlas. Avoid briefly showing rings when a
+      // direct link selects a different world.
+      if(this.scene==='planet'&&this.planet!==4)return null;
+      return this.scenery.poster(this.scene);
     }
     graphics(mode) {
       this.quality.choose(mode);
@@ -280,7 +288,7 @@
         if(this.prepare(this.scene)) {
           if(this.fade&&!reduce)this.blend(now,true);
           else {
-            this.preview=this.scenery.poster(this.scene);
+            this.preview=this.poster();
             if(this.preview) {
               const {naturalWidth:x,naturalHeight:y}=this.preview;
               const k=Math.max(w/x,h/y);
@@ -293,7 +301,7 @@
         // A fast worker may finish before the first image decode callback.
         // In that case the first shader link can still be in flight.
         const opening=!this.painted&&!this.fade&&!reduce&&!!this.scenery;
-        if(opening&&types[this.scene].factory)this.preview??=this.scenery.poster(this.scene);
+        if(opening&&types[this.scene].factory)this.preview??=this.poster();
         if(this.preview) {
           if(!reduce){
             this.endFade();

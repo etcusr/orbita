@@ -126,7 +126,7 @@
       $('scenes').style.setProperty('--shot',String(step/200));
     }
     tick(beat) {
-      if(!this.enabled||!this.clock.playing||this.period==='track')return;
+      if(!this.enabled||!this.clock.playing)return;
       if(!this.ready) {this.waiting=true;return;}
       // A scrub, a background tab or an open editor never leads to a burst
       // of catch-up transitions. Pick up at the next unhurried downbeat.
@@ -141,7 +141,8 @@
       const end=this.cuts[this.at]??this.last.beats;
       if(end>beat&&end-beat<this.last.score.bpm*2/15&&!this.sky.fade)
         this.sky.prepare(names[(names.indexOf(this.sky.scene)+1)%names.length]);
-      this.meter((beat-this.start)/Math.max(1,end-this.start));
+      // A track has no intermediate cues, but its final cut still gets a preload.
+      if(this.period!=='track')this.meter((beat-this.start)/Math.max(1,end-this.start));
     }
     travel() {
       const s=this.sky, name=names[(names.indexOf(s.scene)+1)%names.length];

@@ -52,7 +52,7 @@
         float nz=s*p.y+c*z;
         float lon=fract(.5+atan(p.x,nz)/tau+sun.z);
         float lat=clamp(.5+2.*asin(clamp(ny,-1.,1.))/tau,0.,1.);
-        vec2 st=(floor(uv)+vec2(.002+.996*lon,.004+.992*lat))*vec2(.25,1./12.);
+        vec2 st=(floor(uv)+vec2(.002+.996*lon,.004+.992*lat))*vec2(.25,.5);
         vec3 base=textureLod(maps,st,0.).rgb;
         float incidence=dot(vec3(p,z),light);
         float day=smoothstep(-.21,.18,incidence);
@@ -85,7 +85,7 @@
         paint=mix(paint,vec4(color,1.),clamp(a,0.,1.));
       }
     }`;
-  function renderer(bodies,refresh) {
+  function renderer(bodies) {
     const canvas=document.createElement('canvas');
     canvas.width=tile*4;canvas.height=tile*2;
     const gl=canvas.getContext('webgl2',{alpha:true,antialias:false,depth:false,
@@ -115,15 +115,14 @@
     gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+    gl.flush();
     const until=performance.now()+1400;
     let location=null,scheduled=false;
-    const next=()=>{scheduled=false;refresh();};
-    return lights=>{
+    return (lights,refresh)=>{
       if(gl.isContextLost())return null;
       if(!location){
         if(parallel&&!gl.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR)&&performance.now()<until){
-          if(!scheduled){scheduled=true;requestAnimationFrame(next);}
+          if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;refresh();});}
           return null;
         }
         if(!gl.getProgramParameter(p,gl.LINK_STATUS)){
@@ -131,6 +130,13 @@
           gl.getExtension('WEBGL_lose_context')?.loseContext();
           throw Error('Miniatures: '+log);
         }
+        // Only the first two rows contain globe maps. A canvas-to-GL
+        // upload avoids a synchronous decode of the full sprite sheet.
+        const maps=document.createElement('canvas');
+        maps.width=1024;maps.height=256;
+        maps.getContext('2d',{alpha:false}).drawImage(image,0,0);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,maps);
+        maps.width=maps.height=1;
         gl.useProgram(p);
         gl.uniform4fv(gl.getUniformLocation(p,'axes[0]'),bodies.flatMap(b=>
           [b.s,b.haze,Math.cos(b.tilt),Math.sin(b.tilt)]));
@@ -145,6 +151,11 @@
   }
 
   let gpu,copy,bodies;
+  function warm(){
+    if(gpu!==undefined||!bodies)return;
+    try {gpu=renderer(bodies);}
+    catch(error){gpu=null;console.warn('Using the miniature sheet',error);}
+  }
   const lights=new Float32Array(24);
   const close=()=>root.matchMedia?.('(pointer:coarse)').matches||root.innerWidth<=830;
   function active(s) {
@@ -183,8 +194,8 @@
       lights[id*3+2]=(time/bodies[id].period)%1;
     }
     try{
-      if(gpu===undefined)gpu=renderer(bodies,s.actions.invalidate);
-      const canvas=gpu?.(lights);
+      if(gpu===undefined)warm();
+      const canvas=gpu?.(lights,s.actions.invalidate);
       if(canvas){
         copy.globalCompositeOperation='copy';
         copy.drawImage(canvas,0,0);
@@ -226,6 +237,6 @@
     c.drawImage(image,sx,sy,d,d,-r,-r,2*r,2*r);
     c.restore();
   }
-  root.OrbitaMiniatures={active,ready,image,frame,paint,icon,rock,close,
+  root.OrbitaMiniatures={active,ready,image,frame,paint,icon,rock,close,warm,
     register:entries=>{bodies=entries;}};
 })(window);

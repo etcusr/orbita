@@ -1432,6 +1432,8 @@
   setLights(read('lights','constellation'));
   setView(read('view'),true);
   camera.init();
+  // Link the small moons before the first fly-by queues work on the GPU.
+  if (sky.scene==='galaxy' && OrbitaMiniatures.active(sky)) OrbitaMiniatures.warm();
   updateVolume(volume);
   updatePlayer();
   const startAt=radio.position;

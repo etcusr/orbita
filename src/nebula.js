@@ -119,6 +119,9 @@
     mask.putImageData(frame,0,0);
     return mask.canvas;
   }
+  function prime() {
+    if(atlas?.width)masks[1]??=maskFor(fullWidth);
+  }
   function tint(key,orbits) {
     const w=fullWidth,h=fullHeight,side=orbits?0:1,x=side*w;
     const alpha=masks[side]??=maskFor(x);
@@ -151,11 +154,16 @@
   const layers='/* nebula layers */';
   if(root.document&&root.Image&&layers.startsWith('data:')){
     atlas=new Image();
-    atlas.onload=announce;
+    atlas.onload=()=>{
+      announce();
+      // Retain a single decoded source for both the CPU mask and GPU
+      // colour passes, even if the first close-up is minutes later.
+      root.createImageBitmap?.(atlas).then(bitmap=>{atlas=bitmap;}).catch(()=>{});
+    };
     atlas.onerror=()=>{atlas=null;warm();};
     atlas.src=layers;
   }
-  function ready() {return !!(density||atlas?.naturalWidth);}
+  function ready() {return !!(density||atlas?.width);}
 
   function develop(until) {
     pending??=cloud();
@@ -188,7 +196,7 @@
     const quick=(live||!!atlas)&&!ready();
     const id=key+(orbits?palettes.length:0)+(quick?2*palettes.length:0);
     if(cache.has(id))return cache.get(id);
-    if(atlas?.naturalWidth)return remember(id,tint(key,orbits));
+    if(atlas?.width)return remember(id,tint(key,orbits));
     const width=quick?fullWidth/16:fullWidth,height=quick?fullHeight/16:fullHeight;
     if(!density&&!quick)develop();
     const field=quick?(previewDensity??=cloud(width,height)()):density;
@@ -274,6 +282,6 @@
     stars(ctx,w,h,key,orbits);
     ctx.restore();
   }
-  root.OrbitaNebula={draw,palette,ready,
+  root.OrbitaNebula={draw,palette,ready,prime,
     notify(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 })(globalThis);

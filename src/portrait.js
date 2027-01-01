@@ -190,7 +190,25 @@
   }
 
 
+  // Lighting, camera motion and the chosen world remain live. Only the
+  // shared relief, cloud noise and colour tables travel from the worker.
+  const baked=[1,1,1];
   class Portrait {
+    static factory=PlanetArt.materials.factory;
+    static staticSize=true;
+    get size() {return PlanetArt.materials.ready()?baked:null;}
+    preflight(w,h,ratio) {
+      if(this.started||PlanetArt.materials.ready())return;
+      this.started=true;
+      OrbitaNebula.prime();
+      // One viewport for either a globe or the wider rings, including
+      // the automatic camera's approach during this musical phrase.
+      const pixels=r=>min(1280,max(224,Math.ceil(r*ratio*1.09/16)*32));
+      const sphere=pixels(min(w*.348,h*.376)),ring=pixels(min(w*.207,h*.338));
+      PlanetArt.materials.reserve(2*Math.ceil(max(.56*sphere,1.11*ring)),2*Math.ceil(.56*sphere));
+    }
+    bakeArgs() {return PlanetArt.materials.args();}
+    install(maps) {PlanetArt.materials.install(maps);}
     prepare(f,id) {
       const quick=!f.fixed&&!f.reduce&&OrbitaNebula.ready&&!OrbitaNebula.ready();
       const key=id+':'+Math.round(f.w)+':'+Math.round(f.h)+':'+f.dpr+(quick?':quick':'');

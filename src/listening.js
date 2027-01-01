@@ -252,6 +252,8 @@
     media() {
       if (!navigator.mediaSession || !window.MediaMetadata) return;
       this.session=navigator.mediaSession;
+      // This small cover is read for OS media controls on every song.
+      $('art').getContext('2d',{willReadFrequently:true});
       const set=(name,fn)=>{try {this.session.setActionHandler(name,fn);} catch {}};
       const ready=()=>this.active()&&!document.body.classList.contains('echoing');
       set('play',()=>{if (ready()&&!this.live) this.play();});

@@ -3,11 +3,8 @@
    direction all use the same local coordinates (+z points at the viewer). */
 (() => {
   'use strict';
-  const TAU = 2 * Math.PI;
-  const clamp = v => Math.max(0, Math.min(1, v));
-  const mix = (a, b, t) => a + (b - a) * t;
-  const ease = t => t * t * (3 - 2 * t);
-  const smooth = (a, b, value) => ease(clamp((value - a) / (b - a)));
+  const Relief = reliefFactory();
+  const { TAU, clamp, ease, smooth, mix, random, ramp } = Relief.math;
 
   // Accent, pole tilt, projected flattening of the equator, spin period,
   // texture resolution, sprite resolution, atmospheric scatter, and albedo.
@@ -24,12 +21,6 @@
   window.OrbitaMiniatures?.register(bodies);
   const cache = new Map(), miniatures = new Map(), materials = new Map();
 
-  function random(seed) {
-    return () => {
-      seed = Math.imul(1664525, seed) + 1013904223 >>> 0;
-      return seed / 4294967296;
-    };
-  }
   const lattice = Float32Array.from({ length: 65536 }, random(4431));
   // Wrap the first axis to make a seamless map. sx is a power of two.
   function noise(x, y, sx, sy, salt) {
@@ -49,20 +40,6 @@
   function field(x, y, sx, sy, salt) {
     return noise(x, y, sx, sy, salt) + .55 * noise(x, y, 2 * sx, 2 * sy, salt + 19)
       + .3 * noise(x, y, 4 * sx, 4 * sy, salt + 117) + .16 * noise(x, y, 8 * sx, 8 * sy, salt + 307);
-  }
-
-  function ramp(hex) {
-    const stops = hex.split(' ').map(str => parseInt(str, 16));
-    const values = new Float32Array(1024 * 3);
-    for (let i = 0; i < 1024; i++) {
-      const t = i / 1023 * (stops.length - 1);
-      const n = Math.min(t | 0, stops.length - 2);
-      for (let c = 0; c < 3; c++) {
-        const shift = 16 - 8 * c;
-        values[i * 3 + c] = mix((stops[n] >> shift) & 255, (stops[n + 1] >> shift) & 255, t - n);
-      }
-    }
-    return values;
   }
 
   function* craters(kind, w, heights, albedo) {
@@ -529,75 +506,129 @@
   // A close view uses the same axis, phase, palette and ring plane as the
   // miniature. Bake one seamless world map per body. Only its projection
   // and lighting need to change while the camera and planet are moving.
-  function impacts(width) {
-    const rng = random(6973);
-    const height = width / 2;
-    const pixels = new Uint8ClampedArray(width * height * 2);
-    pixels.fill(128);
-    // Impact basins and their smaller satellites at several longitudes.
-    const debris = new Float32Array(64);
-    const basins = [[.211, .478, .032], [.17, .243, .017], [.137, .694, .015], [.895, .601, .036],
-      [.513, .524, .026], [.426, .331, .013], [.643, .326, .026], [.732, .659, .019]];
-    for (let i = 0; i < 4200; i++) {
-      const [x0p, y0p, radius] = basins[i] || [rng(), .5 + .31 * Math.asin(1.86 * rng() - .93),
-        .035 / (i + 1) ** .46 * (.69 + .5 * rng())];
-      const r = width * radius, cx = x0p * width, cy = y0p * height;
-      const stretch = Math.sin(Math.PI * cy / height);
-      const depth = 19 * Math.min(4.5, (r * 155 / width) ** .76);
-      const age = rng(), limit = (r < 3.5 ? 1.54 : 1.51 + 1.48 * age) * r;
-      for (let j = 0; j < debris.length; j++) debris[j] = rng();
-      const y1 = Math.min(height, cy + limit);
-      const rim = .54 + .12 * age, bound = limit / r, scale = smooth(5, 25, r);
-      // Scan the ellipse itself. Avoid evaluating both smoothstep
-      // shoulders on samples that lie on just one side of the rim.
-      for (let y = Math.max(0, Math.floor(cy - limit)); y < y1; y++) {
-        const v = (y - cy) / r;
-        if (v * v >= bound * bound) continue;
-        const span = Math.sqrt(bound * bound - v * v) * r / stretch;
-        for (let x = Math.ceil(cx - span); x < cx + span; x++) {
-          const u = (x - cx) * stretch / r;
-          const d = Math.sqrt(u * u + v * v);
-          const p = 2 * (y * width + (x + width) % width);
-          let light = 0;
-          if (d < 1.41) {
-            const wall = d <= .75 ? 0 : d < .99 ? ease((d - .75) / .24) : d <= 1 ? 1 : 1 - ease((d - 1) / .41);
-            const bowl = d <= rim ? 1 : d < .96 ? 1 - ease((d - rim) / (.96 - rim)) : 0;
-            const peak = scale && d < .263 ? scale * (1 - smooth(.038, .263, d)) : 0;
-            pixels[p] += depth * (.47 * wall - bowl + .55 * peak);
-            light = 38 * wall - 17 * bowl + 22 * peak;
-          }
-          if (d > .93) {
-            const ejecta = (d <= 1 ? 1 : 1 - ease((d - 1) * .5)) * (d >= 1.06 ? 1 : ease((d - .93) / .13));
-            const ray = debris[(Math.atan2(u, v) / TAU * 64 + 64) & 63];
-            light += 68 * ejecta * ray * ray * age;
-          }
-          pixels[p + 1] += light;
+  // The worker and the synchronous path share the very same material
+  // functions. Nothing here needs a WebGL context, a score or a DOM.
+  function reliefFactory() {
+    const TAU = 2 * Math.PI;
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const mix = (a, b, t) => a + (b - a) * t;
+    const ease = t => t * t * (3 - 2 * t);
+    const smooth = (a, b, value) => ease(clamp((value - a) / (b - a)));
+
+    function random(seed) {
+      return () => {
+        seed = Math.imul(1664525, seed) + 1013904223 >>> 0;
+        return seed / 4294967296;
+      };
+    }
+    function ramp(hex) {
+      const stops = hex.split(' ').map(str => parseInt(str, 16));
+      const values = new Float32Array(1024 * 3);
+      for (let i = 0; i < 1024; i++) {
+        const t = i / 1023 * (stops.length - 1);
+        const n = Math.min(t | 0, stops.length - 2);
+        for (let c = 0; c < 3; c++) {
+          const shift = 16 - 8 * c;
+          values[i * 3 + c] = mix((stops[n] >> shift) & 255, (stops[n + 1] >> shift) & 255, t - n);
         }
       }
+      return values;
     }
-    return new Uint8Array(pixels.buffer);
+
+    function impacts(width) {
+      const rng = random(6973);
+      const height = width / 2;
+      const pixels = new Uint8ClampedArray(width * height * 2);
+      pixels.fill(128);
+      // Impact basins and their smaller satellites at several longitudes.
+      const debris = new Float32Array(64);
+      const basins = [[.211, .478, .032], [.17, .243, .017], [.137, .694, .015], [.895, .601, .036],
+        [.513, .524, .026], [.426, .331, .013], [.643, .326, .026], [.732, .659, .019]];
+      for (let i = 0; i < 4200; i++) {
+        const [x0p, y0p, radius] = basins[i] || [rng(), .5 + .31 * Math.asin(1.86 * rng() - .93),
+          .035 / (i + 1) ** .46 * (.69 + .5 * rng())];
+        const r = width * radius, cx = x0p * width, cy = y0p * height;
+        const stretch = Math.sin(Math.PI * cy / height);
+        const depth = 19 * Math.min(4.5, (r * 155 / width) ** .76);
+        const age = rng(), limit = (r < 3.5 ? 1.54 : 1.51 + 1.48 * age) * r;
+        for (let j = 0; j < debris.length; j++) debris[j] = rng();
+        const y1 = Math.min(height, cy + limit);
+        const rim = .54 + .12 * age, bound = limit / r, scale = smooth(5, 25, r);
+        // Scan the ellipse itself. Avoid evaluating both smoothstep
+        // shoulders on samples that lie on just one side of the rim.
+        for (let y = Math.max(0, Math.floor(cy - limit)); y < y1; y++) {
+          const v = (y - cy) / r;
+          if (v * v >= bound * bound) continue;
+          const span = Math.sqrt(bound * bound - v * v) * r / stretch;
+          for (let x = Math.ceil(cx - span); x < cx + span; x++) {
+            const u = (x - cx) * stretch / r;
+            const d = Math.sqrt(u * u + v * v);
+            const p = 2 * (y * width + (x + width) % width);
+            let light = 0;
+            if (d < 1.41) {
+              const wall = d <= .75 ? 0 : d < .99 ? ease((d - .75) / .24) : d <= 1 ? 1 : 1 - ease((d - 1) / .41);
+              const bowl = d <= rim ? 1 : d < .96 ? 1 - ease((d - rim) / (.96 - rim)) : 0;
+              const peak = scale && d < .263 ? scale * (1 - smooth(.038, .263, d)) : 0;
+              pixels[p] += depth * (.47 * wall - bowl + .55 * peak);
+              light = 38 * wall - 17 * bowl + 22 * peak;
+            }
+            if (d > .93) {
+              const ejecta = (d <= 1 ? 1 : 1 - ease((d - 1) * .5)) * (d >= 1.06 ? 1 : ease((d - .93) / .13));
+              const ray = debris[(Math.atan2(u, v) / TAU * 64 + 64) & 63];
+              light += 68 * ejecta * ray * ray * age;
+            }
+            pixels[p + 1] += light;
+          }
+        }
+      }
+      return new Uint8Array(pixels.buffer);
+    }
+
+    function iceProfile(inner, outer) {
+      const rng = random(209), data = new Uint8ClampedArray(1024 * 4);
+      for (let i = 0; i < 1024; i++) {
+        const r = 1 + (i + .5) * 1.25 / 1024;
+        if (r < inner || r > outer) continue;
+        const band = r < 1.36 ? .22 : r < 1.77 ? .94 : r < 1.85 ? .018 : r < 2.10 ? .73 : .14;
+        const depth = band * (.79 + .15 * Math.sin(r * 101) + .21 * rng() + .12 * Math.cos(r * 48));
+        const gap = smooth(0, .014, Math.abs(r - 2.033)) * smooth(0, .009, Math.abs(r - 1.555));
+        const tint = .91 + .08 * Math.cos((r - 1.55) * 11) + .13 * smooth(1.86, 2.08, r);
+        const frost = .66 + .3 * depth + .11 * rng();
+        data[4 * i] = 255 * frost;
+        data[4 * i + 1] = (162 + 68 * tint) * frost;
+        data[4 * i + 2] = 198 * tint * frost;
+        data[4 * i + 3] = 255 * depth * gap;
+      }
+      return new Uint8Array(data.buffer);
+    }
+
+    function atmosphere() {
+      const rng = random(31913), volume = new Uint8Array(32 ** 3 * 4);
+      for (let i = 0; i < volume.length; i++) volume[i] = rng() * 256;
+      return volume;
+    }
+
+    return class Relief {
+      static math = { TAU, clamp, ease, smooth, mix, random, ramp };
+      static atmosphere = atmosphere;
+      static iceProfile = iceProfile;
+      static impacts = impacts;
+      build(inner, outer, palettes) {
+        const colors = new Uint8Array(1024 * 3 * palettes.length);
+        palettes.forEach((value, i) => colors.set(ramp(value), i * 3072));
+        this.maps = { volume: atmosphere(), ice: iceProfile(inner, outer), colors, pits: impacts(1280) };
+      }
+      tiles(transfer) {
+        for (const map of Object.values(this.maps)) transfer.push(map.buffer);
+        return this.maps;
+      }
+    };
   }
 
-  function iceProfile() {
-    const rng = random(209), data = new Uint8ClampedArray(1024 * 4);
-    for (let i = 0; i < 1024; i++) {
-      const r = 1 + (i + .5) * 1.25 / 1024;
-      if (r < inner || r > outer) continue;
-      const band = r < 1.36 ? .22 : r < 1.77 ? .94 : r < 1.85 ? .018 : r < 2.10 ? .73 : .14;
-      const depth = band * (.79 + .15 * Math.sin(r * 101) + .21 * rng() + .12 * Math.cos(r * 48));
-      const gap = smooth(0, .014, Math.abs(r - 2.033)) * smooth(0, .009, Math.abs(r - 1.555));
-      const tint = .91 + .08 * Math.cos((r - 1.55) * 11) + .13 * smooth(1.86, 2.08, r);
-      const frost = .66 + .3 * depth + .11 * rng();
-      data[4 * i] = 255 * frost;
-      data[4 * i + 1] = (162 + 68 * tint) * frost;
-      data[4 * i + 2] = 198 * tint * frost;
-      data[4 * i + 3] = 255 * depth * gap;
-    }
-    return new Uint8Array(data.buffer);
-  }
-
-  function closeup() {
+  function device(width=300, height=150) {
     const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, failIfMajorPerformanceCaveat:true,
       stencil: false, premultipliedAlpha: true, preserveDrawingBuffer: true });
     if (!gl || !gl.createShader) return null;
@@ -608,8 +639,45 @@
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return null;
     }
+    return gl;
+  }
+
+  let pendingDevice;
+  function closeup(tiles) {
+    const gl = pendingDevice ?? device();
+    pendingDevice = null;
+    if (!gl) return null;
+    const canvas = gl.canvas;
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const resolution = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384 ? 2560 : 1536;
+    const image2D = gl.TEXTURE_2D, image3D = gl.TEXTURE_3D;
+    function bind(unit, target, tex) {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(target, tex);
+    }
+    function make(unit, volume, mipmaps, wrap) {
+      const target = volume ? image3D : image2D, tex = gl.createTexture();
+      bind(unit, target, tex);
+      gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(target, gl.TEXTURE_WRAP_T, volume ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+      gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return tex;
+    }
+    // Each map keeps its own complete target. Validate it once when
+    // allocating, before a camera cut can force a synchronous GPU wait.
+    function target() {
+      const texture = make(4, false, true, true);
+      gl.texImage2D(image2D, 0, gl.RGBA8, resolution, resolution / 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const framebuffer = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, image2D, texture, 0);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Planet map');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { texture, framebuffer };
+    }
+    const maps = new Map();
+    let firstTarget = target();
     function compile(type, source) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
@@ -1049,35 +1117,19 @@
     gl.deleteShader(vertex);
     gl.flush();
 
-    const image2D = gl.TEXTURE_2D, image3D = gl.TEXTURE_3D;
-    function bind(unit, target, tex) {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(target, tex);
-    }
-    function make(unit, volume, mipmaps, wrap) {
-      const target = volume ? image3D : image2D, tex = gl.createTexture();
-      bind(unit, target, tex);
-      gl.texParameteri(target, gl.TEXTURE_WRAP_S, wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-      gl.texParameteri(target, gl.TEXTURE_WRAP_T, volume ? gl.REPEAT : gl.CLAMP_TO_EDGE);
-      gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-      gl.texParameteri(target, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      return tex;
-    }
     // Volumetric noise follows the rotating surface, including both poles.
-    const rng = random(31913);
     make(0, true, true, true);
-    const volume = new Uint8Array(32 ** 3 * 4);
-    for (let i = 0; i < volume.length; i++) volume[i] = rng() * 256;
+    const volume = tiles?.volume ?? Relief.atmosphere();
     gl.texImage3D(image3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, volume);
     gl.generateMipmap(image3D);
     const craters = make(1, false, false, true);
     gl.texImage2D(image2D, 0, gl.RG8, 1, 1, 0, gl.RG, gl.UNSIGNED_BYTE, null);
     make(2, false, true, false);
-    gl.texImage2D(image2D, 0, gl.RGBA8, 1024, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, iceProfile());
+    gl.texImage2D(image2D, 0, gl.RGBA8, 1024, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, tiles?.ice ?? Relief.iceProfile(inner, outer));
     gl.generateMipmap(image2D);
     make(3, false, false, false);
-    const colors = new Uint8Array(1024 * 3 * bodies.length);
-    for (let i = 0; i < bodies.length; i++) colors.set(ramp(bodies[i].palette), i * 3072);
+    const colors = tiles?.colors ?? new Uint8Array(1024 * 3 * bodies.length);
+    if (!tiles) bodies.forEach((b, i) => colors.set(ramp(b.palette), i * 3072));
     gl.texImage2D(image2D, 0, gl.RGB8, 1024, 8, 0, gl.RGB, gl.UNSIGNED_BYTE, colors);
     let ready = false, preview, previewTime, lastMove, lastKind, deadline = 0, reveal = 0;
     function finish() {
@@ -1093,12 +1145,12 @@
       gl.uniform1i(view.world, 4);
       ready = true;
     }
-    const framebuffer = gl.createFramebuffer(), maps = new Map();
-    let terrain = false;
+    let terrain = false, pits = tiles?.pits;
     function activate(kind) {
       if (!terrain && (kind === 0 || kind === 5 || kind === 7)) {
         bind(1, image2D, craters);
-        gl.texImage2D(image2D, 0, gl.RG8, 1280, 640, 0, gl.RG, gl.UNSIGNED_BYTE, impacts(1280));
+        gl.texImage2D(image2D, 0, gl.RG8, 1280, 640, 0, gl.RG, gl.UNSIGNED_BYTE, pits ?? Relief.impacts(1280));
+        pits = null;
         terrain = true;
       }
       let map = maps.get(kind);
@@ -1107,14 +1159,12 @@
           const first = maps.keys().next().value;
           map = maps.get(first);
           maps.delete(first);
-          bind(4, image2D, map);
         } else {
-          map = make(4, false, true, true);
-          gl.texImage2D(image2D, 0, gl.RGBA8, resolution, resolution / 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          map = firstTarget ?? target();
+          firstTarget = null;
         }
-        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, image2D, map, 0);
-        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Planet map');
+        bind(4, image2D, map.texture);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, map.framebuffer);
         gl.viewport(0, 0, resolution, resolution / 2);
         gl.useProgram(bake.p);
         gl.uniform1i(bake.kind, kind);
@@ -1123,7 +1173,7 @@
         gl.generateMipmap(image2D);
       } else {
         maps.delete(kind);
-        bind(4, image2D, map);
+        bind(4, image2D, map.texture);
       }
       maps.set(kind, map);
     }
@@ -1199,10 +1249,15 @@
       const sample = moving && !fixed && d === previousD && d > (live ? 224 : 384);
       const start = sample ? performance.now() : 0;
       const w = Math.ceil((kind === 4 ? 1.11 : .56) * d) * 2, h = Math.ceil(.56 * d) * 2;
-      if (current !== kind || d !== previousD || moving) {
+      const resize = fixed && (canvas.width !== w || canvas.height !== h);
+      if (current !== kind || d !== previousD || moving || resize) {
         if (current !== kind) activate(kind);
-        if (canvas.width !== w) canvas.width = w;
-        if (canvas.height !== h) canvas.height = h;
+        // A live camera reuses its backing store through a zoom. Fixed
+        // exports use the exact same grid regardless of the previous shot.
+        if (canvas.width < w || canvas.width > 2.5 * w || resize && canvas.width !== w) canvas.width = w;
+        if (canvas.height < h || canvas.height > 2.5 * h || resize && canvas.height !== h) canvas.height = h;
+        if ((current !== kind || d !== previousD) && (canvas.width !== w || canvas.height !== h))
+          gl.clear(gl.COLOR_BUFFER_BIT);
         gl.viewport(0, 0, w, h);
         gl.useProgram(view.p);
         const lz = weather?.depth ?? (.36 + .20 * lightY), k = Math.sqrt(1 - lz * lz);
@@ -1236,7 +1291,11 @@
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(tilt);
-      ctx.drawImage(canvas, -w * scale / 2, -h * scale / 2, w * scale, h * scale);
+      // GL viewports start at the lower left, Canvas rectangles at the top.
+      const width = w * scale, height = h * scale;
+      if (canvas.width === w && canvas.height === h)
+        ctx.drawImage(canvas, -width / 2, -height / 2, width, height);
+      else ctx.drawImage(canvas, 0, canvas.height - h, w, h, -width / 2, -height / 2, width, height);
       ctx.restore();
       if (blend) {
         ctx.save();
@@ -1466,7 +1525,7 @@
       bands = layer(w,h);
       bands.setTransform(w/(2*a),0,0,h/(2*a),w/2,h/2);
       const g = bands.createRadialGradient(0,0,1,0,0,2.25);
-      const data = iceProfile();
+      const data = Relief.iceProfile(inner, outer);
       for (let i=0; i<1024; i+=3) {
         const k = 4*i;
         g.addColorStop(i/1024, `rgba(${data[k]},${data[k+1]},${data[k+2]},${data[k+3]/255})`);
@@ -1545,6 +1604,21 @@
   }
 
   let gpu, cpuBody;
+  const globeMaps = {
+    factory: reliefFactory,
+    args: () => [inner, outer, bodies.map(b => b.palette)],
+    ready: () => gpu !== undefined || !window.WebGL2RenderingContext,
+    reserve(width, height) {
+      if (gpu !== undefined || pendingDevice) return;
+      try { pendingDevice = device(width, height); } catch { gpu = null; }
+      if (!pendingDevice) gpu = null;
+    },
+    install(maps) {
+      if (gpu !== undefined) return;
+      try { gpu = closeup(maps); }
+      catch { gpu = null; }
+    }
+  };
   // Radius is the globe, in caller units. The atmosphere fades by 1.12 R.
   // Atlas has an inclined equatorial ring out to 2.19 R. Positive phase
   // (radians) carries a surface feature leftward along the local equator.
@@ -1583,5 +1657,5 @@
   }
 
 
-  window.PlanetArt = { draw, portrait, color: kind => bodies[kind].accent };
+  window.PlanetArt = { draw, portrait, materials: globeMaps, color: kind => bodies[kind].accent };
 })();
