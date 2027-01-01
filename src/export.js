@@ -163,7 +163,9 @@
       job=new AbortController();
       const {signal}=job;
       modalBody.querySelectorAll('button:not(#cancel-film),input').forEach(b=>b.disabled=true);
-      $('film-progress').hidden=type!=='video';
+      const pcm=type==='wav'&&typeof OfflineAudioContext!=='function';
+      $('film-progress').hidden=type!=='video'&&!pcm;
+      $('film-meter').hidden=pcm;
       $('film-meter').value=0;
       btn.textContent=type==='video'?'Готовлю звук…':'Готовлю файл…';
       try {
@@ -171,9 +173,9 @@
         if (type==='html') blob=OrbitaCard(piece,$('message').value.trim(),mode,camera);
         if (type==='json') blob=new Blob([JSON.stringify({orbita:1,score:piece},null,2)],{type:'application/json'});
         if (type==='mid') blob=new Blob([OrbitaMidi.encode(piece,events,beatsCount)],{type:'audio/midi'});
-        if (type==='wav') blob=await audio.render(events,seconds(),piece.space/100);
+        if (type==='wav') blob=await audio.render(events,seconds(),piece.space/100,signal);
         if (type==='video') {
-          const wav=await audio.render(events,length,piece.space/100);
+          const wav=await audio.render(events,length,piece.space/100,signal);
           if (signal.aborted||!active()) return;
           let previous=-1;
           blob=await OrbitaFilm.render({...preview,wav,seconds:length,signal,progress:value=>{

@@ -115,7 +115,7 @@
       }
       const current=this.player.radio.current;
       const change=this.piece!==current;
-      const playing=this.clock.playing;
+      const playing=!!(this.clock.playing||this.clock.advancing||this.clock.moving);
       const start=this.playing!==playing;
       this.playing=playing;
       this.awake.play(playing);

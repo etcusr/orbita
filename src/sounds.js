@@ -47,6 +47,13 @@
     }
     get active(){return !!this.original;}
     get current(){return this.compare?this.original:this.mix;}
+    // On a decoder-only phone an edited ensemble needs a fresh recording.
+    // Resume only when the old recording really was playing or loading.
+    preserve(action) {
+      const resume=!OrbitaAudio.supported&&!!this.clock.media;
+      action();
+      if(resume&&!this.clock.playing&&!this.clock.pending)this.clock.play();
+    }
     open(id) {
       this.clock.advance();
       this.show('Инструменты',`
@@ -79,7 +86,9 @@
       this.preset=-1;
       // The end of this piece can pass while trying an instrument. Hold the
       // current pattern in a loop until leaving this panel.
-      this.clock.sequence(null);
+      this.fromQueue=!OrbitaAudio.supported&&this.clock.available;
+      if(this.fromQueue)this.clock.holdSong=true;
+      else this.clock.sequence(null);
       $('sound-title').textContent=this.original.name;
       const pads=$('sound-planets');
       pads.style.setProperty('--count',this.mix.planets.length);
@@ -129,7 +138,7 @@
     }
     state() {
       if (!this.active||!$('sounds')) return;
-      const playing=this.clock.playing;
+      const playing=this.clock.playing||this.clock.pending;
       const button=(id,glyph,text)=>{
         const b=$(id);
         b.setAttribute('aria-label',text);
@@ -139,7 +148,7 @@
       button('sound-play',playing?'pause':'play',playing?'Пауза':'Играть');
       const mute=this.muted();
       button('sound-volume',mute?'mute':'speaker',mute?'Включить звук':'Выключить звук');
-      $('sound-instruction').textContent=mute?'Звук выключен':this.compare?'Звучит оригинал':
+      $('sound-instruction').textContent=mute?'Звук выключен':this.clock.pending?'Готовлю звук…':this.compare?'Звучит оригинал':
         same(this.original,this.mix)?'Выберите планету и смените тембр':'Чтобы сохранить, нажмите «Применить»';
     }
     select(i) {
@@ -189,7 +198,18 @@
       this.preview(!this.clock.playing);
     }
     preview(strike) {
-      this.clock.sync(this.current);
+      this.preserve(()=>{
+        if(!OrbitaAudio.supported&&this.clock.holdSong){
+          if(this.compare)return;
+          this.file=this.clock.cached;
+          this.clock.holdSong=false;
+          this.clock.sequence(null);
+        }
+        if(this.compare&&this.fromQueue) {
+          this.restore(this.file);
+          this.clock.holdSong=true;
+        } else this.clock.sync(this.current);
+      });
       this.paint();
       if(strike) this.strike();
     }
@@ -247,6 +267,8 @@
       }
     }
     discard() {
+      this.clock.holdSong=false;
+      this.file=null;
       this.original=this.mix=null;
       this.waves.disconnect();
       for (const id of this.timers.values()) clearTimeout(id);
@@ -254,11 +276,13 @@
     }
     finish(commit=false) {
       if (!this.active) return;
-      const {mix,original}=this;
+      const {mix,original,file}=this;
       this.discard();
       if (this.score()!==original) return;
-      if (commit&&!same(original,mix)) this.apply(mix);
-      else this.restore();
+      this.preserve(()=>{
+        if (commit&&!same(original,mix)) this.apply(mix);
+        else this.restore(file);
+      });
     }
   }
   window.OrbitaSounds=Sounds;

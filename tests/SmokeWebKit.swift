@@ -186,7 +186,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
       audio.currentSrc===current&&station().index===2&&!station().paused&&
       session.playbackState==='playing'&&session.metadata?.title===title&&
       Math.abs(probe.position.duration-audio.duration)<.1&&handlers.every(([k,f])=>actions[k]===f),
-      'Key interrupted radio or replaced its MediaSession');
+      'Preview interrupted radio or replaced its MediaSession');
     const pad=document.querySelector('#pads .pad:not(.quiet)');
     check(tracks===2&&pad,'Expected an audible keyboard pad');
     pad.click();
@@ -206,6 +206,31 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     URL.revokeObjectURL=revoke;
     sameRadio();
     check(audio.currentTime>before+.5&&probe.plays===5,'Radio stalled or restarted after the key');
+
+    // The comet plays over the radio. Echo pauses it for a question and
+    // should return to the same recording and position on exit.
+    const press=letter=>document.body.dispatchEvent(new KeyboardEvent('keydown',
+      {code:'Key'+letter,key:letter.toLowerCase(),bubbles:true,cancelable:true}));
+    if($('visitor').hidden)press('W');
+    $('catch-comet').click();
+    check($('visitor').hasAttribute('data-caught')&&probe.plays===6,'Catch comet');
+    await until(()=>!note.paused&&note.currentSrc!==noteURL&&note.currentTime>.2,'Comet reply stalled');
+    const comet=files.get(note.currentSrc);
+    sameRadio();
+    await until(()=>$('visitor').hidden&&note.paused,'Comet reply did not end');
+    sameRadio();
+    press('E');
+    check(audio.paused&&$('echo-memory').children.length===3&&probe.plays===7,'Start Echo');
+    const pausedAt=audio.currentTime;
+    await until(()=>!note.paused&&$('echo-memory').querySelector('.correct'),'Echo question stalled');
+    const echo=files.get(note.currentSrc);
+    check(session.playbackState==='paused'&&session.metadata?.title===title,'Echo took over MediaSession');
+    await until(()=>!$('echo-hint').disabled,'Echo never accepted an answer');
+    $('echo-leave').click();
+    check(Math.abs(audio.currentTime-pausedAt)<.15,'Echo changed the radio position');
+    await until(()=>!busy()&&!audio.paused&&audio.currentTime>pausedAt+.1,'Resume after Echo');
+    check(note.paused&&audio.currentSrc===current&&station().index===2&&session.playbackState==='playing'&&
+      session.metadata?.title===title&&probe.plays===8,'Echo replaced the radio');
     $('play').click();
     // FileReader is absent in this profile. Use bounded chunks to avoid
     // exceeding the call stack with a long recording.
@@ -215,10 +240,9 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
       for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
       return btoa(binary);
     };
-    const data=await base64(first), preview=await base64(clip);
-    check(audio.paused&&files.size===tracks+1,'Final pause');
+    check(audio.paused&&files.size===tracks+3&&comet&&echo,'Final pause and three AAC previews');
     const summary=JSON.stringify({profile:'restricted',tracks,plays:probe.plays,aborts,bytes:first.size});
-    return {summary,data,preview};
+    return {summary,radio:await base64(first),key:await base64(clip),comet:await base64(comet),echo:await base64(echo)};
     """
 
     private static let transition = """
@@ -619,16 +643,20 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
             switch result {
             case .success(let value):
                 if self.restricted {
-                    guard let result = value as? [String:String], let summary = result["summary"],
-                          let data = result["data"], let preview = result["preview"] else {
-                        self.finish("Missing radio AAC result")
+                    guard let result = value as? [String:String], let summary = result["summary"] else {
+                        self.finish("Missing AAC result")
                     }
                     do {
-                        let peak = try self.decodedPeak(data)
-                        guard peak.isFinite, peak > 0.01 else { self.finish("Silent radio AAC") }
-                        let key = try self.decodedPeak(preview)
-                        guard key.isFinite, key > 0.001 else { self.finish("Silent key AAC") }
-                        self.finish("WebKit · \(summary) · decoded AAC peaks · radio \(peak) · key \(key)", status: 0)
+                        var peaks = [String]()
+                        for name in ["radio", "key", "comet", "echo"] {
+                            guard let data = result[name] else { self.finish("Missing \(name) AAC") }
+                            let peak = try self.decodedPeak(data)
+                            guard peak.isFinite, peak > (name == "radio" ? 0.01 : 0.001) else {
+                                self.finish("Silent \(name) AAC")
+                            }
+                            peaks.append("\(name) \(peak)")
+                        }
+                        self.finish("WebKit · \(summary) · decoded AAC peaks · " + peaks.joined(separator: " · "), status: 0)
                     } catch { self.fail(error) }
                 }
                 guard let text = value as? String, !text.isEmpty else {

@@ -59,8 +59,8 @@
   }
 
   class Echo {
-    constructor({sound,enter,leave,paint,highlight,invalidate,error}) {
-      Object.assign(this,{sound,enter,leave,paint,highlight,invalidate,error});
+    constructor({sound,preview,enter,leave,paint,highlight,invalidate,error}) {
+      Object.assign(this,{sound,preview,enter,leave,paint,highlight,invalidate,error});
       this.phase='idle';
       this.generation=0;
       this.ear=false;
@@ -90,31 +90,44 @@
       this.miss=false;
       this.paint();
       try {
-        this.sound.cancel(this.sound.now(),true);
-        await this.sound.unlock();
-        if (generation!==this.generation) return;
-        const start=this.sound.now()+.34;
+        if (!this.preview) {
+          this.sound.cancel(this.sound.now(),true);
+          await this.sound.unlock();
+          if (generation!==this.generation) return;
+        }
+        const start=(this.preview?0:this.sound.now())+.34;
+        const notes=[];
         this.queue=[];
         const speed=Math.min(120,Math.max(58,this.score.bpm))/60;
         for (const step of this.steps) {
           const p=this.score.planets.find(t=>t.id===step.id);
           const time=start+step.beat/speed;
-          this.sound.play(root.OrbitaScore.note(this.score,p,step.beat),time);
+          const note=root.OrbitaScore.note(this.score,p,step.beat);
+          if (this.preview) notes.push({...note,time});
+          else this.sound.play(note,time);
           this.queue.push({id:step.id,time});
+        }
+        if (this.preview) {
+          this.clip=this.preview.phrase(notes,this.score.space/100);
+          const ready=await this.clip.ready;
+          if (generation!==this.generation) return;
+          if (!ready) return this.suspend();
         }
         this.phase='listen';
         this.paint();
         this.invalidate();
       } catch(e) {
         if (generation!==this.generation) return;
-        this.stop();
+        if (this.preview) this.suspend();
+        else this.stop();
         this.error(e);
       }
     }
 
     tick() {
       if (!this.playing) return;
-      const now=this.sound.now();
+      const now=this.clip?this.clip.now():this.sound.now();
+      if (now==null) return this.suspend();
       while (this.queue[this.index]?.time<=now) {
         const note=this.queue[this.index++];
         if (!this.ear) this.highlight(note.id,now-note.time);
@@ -155,14 +168,16 @@
     suspend() {
       if (!['prepare','listen'].includes(this.phase)) return;
       this.generation++;
-      this.sound.cancel(this.sound.now(),true);
+      if (this.preview) this.clip?.stop();
+      else this.sound.cancel(this.sound.now(),true);
       this.phase='hold';
       this.index=0;
       this.paint();
     }
     stop(resume=true) {
       this.generation++;
-      this.sound.cancel(this.sound.now(),true);
+      if (this.preview) this.preview.stop();
+      else this.sound.cancel(this.sound.now(),true);
       this.phase='idle';
       this.leave(resume);
     }

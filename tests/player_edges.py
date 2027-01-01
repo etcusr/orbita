@@ -342,6 +342,52 @@ def network(ctx,initial,hidden=False):
     print('Local WAV recovered the same position after a stalled', 'start' if initial else 'hidden seek' if hidden else 'seek')
 
 
+def radio_bridge(ctx):
+    """Keep the camera moving during the handoff but never draw a hidden tab."""
+    lock_setup(ctx)
+    ctx.add_init_script("""(() => {
+        const play=HTMLMediaElement.prototype.play;
+        let calls=0;
+        HTMLMediaElement.prototype.play=function(...args) {
+            if (++calls !== 2) return play.apply(this,args);
+            return new Promise((ok,fail)=>{
+                window.deliver=()=>play.apply(this,args).then(ok,fail);
+            });
+        };
+    })()""")
+    p=page(ctx,LOCAL+'?scene=rise&auto=off#radio')
+    p.tap('#listen-start')
+    started(p)
+    p.evaluate("""()=>{
+        window.tour=[];
+        const draw=OrbitaScene.prototype.draw;
+        OrbitaScene.prototype.draw=function(...args){
+            const r=draw.apply(this,args);
+            if(!this.loading&&!this.fade&&this.elapsed>0)window.cameraReady=true;
+            if(window.deliver)tour.push([this.elapsed, args[0]]);
+            return r;
+        };
+    }""")
+    # Cold Observatory builds its foreground in a worker. While it loads
+    # the outgoing shot is drawn by blend(), not the renderer under test.
+    until(p,'window.cameraReady')
+    near_end(p)
+    until(p,'!!window.deliver')
+    p.wait_for_timeout(450)
+    frames=p.evaluate('tour')
+    assert len(frames)>=3 and frames[-1][0]>frames[0][0]+.05, frames[:3]
+    assert all(beat==0 for _,beat in frames), frames[-3:]
+    hide(p)
+    stop=p.evaluate('tour.length')
+    p.evaluate('deliver()')
+    started(p)
+    assert p.evaluate('tour.length')==stop
+    assert queue(p)['index']==1 and not queue(p)['paused']
+    p.evaluate('actions.pause()')
+    playback(p,False)
+    print('Camera moved between radio tracks with the next downbeat held. No hidden frames.')
+
+
 def radio_editor(ctx):
     ctx.add_init_script("""(() => {
         const make=URL.createObjectURL,drop=URL.revokeObjectURL;
@@ -395,8 +441,8 @@ if __name__=='__main__':
     with sync_playwright() as pw,pw.chromium.launch(args=args) as browser:
         for run in (lock_controls,manual_chapters,tap_guard,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
                     lambda c:network(c,True),lambda c:network(c,False),hidden_boundary,lost_album,
-                    lambda c:network(c,False,hidden=True),radio_editor):
-            with browser.new_context(offline=run is radio_editor,user_agent=IPHONE,
+                    lambda c:network(c,False,hidden=True),radio_bridge,radio_editor):
+            with browser.new_context(offline=run in (radio_bridge,radio_editor),user_agent=IPHONE,
                     has_touch=True,is_mobile=True,viewport=dict(width=390,height=844)) as ctx:
                 # The local test host is fulfilled from disk by files(ctx).
                 ctx.route(re.compile('^https?://'),lambda route:route.abort())

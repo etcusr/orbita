@@ -1,16 +1,18 @@
 /* Playback independent of a live AudioContext. On Safari the same media
    element follows the queue, including radio pieces composed on the device.
-   The studio and the live keys continue to use the low-latency instrument. */
+   The studio uses the low-latency instrument where available and renders
+   short sections locally if the browser supplies only a media decoder. */
 (function(root){
   'use strict';
   const S=OrbitaScore;
-  const rate=22050, waitLimit=8500, opening=.9;
+  const waitLimit=8500, opening=.9;
   const tau=Math.PI*2;
   const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 
   // The same renderer runs on a worker and as a synchronous fallback.
-  function recording(events,seconds,space,raw=false) {
+  function recording(events,seconds,space,raw=false,monitor=null,rate=22050) {
+    if(rate!==22050&&rate!==44100) throw RangeError('PCM rate');
     if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
     const size=Math.round(seconds*rate);
     const bytes=new ArrayBuffer(44+size*4);
@@ -27,10 +29,10 @@
     const left=new Float32Array(size),right=new Float32Array(bytes,44);
     // Cache the interpolated waveform before the envelope, so different
     // note lengths share it. A Float32 store rounds like Math.fround.
-    // The scratch buffer and cache fit in the saved channel (max 64 s).
-    // Dense loops retain the old 64 s Float64 allowance of 11 MiB.
+    // Cap scratch and cache at the playback budget even at 44.1 kHz.
+    // Dense loops can use up to 11 MiB, other pieces at most half that.
     const stems=new Map(),limit=Math.min(size,12*rate);
-    let budget=(events.length>S.maxLoopNotes?128*rate:Math.min(size,64*rate))-limit;
+    let budget=(events.length>S.maxLoopNotes?128*22050:Math.min(size,64*22050))-limit;
     const scratch=new Float32Array(limit);
 
     function resample(wave,samples,ratio,start,last){
@@ -80,7 +82,13 @@
 
     // Four unequal delay lines diffuse the room without a convolution bus.
     function finish(left,right,size,space,dv){
-      const A=1279,B=1867,C=2357,D=2953;
+      // Preserve the room delays and smoothing times in seconds. Use
+      // the original constants at the playback rate for identical PCM.
+      const scale=rate/22050;
+      const A=1279*scale,B=1867*scale,C=2357*scale,D=2953*scale;
+      const cut=scale===1?.032:1-Math.sqrt(.968);
+      const damp=scale===1?.54:1-Math.sqrt(.46);
+      const decay=scale===1?.99981:Math.sqrt(.99981);
       const a=new Float32Array(A),b=new Float32Array(B),c=new Float32Array(C),d=new Float32Array(D);
       const wet=clamp(space,0,1)*.39;
       const tail=Math.min(.18*size,rate*.12),fade=size-1-tail;
@@ -90,16 +98,16 @@
         const p=i%A,q=i%B,u=i%C,v=i%D;
         const aa=a[p],bb=b[q],cc=c[u],dd=d[v];
         const sum=(x+y)*.5;
-        low+=.032*(sum-low);
+        low+=cut*(sum-low);
         const input=sum-low,plus=aa+bb,minus=aa-bb;
         a[p]=input+.28*(minus+cc-dd);
         b[q]=input+.26*(plus-cc-dd);
         c[u]=input+.27*(minus-cc+dd);
         d[v]=input+.24*(plus+cc+dd);
-        l+=.54*(aa+cc-l);
-        r+=.54*(bb+dd-r);
+        l+=damp*(aa+cc-l);
+        r+=damp*(bb+dd-r);
         const vl=x+wet*l,vr=y+wet*r;
-        level*=.99981;
+        level*=decay;
         if(level<.31)level=.31;
         if(vl>level)level=vl;
         else if(vl<-level)level=-vl;
@@ -111,8 +119,33 @@
       }
     }
     finish(left,right,size,space,dv);
+    // Add the same 36 ms metronome as the live instrument to the monitor
+    // after the room. These ticks are never score events or exported notes.
+    if(monitor){
+      const {bpm,meter,from}=monitor;
+      const step=rate*60/bpm;
+      for(let b=Math.ceil(from);b<from+size/step;b++){
+        const start=Math.round((b-from)*step),accent=b%meter===0;
+        const pitch=tau*(accent?1460:1030)/rate,peak=32767*(accent?.105:.073);
+        for(let i=0;i<.036*rate&&start+i<size;i++){
+          const t=i/rate;
+          const y=Math.sin(i*pitch)*peak*(t<.001?t*1000:Math.exp((.001-t)*215));
+          const at=44+(start+i)*4;
+          for(let c=at;c<at+4;c+=2)
+            dv.setInt16(c,clamp(dv.getInt16(c,true)+y,-32768,32767),true);
+        }
+      }
+    }
     return raw?bytes:new Blob([bytes],{type:'audio/wav'});
   }
+
+  function monitorFor({score,from=0}){
+    return {bpm:score.bpm,meter:score.meter||4,from};
+  }
+  function notesFor({score,beats,preview,from=0}){
+    return preview??S.events(score,from,from+beats);
+  }
+  const timed=(notes,speed,from=0)=>notes.map(n=>({...n,time:(n.beat-from)/speed}));
 
   // Some Safari configurations can play AAC but expose neither a WAV
   // decoder nor Web Audio. Keep the original PCM on every other path.
@@ -143,7 +176,7 @@
         // Transfer the PCM once. The document owns the media element and
         // can check which format its decoder accepts.
         if(!data.live){
-          const bytes=render(data.events,data.seconds,data.space,true);
+          const bytes=render(data.events,data.seconds,data.space,true,data.monitor,data.sampleRate);
           return self.postMessage(bytes,[bytes]);
         }
         const rooms=data.rooms?OrbitaAudio.rooms():null;
@@ -169,17 +202,29 @@
       this.items=[];
       this.off=typeof Worker!=='function';
     }
+    open(){
+      if(!this.worker){
+        const source='const window=self,tau='+tau+',S={maxLoopNotes:'+S.maxLoopNotes+'},clamp='+clamp+';'+
+          '('+OrbitaSynth.install+')(self);('+OrbitaAudio.install+')(self);('+produce+')('+recording+');';
+        this.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+        this.worker=new Worker(this.url);
+        this.worker.postMessage({samples:ORBIT_SAMPLES});
+      }
+      return this.worker;
+    }
     get(track){ return this.items.find(entry=>entry.track===track); }
-    plan(first,next,live){
+    plan(first,next,live,monitor=false){
       if(this.off)return;
       const wanted=[first, next!==first&&next].filter(Boolean);
+      const reuse=this.live===live&&this.monitor===monitor;
       for(const entry of this.items) {
-        if(this.live===live&&wanted.includes(entry.track)) continue;
+        if(reuse&&wanted.includes(entry.track)) continue;
         if(entry===this.job)this.end();
         entry.ready();entry.resolve(null);
       }
-      if(live!==this.live)this.items=[];
+      if(!reuse)this.items=[];
       this.live=live;
+      this.monitor=monitor;
       this.items=wanted.map(track=>this.get(track)||this.create(track));
       this.pump();
     }
@@ -218,8 +263,8 @@
       this.job=entry;
       try {
         const {track}=entry, {score,beats}=track, speed=score.bpm/60;
-        const notes=track.preview?[track.preview]:S.events(score,0,beats);
-        const events=(this.live?OrbitaAudio.missing(notes):notes).map(n=>({...n,time:n.beat/speed}));
+        const notes=notesFor(track);
+        const events=timed(this.live?OrbitaAudio.missing(notes):notes,speed,track.from);
         const rooms=this.live&&OrbitaAudio.cold;
         if(this.live&&!rooms){
           entry.until=events[0]?.time??Infinity;
@@ -231,14 +276,7 @@
             return this.pump();
           }
         }
-        if(!this.worker){
-          const source='const window=self,rate='+rate+',tau='+tau+',S={maxLoopNotes:'+S.maxLoopNotes+'},clamp='+clamp+';'+
-            '('+OrbitaSynth.install+')(self);('+OrbitaAudio.install+')(self);('+produce+')('+recording+');';
-          this.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
-          this.worker=new Worker(this.url);
-          this.worker.postMessage({samples:ORBIT_SAMPLES});
-        }
-        const worker=this.worker;
+        const worker=this.open();
         worker.onerror=e=>{e.preventDefault();this.fail();};
         worker.onmessageerror=()=>this.fail();
         worker.onmessage=async({data})=>{
@@ -264,7 +302,8 @@
           this.pump();
         };
         this.timer=setTimeout(()=>this.fail(),this.live?5000:30000);
-        worker.postMessage({live:this.live,opening,events,rooms,seconds:beats/speed,space:score.space/100});
+        worker.postMessage({live:this.live,opening,events,rooms,seconds:beats/speed,space:score.space/100,
+          monitor:this.monitor?monitorFor(track):null});
       } catch {this.fail();}
     }
   }
@@ -273,6 +312,37 @@
     static apple=apple;
     static Queue=AudioQueue;
     static recording=recording;
+
+    // A separate worker keeps downloads independent of playback, preview,
+    // the monitor click and the device's choice of AAC as a local decoder.
+    static async exportWav(events,seconds,space,signal) {
+      const sampleRate=44100;
+      const queue=new AudioQueue();
+      let bytes,abort;
+      if(!queue.off&&!signal?.aborted){
+        try {
+          bytes=await new Promise((resolve,reject)=>{
+            abort=()=>resolve(null);
+            signal?.addEventListener('abort',abort,{once:true});
+            try {
+              const worker=queue.open();
+              worker.onerror=worker.onmessageerror=e=>{e.preventDefault?.();resolve(null);};
+              worker.onmessage=({data})=>resolve(data);
+              queue.timer=setTimeout(()=>reject(new DOMException('PCM timeout','TimeoutError')),120000);
+              worker.postMessage({events,seconds,space,sampleRate});
+            } catch {resolve(null);}
+          });
+        } finally {
+          signal?.removeEventListener('abort',abort);
+          queue.end();
+        }
+      }
+      if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+      if(bytes instanceof ArrayBuffer&&bytes.byteLength===44+Math.round(seconds*sampleRate)*4)
+        return new Blob([bytes],{type:'audio/wav'});
+      return recording(events,seconds,space,false,null,sampleRate);
+    }
+
     static localFile=localFile;
     static needsAAC=needsAAC;
     constructor(engine,onState,onError,options) {
@@ -288,12 +358,25 @@
       if(this.buffering)return this.baseSeconds;
       if(!this.media) return super.seconds;
       const m=this.media;
+      if(m.takeAt!=null)return Math.min(m.seconds,this.baseSeconds+(performance.now()-m.takeAt)/1000);
       if(!m.positioned||this.pending) return this.baseSeconds;
       return clamp(this.element.currentTime-m.offset,0,m.seconds);
     }
     get beat(){return this.buffering?this.baseBeat:this.media?this.seconds*this.rate:super.beat;}
+    // Keep an already moving view alive while the next file opens. Hold
+    // the musical clock at its downbeat until play() actually succeeds.
+    get moving(){
+      return this.playing||!!(this.media&&this.pending&&
+        (this.media.takeAt!=null||performance.now()<this.motionUntil));
+    }
+    // A cold studio render can outlast several live strikes. Start timing
+    // on the first one and join the backing at that exact beat when ready.
+    takeBeat(){
+      if(this.pending&&this.media?.track.studio)this.media.takeAt??=performance.now();
+      return this.beat;
+    }
     get available(){return !!this.plan&&!!this.options.current();}
-    get native(){return this.prefer&&this.available&&!this.metronome;}
+    get native(){return !OrbitaAudio.supported||this.prefer&&this.available&&!this.metronome;}
     get interruptedAtStart(){
       if(!apple||!this.playing||document.hidden||this.media?.sought)return false;
       const elapsed=this.media?this.seconds-this.baseSeconds:this.engine.now()-this.startTime;
@@ -419,19 +502,36 @@
       }
     }
     online(track){
-      if(!this.localOnly&&track?.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false)
+      if(!this.localOnly&&!this.metronome&&track?.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false)
         return this.options.file?.(track);
     }
+    // Studio patterns can have unrelated periods. Carry the absolute beat
+    // across files so no orbit is reset when the next minute begins.
+    studioTrack(){
+      const beats=Math.max(16,16*Math.round(this.score.bpm/16));
+      const from=Math.floor(this.baseBeat/beats)*beats;
+      if(this.studio?.[0].from!==from) {
+        const score=S.clone(this.score);
+        const part=from=>({studio:true,from,score,beats});
+        this.studio=[this.studio?.find(t=>t.from===from)??part(from),part(from+beats)];
+      }
+      this.baseSeconds=this.baseBeat/this.rate;
+      return this.studio[0];
+    }
     prepare(){
+      if(!this.available&&!OrbitaAudio.supported) {
+        this.prepared.plan(this.studio?.[0],this.studio?.[1],false,this.metronome);
+        return;
+      }
       const local=t=>t&&!this.online(t)&&this.cached?.track!==t?t:null;
       const live=!this.native;
       const now=this.available&&this.options.current();
       const next=now&&this.options.queued?.(this.plan.next);
-      this.prepared.plan(live?now:local(now),live?next:local(next),live);
+      this.prepared.plan(live?now:local(now),live?next:local(next),live,!live&&this.metronome);
     }
     cachedURL(track,blob){
       this.drop();
-      this.cached={track,url:URL.createObjectURL(blob),type:blob.type};
+      this.cached={track,url:URL.createObjectURL(blob),type:blob.type,blob,monitor:this.metronome};
       return this.cached.url;
     }
     file(track,events,seconds) {
@@ -443,7 +543,8 @@
         if(entry&&!entry.data)return {wait:entry.done,offset:0};
         // No worker. Keep the gesture's play() pending during AAC encoding.
         if(!entry&&needsAAC())return {wait:Promise.resolve(null),offset:0};
-        this.cachedURL(track,entry?.data||recording(events,seconds,track.score.space/100));
+        this.cachedURL(track,entry?.data||recording(events,seconds,track.score.space/100,false,
+          this.metronome?monitorFor(track):null));
       }
       return {url:this.cached.url,offset:0};
     }
@@ -530,10 +631,11 @@
     }
     async start(direct=null,continuation=null){
       const el=this.device();
-      const track=this.options.current(),score=this.score;
+      const track=this.available?this.options.current():this.studioTrack();
       const seconds=track.beats/this.rate;
-      const events=S.events(score,0,track.beats).map(n=>({...n,time:n.beat/this.rate}));
-      const m=this.media={track,seconds,events,index:0,offset:0,sought:!!continuation};
+      const origin=(track.from||0)/this.rate;
+      const events=timed(notesFor(track),this.rate,track.from);
+      const m=this.media={track,seconds:origin+seconds,origin,events,index:0,offset:0,sought:!!continuation};
       this.pending=true;
       const fail=err=>{
         if(this.media!==m)return;
@@ -558,7 +660,7 @@
         } catch {}
         const source=direct||continuation||this.file(track,events,seconds);
         m.url=source.url;
-        m.offset=source.offset;
+        m.offset=source.offset-origin;
         if(!this.cached?.url||m.url!==this.cached.url)this.drop();
         const error=()=>{if(this.media===m&&el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
         let first;
@@ -579,7 +681,8 @@
           if(this.media!==m)return;
           if(!ready){
             m.encoding=new AbortController();
-            ready=await localFile(recording(events,seconds,track.score.space/100,true),m.encoding.signal);
+            ready=await localFile(recording(events,seconds,track.score.space/100,true,
+              this.metronome?monitorFor(track):null),m.encoding.signal);
             if(this.media!==m)return;
             m.encoding=null;
           }
@@ -604,6 +707,13 @@
         await first;
         if(this.media!==m)return;
         clearTimeout(m.timer);
+        if(m.takeAt!=null){
+          this.baseSeconds=this.seconds;
+          this.cursor=this.baseBeat=this.baseSeconds*this.rate;
+          m.takeAt=null;
+          m.positioned=false;
+          m.sought=true;
+        }
         this.position();
         if(el.paused&&!el.ended)return el.onpause();
         this.pending=false;
@@ -617,6 +727,7 @@
     halt(continuous=false) {
       const m=this.media;
       if(!m)return;
+      if(this.playing)this.motionUntil=performance.now()+900;
       this.unwatchRange();
       this.baseSeconds=this.seconds;
       this.baseBeat=this.baseSeconds*this.rate;
@@ -642,10 +753,25 @@
       if(this.buffering)return false;
       const m=this.media;
       if(!m)return super.advance(now);
-      if(!this.playing||this.advancing||!this.plan)return false;
+      if(!this.playing||this.advancing||!this.plan&&!m.track.studio)return false;
       const el=this.element;
       if(!pausing&&el.paused&&!el.ended)return false;
       if(!el.ended&&this.seconds<m.seconds-.0005)return false;
+      if(this.holdSong&&this.plan){
+        // The instruments panel keeps the original song in place. Its
+        // recording is still valid until the listener changes the mix.
+        this.halt();
+        this.cursor=this.baseBeat=this.baseSeconds=0;
+        if(!pausing)this.play();
+        return true;
+      }
+      if(m.track.studio) {
+        this.halt();
+        this.baseBeat=this.cursor=m.track.from+m.track.beats;
+        this.baseSeconds=this.baseBeat/this.rate;
+        if(!pausing)this.play();
+        return true;
+      }
       const plan=this.plan;
       const next=this.options.file?.(plan.next);
       const end=m.offset+m.seconds;
@@ -670,7 +796,16 @@
     }
     sync(score,restart=false) {
       this.dismiss();
+      const editing=this.media?.track.studio;
       if(this.media)this.halt();
+      if(!OrbitaAudio.supported) {
+        this.studio=null;
+        if(this.cached?.track.studio)this.drop();
+        super.sync(score,restart);
+        this.baseSeconds=this.baseBeat/this.rate;
+        if(editing)this.onState();
+        return;
+      }
       // A hard change can arrive while the next instruments are still
       // cold. Do not start the new clock until its opening attack is ready.
       const current=restart&&!this.prefer&&(this.pending||this.playing)&&
@@ -681,6 +816,16 @@
       this.retime(()=>super.sync(score,restart),entry&&!entry.open&&entry.first);
     }
     setMetronome(on) {
+      if(!OrbitaAudio.supported){
+        if(this.metronome===on)return;
+        const resume=!!this.media;
+        if(resume)this.halt();
+        this.metronome=on;
+        this.drop();
+        this.prepare();
+        if(resume)this.play();
+        return;
+      }
       const transfer=on&&this.media;
       if(transfer)this.halt();
       super.setMetronome(on);
@@ -688,14 +833,21 @@
     }
     sequence(beats,next,onAdvance) {
       // On the first edit hand the exact beat over to the live instrument.
-      const transfer=this.media&&beats===null;
+      const transfer=this.media&&!!this.media.track.studio!==(beats===null);
       if(transfer)this.halt();
+      if(beats!==null)this.studio=null;
       super.sequence(beats,next,onAdvance);
       this.prepare();
       if(transfer){
         if(OrbitaAudio.supported)super.play();
         else this.onState();
       }
+    }
+    performed(note,atBeat){
+      if(OrbitaAudio.supported)return super.performed(note,atBeat);
+      // Capture the take immediately. A currently playing backing file
+      // stays uninterrupted until the take is complete.
+      this.studio=null;
     }
     seek(beat) {
       if(!Number.isFinite(beat))return;
@@ -704,7 +856,13 @@
         const wait=(this.pending||this.playing)&&this.waitFor(beat/this.rate);
         return this.retime(()=>super.seek(beat),wait);
       }
+      if(this.media.track.studio&&(beat<this.media.track.from||beat>=this.media.track.from+this.media.track.beats)){
+        this.halt();
+        super.seek(beat);
+        return this.play();
+      }
       this.unwatchRange();
+      this.media.takeAt=null;
       this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
       this.media.sought=true;
       this.media.index=0;
@@ -717,7 +875,7 @@
     pulses(onNote) {
       if(!this.media)return super.pulses(onNote);
       if(!this.playing||this.advance())return;
-      const m=this.media,when=this.seconds,now=performance.now();
+      const m=this.media,when=this.seconds-m.origin,now=performance.now();
       // A stalled byte range after start or seek never rejects play().
       // Count visible frames only. Re-arm on return from a suspended tab.
       if(document.hidden||m.previous!==when||now-m.observed>1800)m.progress=now;

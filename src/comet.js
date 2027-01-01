@@ -104,18 +104,27 @@
       // A refused instrument must never stop the album that's playing.
       if(!this.muted()) {
         try {
-          await audio.unlock();
+          if(!this.preview)await audio.unlock();
           if(this.fly!==v)return;
           const beat=clock.beat;
           const left=this.tune&&clock.playing?this.tune.beats-beat:Infinity;
           if(left*60/this.score().bpm>=.5) {
             v.reply=OrbitaAnswer(this.score(),beat,v.seed,left);
             v.beats=v.reply.map(n=>n.offset);
-            v.start=audio.now()+.012;
-            for(const n of v.reply)v.stops.push(audio.play(n,v.start+n.offset));
+            v.start=(this.preview?0:audio.now())+.012;
+            if(this.preview&&v.reply.length){
+              const notes=v.reply.map(n=>({...n,time:v.start+n.offset}));
+              v.clip=this.preview.phrase(notes,this.score().space/100);
+              v.stops.push(v.clip.stop);
+              if(!await v.clip.ready){
+                if(this.fly===v)this.stop();
+                return;
+              }
+            }else for(const n of v.reply)v.stops.push(audio.play(n,v.start+n.offset));
           }
         } catch {
           if(this.fly!==v)return;
+          v.clip=v.reply=v.beats=null;
           this.notify('Комету видно, но её голос недоступен');
         }
       }
@@ -204,14 +213,19 @@
         const wall=(now-v.when)/1000;
         // A newly resumed device can report "running" while its clock is
         // still at zero. Hold both the first star and the key until onset.
-        const elapsed=v.reply?.length?this.audio.now()-v.start:wall;
+        const device=v.clip?v.clip.now():v.reply?.length?this.audio.now():null;
+        if(v.clip&&device==null){
+          this.stop();
+          return false;
+        }
+        const elapsed=v.reply?.length?device-v.start:wall;
         v.caught=elapsed>=0?elapsed:null;
         while(v.reply&&v.index<v.reply.length&&v.reply[v.index].offset<=elapsed) {
           const note=v.reply[v.index++];
           const age=1000*(elapsed-note.offset);
           if(age<260)this.flash(note,now-age);
         }
-        if(wall>4||elapsed>=(v.beats?.at(-1)??1.32)+.8) {
+        if((!v.clip&&wall>4)||elapsed>=(v.beats?.at(-1)??1.32)+.8) {
           this.stop();
           return false;
         }

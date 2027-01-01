@@ -75,7 +75,7 @@
       this.media();
     }
     get shown() {return $('dialog').open && !!$('station');}
-    get live() {return this.active()&&(this.clock.playing||this.clock.pending);}
+    get live() {return this.active()&&(this.clock.playing||this.clock.pending||this.clock.advancing);}
     skip(dir) {
       this.clock.advance();
       this.listen(this.radio.upcoming(dir),this.live);
@@ -189,7 +189,10 @@
         if (b) labels(b,name+' · '+this.radio.current.score.name);
       }
       if (this.session) {
-        try { this.session.playbackState=this.clock.playing?'playing':'paused'; } catch {}
+        // A short chapter handoff should not look like the user's Pause.
+        if(!this.clock.advancing&&!this.clock.pending) {
+          try { this.session.playbackState=this.clock.playing?'playing':'paused'; } catch {}
+        }
         this.position();
       }
     }
@@ -258,7 +261,10 @@
       $('art').getContext('2d',{willReadFrequently:true});
       const set=(name,fn)=>{try {this.session.setActionHandler(name,fn);} catch {}};
       const ready=()=>this.active()&&!document.body.classList.contains('echoing');
-      set('play',()=>{if (ready()&&!this.live) this.play();});
+      set('play',()=>{
+        const studio=!this.active()&&this.clock.studio&&!document.body.classList.contains('echoing');
+        if((ready()||studio)&&!this.clock.playing&&!this.clock.pending)this.play();
+      });
       set('pause',()=>this.pause());
       set('stop',()=>{this.pause();if(ready()) this.seek(0);});
       set('seekto',e=>{if(ready()) this.seek(e.seekTime*this.clock.rate);});

@@ -718,12 +718,15 @@
       }
     }
 
-    async render(events, durationSeconds, space = this._space) {
+    async render(events, durationSeconds, space = this._space, signal) {
       const frames = Math.round(EXPORT_RATE * durationSeconds);
       if (!Number.isSafeInteger(frames) || frames < 1) throw new RangeError('Недопустимая длительность');
+      const ordered = events.filter(e => e.time >= 0 && e.time < durationSeconds).sort((a, b) => a.time - b.time);
+      if (typeof OfflineAudioContext !== 'function') {
+        return window.OrbitaPlayer.exportWav(ordered, durationSeconds, clamp(space), signal);
+      }
       const ctx = new OfflineAudioContext(2, frames, EXPORT_RATE);
       const mix = instrument(ctx, output(ctx, 1).input, clamp(space));
-      const ordered = events.filter(e => e.time >= 0 && e.time < durationSeconds).sort((a, b) => a.time - b.time);
       await mixdown(ctx, mix, ordered);
       return wav(await ctx.startRendering());
     }

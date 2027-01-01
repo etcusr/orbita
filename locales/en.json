@@ -747,6 +747,7 @@
   "Плеер браузера": "Browser player",
   "Слушать в фоне": "Background play",
   "Не удалось воспроизвести ноту": "Couldn’t play this note",
+  "Уже можно играть. Готовлю аккомпанемент…": "You can play now. Preparing the backing track…",
   "Плеер браузера и управление с экрана блокировки": "Browser player and lock screen controls",
   "Safari прервал звук при запуске. Нажмите «Включить звук» ещё раз или смените плеер.": "Safari interrupted audio during startup. Tap Unmute again or switch players.",
   "Открыть WAV": "Open WAV",

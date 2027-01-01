@@ -227,7 +227,8 @@
   roll.onExpand=()=>player.dock();
   let wasPlaying=false;
   const echo=new OrbitaEcho({
-    sound:audio,invalidate,paint:paintEcho,error:soundError,
+    sound:audio,preview,invalidate,paint:paintEcho,
+    error:preview?()=>notify('Не удалось воспроизвести ноту'):soundError,
     highlight(id,age) { sky.flash(id,true,performance.now()-age*1000);keys.flash(id,true); },
     enter() {
       if (dialog.open) dialog.close();
@@ -246,7 +247,7 @@
     }
   });
   const sky=new OrbitaScene($('field'),{
-    strike:id=>perform(planet(id)),running:()=>clock.playing||echo.playing,
+    strike:id=>perform(planet(id)),running:()=>clock.moving||echo.playing,
     reserve:()=>clock.reserve(),camera:()=>camera.save(),
     invalidate,choose:choosePlanet,drag:dragPlanet,toggle:changeHit,blank:()=>closeEditor(),isRecording:()=>recording||echo.active,
     hint(hit) {
@@ -259,7 +260,7 @@
     }
   });
   sky.names=read('names',true)!==false;
-  const comet=new OrbitaComet({sky,clock,audio,read,notify,invalidate,score:()=>score,muted:()=>!volume,
+  const comet=new OrbitaComet({sky,clock,audio,preview,read,notify,invalidate,score:()=>score,muted:()=>!volume,
     available:()=>!recording&&!echo.active&&!sounds.active&&!roll.zoomed&&!roll.entering&&!selected(),
     flash(note,now) {
       sky.flash(note.id,true,now,note);
@@ -278,9 +279,11 @@
     clock,show,play,score:()=>score,layout:()=>keys.layout,
     hit:p=>audition(p,true,true),muted:()=>!volume,mute:()=>$('mute').click(),
     apply:mix=>edit(()=>score.planets.forEach((p,i)=>{p.voice=mix.planets[i].voice;})),
-    restore() {
+    restore(file) {
       if (clock.score!==score) clock.sync(score);
       if (!listening()) return;
+      if(file&&file.track===radio.current&&file.monitor===clock.metronome&&file.blob!==clock.cached?.blob)
+        clock.cachedURL(file.track,file.blob);
       const length=radio.current.beats;
       if (clock.beat>=length) clock.seek(clock.beat%length);
       schedule();
@@ -343,7 +346,7 @@
       if(clock.pending&&clock.media&&sky.fade)sky.blend(now,true);
       else sky.draw(beat,time,now);
     }
-    if(camera.stats)camera.sample(now,clock.playing&&!roll.zoomed&&!dialog.open&&!document.hidden);
+    if(camera.stats)camera.sample(now,clock.moving&&!roll.zoomed&&!dialog.open&&!document.hidden);
     roll.tick(beat);
     if (clock.metronome) $('metro').classList.toggle('beat',clock.playing && beat%1<.15);
     const p=sky.selected!=null&&selected();
@@ -355,7 +358,7 @@
         lastStep=current;
       }
     }
-    if (clock.playing||echo.playing||visiting||(!roll.zoomed&&sky.active(now))) invalidate();
+    if (clock.moving||echo.playing||visiting||(!roll.zoomed&&sky.active(now))) invalidate();
   }
   function updatePlayer() {
     const playing=clock.playing;
@@ -363,7 +366,7 @@
     document.body.classList.toggle('starting',clock.pending);
     $('play').setAttribute('aria-busy',String(clock.pending));
     $('play').dataset.output=clock.media||clock.native?'media':'live';
-    if (!playing) stopRecording();
+    if (!playing&&!clock.pending) stopRecording();
     for (const id of ['play','compact-play']) {
       const text=playing?'Пауза':'Играть';
       label($(id),text,text+' (пробел)');
@@ -494,7 +497,7 @@
       notify(p.name+' · Звук планеты выключен');
       return;
     }
-    const beat=clock.beat;
+    const beat=recording?clock.takeBeat():clock.beat;
     audition(p,false,true);
     if (roll.entering && !dialog.open) return roll.enter(p);
     if (!recording) return;
@@ -524,9 +527,13 @@
   }
   function stopRecording() {
     if (!recording) return;
+    const refresh=clock.media?.track.studio&&!clock.studio;
     recording=inTake=false;
     document.body.classList.remove('recording');
     roll.update(score,false,keys.layout);
+    // Every way of finishing a take (including Escape and closing the
+    // grid) should include the new notes in the next rendered backing.
+    if(refresh){clock.pause();clock.play();}
   }
   function toggleRecord() {
     if (recording) return stopRecording();
@@ -543,6 +550,7 @@
     roll.expand(true);
     roll.update(score,true,keys.layout);
     if (!clock.playing) clock.play();
+    if(clock.pending&&preview)notify('Уже можно играть. Готовлю аккомпанемент…');
     invalidate();
   }
   function showRoll(open) {
@@ -620,7 +628,7 @@
     if (reset || !selected()) closeEditor();
     update(reset);
   }
-  function update(reset=false,advanced=false) {
+  function update(reset=false,advanced=false,resume=!!(preview&&clock.media)) {
     $('counter').textContent=origin==='preset'?'Система '+pad(index+1)+' / '+pad(S.presets.length):
       {saved:'Моя система',generated:'Случайная система',file:'Из файла',studio:'Моя версия',radio:radio.name}[origin];
     $('dirty').hidden=!dirty;
@@ -639,6 +647,7 @@
     audio.prepare(!listening()||clock.prepared.off&&!clock.prefer&&!OrbitaPlayer.apple?score:null);
     if (!advanced) clock.sync(score,reset);
     schedule();
+    if(!advanced&&resume&&!clock.pending&&!clock.playing)clock.play();
     if (reset) sky.clear();
     keys.update(score);
     keys.select(sky.selected);
@@ -662,13 +671,15 @@
     const before=snapshot();
     fn();
     if (snapshot()===before) return;
+    const resume=!!(preview&&clock.media);
     pin();
     dirty=true;
     remember(before);
-    update();
+    update(false,false,resume);
   }
   function openScore(s,from,idx=index,modified=false) {
     stopRecording();
+    const resume=!!(preview&&clock.media);
     const before=snapshot();
     if (listening()) radio.position=clock.beat;
     clock.sequence(null);
@@ -681,7 +692,7 @@
     dirty=modified;
     origin=from;
     remember(before);
-    update(true);
+    update(true,false,resume);
   }
   function stepSystem(direction) {
     if (listening()) return player.skip(direction);
@@ -691,9 +702,10 @@
 
   // Group all pointer movement on a slider or orbit into one undo operation.
   function slider(id,change) {
-    let before=null;
+    let before=null,resume=false;
     $(id).addEventListener('input',e=>{
       inTake=false;
+      if(before==null)resume=!!(preview&&clock.media);
       before??=snapshot();
       pin();
       const value=Number(e.target.value);
@@ -708,21 +720,24 @@
     $(id).addEventListener('change',()=>{
       remember(before);
       before=null;
-      update();
-      if (id==='gain'&&!clock.playing) audition(selected());
+      update(false,false,resume);
+      resume=false;
+      if (id==='gain'&&!clock.playing&&!clock.pending) audition(selected());
     });
   }
-  let dragStart;
+  let dragStart,resumeDrag=false;
   function dragPlanet(id,turn,done) {
     const p=planet(id);
     if (!p) return;
     if (done) {
       remember(dragStart);
       dragStart=null;
-      update();
-      if (!clock.playing) audition(p);
+      update(false,false,resumeDrag);
+      resumeDrag=false;
+      if (!clock.playing&&!clock.pending) audition(p);
       return;
     }
+    if(dragStart==null)resumeDrag=!!(preview&&clock.media);
     dragStart??=snapshot();
     pin();
     p.offset=S.mod(Math.round((turn*p.period-clock.beat)*8)/8,p.period);
@@ -1225,7 +1240,13 @@
   on('play',play);
   on('reset',()=>{
     stopRecording();
-    if(clock.media)return seek(0);
+    if(clock.media){
+      if(listening())return seek(0);
+      clock.seek(0);
+      sky.clear();
+      player.tick(true);
+      return invalidate();
+    }
     clock.sync(score,true);schedule();sky.clear();player.tick(true);player.position();invalidate();
   });
   on('mute',()=>updateVolume(volume?0:previousVolume));

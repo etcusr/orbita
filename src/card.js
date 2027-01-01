@@ -11,18 +11,23 @@
     $('message').textContent=card.message;
     const audio=new OrbitaAudio();
     const retry=()=>{ audio.reset();$('play-label').textContent='Включить звук'; };
-    const clock=new OrbitaTransport(audio,state,retry);
+    const preview=OrbitaAudio.supported?null:new OrbitaPreview();
+    const clock=preview?new OrbitaPlayer(audio,state,retry,{current:()=>null}):new OrbitaTransport(audio,state,retry);
     let raf=0;
     function invalidate() {
-      if (!raf) raf=requestAnimationFrame(draw);
+      if (!raf&&!document.hidden) raf=requestAnimationFrame(draw);
     }
     const keys=new OrbitaKeys($('pads'),{hit,point(id){ sky.pointed=id;invalidate(); }});
     async function hit(p) {
       if (!p || p.muted || !p.volume) return;
       try {
-        await audio.unlock();
         const note=OrbitaScore.note(score,p,clock.beat);
-        audio.play(note);
+        if(preview) {
+          if(!await preview.play(note,score.space/100,.75))return;
+        } else {
+          await audio.unlock();
+          audio.play(note);
+        }
         sky.lookAt(p.id);
         sky.flash(p.id,true,performance.now(),note);
         keys.flash(p.id,true);
@@ -47,17 +52,30 @@
       if (clock.playing||sky.active(now)) invalidate();
     }
     function state() {
-      $('play-icon').innerHTML=icon(clock.playing?'pause':'play',22);
-      $('play-label').textContent=clock.playing?'Пауза':clock.seconds?'Продолжить':
+      $('listen-card').setAttribute('aria-busy',String(clock.pending));
+      $('play-icon').innerHTML=icon(clock.pending?'close':clock.playing?'pause':'play',22);
+      $('play-label').textContent=clock.pending?'Готовлю звук…':clock.playing?'Пауза':clock.seconds?'Продолжить':
         OrbitaAudio.tapFirst&&!audio.ctx?'Включить звук':'Слушать';
+      $('listen-card').setAttribute('aria-label',clock.pending?'Отмена':$('play-label').textContent);
       invalidate();
     }
-    $('listen-card').onclick=()=>clock.playing||clock.pending?clock.pause():clock.play();
+    $('listen-card').onclick=()=>{
+      preview?.stop();
+      if(clock.playing||clock.pending)clock.pause();
+      else clock.play();
+    };
     document.addEventListener('keydown',e=>{
       if (keys.handle(e,1)) return;
       if (e.code==='Space'&&!e.target.closest('.pad')) { e.preventDefault(); if (!e.repeat) $('listen-card').click(); }
     });
-    window.addEventListener('pagehide',()=>clock.pause());
+    window.addEventListener('pagehide',()=>{preview?.stop();clock.pause();});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){
+        preview?.stop();
+        if(raf)cancelAnimationFrame(raf);
+        raf=0;
+      } else invalidate();
+    });
     sky.names=false;
     audio.prepare(score);
     clock.sync(score);
@@ -74,7 +92,7 @@
     const end='</scr'+'ipt>';
     const html=`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; media-src blob:; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Орбита</title><link rel="icon" href="${logo}"><style>${css}</style></head>
 <body class="postcard"><div id="app">

@@ -17050,12 +17050,15 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       }
     }
 
-    async render(events, durationSeconds, space = this._space) {
+    async render(events, durationSeconds, space = this._space, signal) {
       const frames = Math.round(EXPORT_RATE * durationSeconds);
       if (!Number.isSafeInteger(frames) || frames < 1) throw new RangeError('Недопустимая длительность');
+      const ordered = events.filter(e => e.time >= 0 && e.time < durationSeconds).sort((a, b) => a.time - b.time);
+      if (typeof OfflineAudioContext !== 'function') {
+        return window.OrbitaPlayer.exportWav(ordered, durationSeconds, clamp(space), signal);
+      }
       const ctx = new OfflineAudioContext(2, frames, EXPORT_RATE);
       const mix = instrument(ctx, output(ctx, 1).input, clamp(space));
-      const ordered = events.filter(e => e.time >= 0 && e.time < durationSeconds).sort((a, b) => a.time - b.time);
       await mixdown(ctx, mix, ordered);
       return wav(await ctx.startRendering());
     }
@@ -17367,1390 +17370,6 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   if (typeof module!=='undefined') module.exports=Transport;
   else root.OrbitaTransport=Transport;
 })(globalThis);
-
-</script>
-  <script id="controls">
-/* Playback independent of a live AudioContext. On Safari the same media
-   element follows the queue, including radio pieces composed on the device.
-   The studio and the live keys continue to use the low-latency instrument. */
-(function(root){
-  'use strict';
-  const S=OrbitaScore;
-  const rate=22050, waitLimit=8500, opening=.9;
-  const tau=Math.PI*2;
-  const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
-  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
-
-  // The same renderer runs on a worker and as a synchronous fallback.
-  function recording(events,seconds,space,raw=false) {
-    if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
-    const size=Math.round(seconds*rate);
-    const bytes=new ArrayBuffer(44+size*4);
-    const dv=new DataView(bytes);
-    const tag=(i,s)=>{for(let j=0;j<s.length;j++)dv.setUint8(i+j,s.charCodeAt(j));};
-    const int=(i,n)=>dv.setUint32(i,n,true);
-    const word=(i,n)=>dv.setUint16(i,n,true);
-    tag(0,'RIFF');int(4,bytes.byteLength-8);tag(8,'WAVE');tag(12,'fmt ');int(16,16);
-    word(20,1);word(22,2);int(24,rate);int(28,4*rate);word(32,4);word(34,16);
-    tag(36,'data');int(40,4*size);
-
-    // One PCM16 stereo frame and one Float32 channel both occupy four
-    // bytes. Read the right channel before replacing it with the output.
-    const left=new Float32Array(size),right=new Float32Array(bytes,44);
-    // Cache the interpolated waveform before the envelope, so different
-    // note lengths share it. A Float32 store rounds like Math.fround.
-    // The scratch buffer and cache fit in the saved channel (max 64 s).
-    // Dense loops retain the old 64 s Float64 allowance of 11 MiB.
-    const stems=new Map(),limit=Math.min(size,12*rate);
-    let budget=(events.length>S.maxLoopNotes?128*rate:Math.min(size,64*rate))-limit;
-    const scratch=new Float32Array(limit);
-
-    function resample(wave,samples,ratio,start,last){
-      for(let j=start;j<last;j++){
-        const at=j*ratio,i=at|0;
-        wave[j]=samples[i]+(samples[i+1]-samples[i])*(at-i);
-      }
-    }
-    function add(L,R,mono,l,r,last,gate,damp){
-      const sustain=Math.min(last,gate);
-      let j=0,weight=1;
-      for(;j<sustain;j++){
-        const x=mono[j];
-        L[j]+=l*x;
-        R[j]+=r*x;
-      }
-      for(;j<last;j++){
-        weight*=damp;
-        const x=mono[j]*weight;
-        L[j]+=l*x;
-        R[j]+=r*x;
-      }
-    }
-    for(const ev of events) {
-      if(!(ev.velocity>0&&ev.time>=0&&ev.time<seconds)) continue;
-      const {gain,pan,samples,rate:original,hold,release}=OrbitaAudio.sample(ev);
-      const begin=Math.round(ev.time*rate),ratio=original/rate;
-      const length=Math.min(Math.floor((samples.length-1)/ratio),limit);
-      const gate=Math.round(hold*rate);
-      const last=Math.min(size-begin,length,gate+Math.round(7*release*rate));
-      if(last<=0) continue;
-      const damp=Math.exp(-1/(release*rate));
-      const l=gain*Math.cos((pan+1)*tau/8),r=gain*Math.sin((pan+1)*tau/8);
-      const key=ev.voice*256+ev.midi+(ev.velocity>=.68&&ev.voice>=16?128:0);
-      let mono=stems.get(key);
-      if(!mono||last>mono.length){
-        const keep=!mono&&last<=budget;
-        const wave=keep?new Float32Array(last):scratch;
-        // A longer strike can reuse even a cropped prefix.
-        if(mono)wave.set(mono);
-        resample(wave,samples,ratio,mono?.length||0,last);
-        if(keep){budget-=last;stems.set(key,wave);}
-        mono=wave;
-      }
-      add(left.subarray(begin),right.subarray(begin),mono,l,r,last,gate,damp);
-    }
-
-    // Four unequal delay lines diffuse the room without a convolution bus.
-    function finish(left,right,size,space,dv){
-      const A=1279,B=1867,C=2357,D=2953;
-      const a=new Float32Array(A),b=new Float32Array(B),c=new Float32Array(C),d=new Float32Array(D);
-      const wet=clamp(space,0,1)*.39;
-      const tail=Math.min(.18*size,rate*.12),fade=size-1-tail;
-      let low=0,l=0,r=0,level=.36;
-      for(let i=0;i<size;i++){
-        const x=left[i],y=right[i];
-        const p=i%A,q=i%B,u=i%C,v=i%D;
-        const aa=a[p],bb=b[q],cc=c[u],dd=d[v];
-        const sum=(x+y)*.5;
-        low+=.032*(sum-low);
-        const input=sum-low,plus=aa+bb,minus=aa-bb;
-        a[p]=input+.28*(minus+cc-dd);
-        b[q]=input+.26*(plus-cc-dd);
-        c[u]=input+.27*(minus-cc+dd);
-        d[v]=input+.24*(plus+cc+dd);
-        l+=.54*(aa+cc-l);
-        r+=.54*(bb+dd-r);
-        const vl=x+wet*l,vr=y+wet*r;
-        level*=.99981;
-        if(level<.31)level=.31;
-        if(vl>level)level=vl;
-        else if(vl<-level)level=-vl;
-        if(vr>level)level=vr;
-        else if(vr<-level)level=-vr;
-        const gain=(i<=fade?29500:(size-1-i)/tail*29500)/(.14+level);
-        // One little-endian write packs both signed PCM16 channels.
-        dv.setUint32(44+i*4,((vl*gain)&0xffff)|((vr*gain)<<16),true);
-      }
-    }
-    finish(left,right,size,space,dv);
-    return raw?bytes:new Blob([bytes],{type:'audio/wav'});
-  }
-
-  // Some Safari configurations can play AAC but expose neither a WAV
-  // decoder nor Web Audio. Keep the original PCM on every other path.
-  function needsAAC(){
-    if(!root.AudioEncoder||!root.AudioData||!root.OrbitaFilm?.radio)return false;
-    const audio=document.createElement('audio');
-    return !audio.canPlayType('audio/wav')&&!!audio.canPlayType('audio/mp4; codecs="mp4a.40.2"');
-  }
-  async function localFile(bytes,signal){
-    if(needsAAC()){
-      try {return await root.OrbitaFilm.radio(bytes,signal);}
-      catch(error){
-        if(signal.aborted)return null;
-        // canPlayType is advisory. Let the decoder try the PCM itself.
-        console.warn('Orbita · AAC',error);
-      }
-    }
-    return new Blob([bytes],{type:'audio/wav'});
-  }
-
-  // Only application code is copied into the worker. Notes and samples
-  // are sent separately as structured data. On a cold live start, send the
-  // opening chord first and prepare the rest while it is already playing.
-  function produce(render) {
-    self.onmessage=({data})=>{
-      if(data.samples){self.ORBIT_SAMPLES=data.samples;return;}
-      try {
-        // Transfer the PCM once. The document owns the media element and
-        // can check which format its decoder accepts.
-        if(!data.live){
-          const bytes=render(data.events,data.seconds,data.space,true);
-          return self.postMessage(bytes,[bytes]);
-        }
-        const rooms=data.rooms?OrbitaAudio.rooms():null;
-        let first=true, through=data.opening;
-        for(const n of data.events){
-          if(n.time>through){
-            const banks=OrbitaAudio.bank();
-            if(banks.length||first)self.postMessage({banks,ready:first,until:n.time,rooms:first?rooms:null});
-            first=false;
-            through=n.time+.6;
-          }
-          OrbitaAudio.sample(n);
-        }
-        self.postMessage({banks:OrbitaAudio.bank(),ready:true,until:Infinity,rooms:first?rooms:null});
-        self.postMessage(true);
-      } catch {
-        self.postMessage(null);
-      }
-    };
-  }
-  class AudioQueue {
-    constructor(){
-      this.items=[];
-      this.off=typeof Worker!=='function';
-    }
-    get(track){ return this.items.find(entry=>entry.track===track); }
-    plan(first,next,live){
-      if(this.off)return;
-      const wanted=[first, next!==first&&next].filter(Boolean);
-      for(const entry of this.items) {
-        if(this.live===live&&wanted.includes(entry.track)) continue;
-        if(entry===this.job)this.end();
-        entry.ready();entry.resolve(null);
-      }
-      if(live!==this.live)this.items=[];
-      this.live=live;
-      this.items=wanted.map(track=>this.get(track)||this.create(track));
-      this.pump();
-    }
-    create(track){
-      const entry={track,until:0};
-      entry.first=new Promise(resolve=>entry.ready=resolve);
-      entry.done=new Promise(resolve=>entry.resolve=resolve);
-      return entry;
-    }
-    end(){
-      clearTimeout(this.timer);
-      this.job?.encoding?.abort();
-      if(this.worker){
-        this.worker.onmessage=this.worker.onerror=this.worker.onmessageerror=null;
-        this.worker.terminate();
-        this.worker=null;
-      }
-      if(this.url)URL.revokeObjectURL(this.url);
-      this.url=this.job=null;
-    }
-    fail(){
-      this.end();
-      this.off=true;
-      for(const entry of this.items){entry.ready();entry.resolve(null);}
-      this.items=[];
-    }
-    pump(){
-      if(this.job||this.off)return;
-      const entry=this.items.find(item=>!item.data);
-      if(!entry) {
-        clearTimeout(this.timer);
-        if(this.worker)this.timer=setTimeout(()=>this.end(),3500);
-        return;
-      }
-      clearTimeout(this.timer);
-      this.job=entry;
-      try {
-        const {track}=entry, {score,beats}=track, speed=score.bpm/60;
-        const notes=track.preview?[track.preview]:S.events(score,0,beats);
-        const events=(this.live?OrbitaAudio.missing(notes):notes).map(n=>({...n,time:n.beat/speed}));
-        const rooms=this.live&&OrbitaAudio.cold;
-        if(this.live&&!rooms){
-          entry.until=events[0]?.time??Infinity;
-          if(entry.until>opening){entry.open=true;entry.ready();}
-          if(!events.length){
-            entry.data=true;
-            entry.resolve(true);
-            this.job=null;
-            return this.pump();
-          }
-        }
-        if(!this.worker){
-          const source='const window=self,rate='+rate+',tau='+tau+',S={maxLoopNotes:'+S.maxLoopNotes+'},clamp='+clamp+';'+
-            '('+OrbitaSynth.install+')(self);('+OrbitaAudio.install+')(self);('+produce+')('+recording+');';
-          this.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
-          this.worker=new Worker(this.url);
-          this.worker.postMessage({samples:ORBIT_SAMPLES});
-        }
-        const worker=this.worker;
-        worker.onerror=e=>{e.preventDefault();this.fail();};
-        worker.onmessageerror=()=>this.fail();
-        worker.onmessage=async({data})=>{
-          if(this.job!==entry)return;
-          if(!data)return this.fail();
-          if(data.banks){
-            OrbitaAudio.accept(data.banks,data.rooms);
-            entry.until=data.until;
-            clearTimeout(this.timer);
-            this.timer=setTimeout(()=>this.fail(),5000);
-            if(data.ready){entry.open=true;entry.ready();}
-            return;
-          }
-          if(data instanceof ArrayBuffer){
-            entry.encoding=new AbortController();
-            data=await localFile(data,entry.encoding.signal);
-            if(this.job!==entry)return;
-            entry.encoding=null;
-          }
-          entry.data=data;
-          entry.resolve(entry.data);
-          this.job=null;
-          this.pump();
-        };
-        this.timer=setTimeout(()=>this.fail(),this.live?5000:30000);
-        worker.postMessage({live:this.live,opening,events,rooms,seconds:beats/speed,space:score.space/100});
-      } catch {this.fail();}
-    }
-  }
-
-  class Player extends OrbitaTransport {
-    static apple=apple;
-    static Queue=AudioQueue;
-    static recording=recording;
-    static localFile=localFile;
-    static needsAAC=needsAAC;
-    constructor(engine,onState,onError,options) {
-      super(engine,onState,onError);
-      this.options=options;
-      this.prefer=options.prefer??apple;
-      this.localOnly=false;
-      this.gain=.75;
-      this.failures=[];
-      this.prepared=new AudioQueue();
-    }
-    get seconds(){
-      if(this.buffering)return this.baseSeconds;
-      if(!this.media) return super.seconds;
-      const m=this.media;
-      if(!m.positioned||this.pending) return this.baseSeconds;
-      return clamp(this.element.currentTime-m.offset,0,m.seconds);
-    }
-    get beat(){return this.buffering?this.baseBeat:this.media?this.seconds*this.rate:super.beat;}
-    get available(){return !!this.plan&&!!this.options.current();}
-    get native(){return this.prefer&&this.available&&!this.metronome;}
-    get interruptedAtStart(){
-      if(!apple||!this.playing||document.hidden||this.media?.sought)return false;
-      const elapsed=this.media?this.seconds-this.baseSeconds:this.engine.now()-this.startTime;
-      return elapsed<.2;
-    }
-    device() {
-      if(!this.element){
-        const el=this.element=document.createElement('audio');
-        el.id='orbita-media';
-        el.preload='auto';
-        el.playsInline=true;
-        document.body.append(el);
-        el.onpause=()=>{
-          // Pause notifications from an earlier src can arrive after play().
-          const m=this.media;
-          if(!m||!el.paused||el.ended||el.error)return;
-          // A pause during load can reject play() with AbortError. Retire
-          // this attempt before its rejection can restart another player.
-          const early=this.interruptedAtStart;
-          this.pending=false;
-          this.pause();
-          this.options.paused?.();
-          if(early)this.onError({player:true,early});
-        };
-        el.onended=()=>{if(this.media&&el.ended)this.advance();};
-        el.ontimeupdate=()=>this.media&&this.advance();
-        el.onloadedmetadata=()=>this.position();
-        el.onwaiting=el.onstalled=()=>this.watchRange();
-        el.addEventListener('playing',()=>this.unwatchRange());
-        document.addEventListener('visibilitychange',()=>{
-          if(document.hidden)this.watchRange();
-          else this.unwatchRange();
-        });
-      }
-      return this.element;
-    }
-    // Hidden tabs do not draw frames. Only arm a timeout on evidence of
-    // a buffering stall. Normal album playback needs no background timer.
-    watchRange() {
-      const m=this.media,el=this.element;
-      if(!m||m.stall||!this.playing||!document.hidden||m.local||
-          m.url?.startsWith('blob:')||el.paused||el.readyState>=3)return;
-      const at=el.currentTime;
-      m.stall=setTimeout(()=>{
-        m.stall=null;
-        if(this.media!==m||!this.playing||el.paused||!document.hidden||el.readyState>=3)return;
-        if(el.currentTime!==at)this.watchRange();
-        else m.timeout();
-      },waitLimit);
-    }
-    unwatchRange() {
-      if(!this.media?.stall)return;
-      clearTimeout(this.media.stall);
-      this.media.stall=null;
-    }
-    // Let Safari's own controls issue a trusted play action when both
-    // scripted paths were refused. On success the same element drives the
-    // queue and animation, with no second call to play().
-    offer(container) {
-      if(!this.available||this.media||this.pending||this.playing)return null;
-      const track=this.options.current(),el=this.device();
-      const picked=this.cached?.track===track?{url:this.cached.url,offset:0}:
-        /^https?:$/.test(location.protocol)?this.options.file?.(track):null;
-      if(!picked)return null;
-      this.dismiss();
-      this.manual={track,el};
-      container.append(el);
-      el.controls=true;
-      el.preload='metadata';
-      el.onplaying=()=>{
-        if(!this.manual||this.options.current()!==track||this.media||this.pending||this.playing)return;
-        this.finishTap(el);
-        this.dismiss(true);
-        this.engine.reset();
-        this.prefer=true;
-        this.localOnly=picked.url.startsWith('blob:');
-        this.options.direct?.();
-        this.start(picked);
-      };
-      el.onloadedmetadata=()=>{
-        if(this.manual&&el.readyState)el.currentTime=picked.offset+this.baseSeconds;
-      };
-      if(el.getAttribute('src')!==picked.url||el.error)el.src=picked.url;
-      else if(el.readyState)el.onloadedmetadata();
-      return picked.url;
-    }
-    // On touch WebKit the native control can enter 'playing' before
-    // dispatching its click. The panel is gone at that point and the click
-    // would pause playback or hit a key underneath. A new tap always wins.
-    finishTap(el) {
-      const {left,right,top,bottom}=el.getBoundingClientRect();
-      const done=()=>{
-        clearTimeout(timer);
-        window.removeEventListener('click',click,true);
-        window.removeEventListener('pointerdown',done,true);
-        window.removeEventListener('touchstart',done,true);
-      };
-      const click=e=>{
-        if(!e.detail||e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)return;
-        done();
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      };
-      const timer=setTimeout(done,420);
-      window.addEventListener('click',click,true);
-      window.addEventListener('pointerdown',done,true);
-      window.addEventListener('touchstart',done,{capture:true,passive:true});
-    }
-    dismiss(keepPlaying=false) {
-      if(!this.manual)return;
-      const el=this.manual.el;
-      this.manual=null;
-      el.onplaying=null;
-      el.onloadedmetadata=()=>this.position();
-      el.controls=false;
-      if(!keepPlaying&&!el.paused&&!this.media)el.pause();
-    }
-    setVolume(value) {
-      this.gain=value;
-      if(this.element) {
-        this.element.muted=value===0;
-        try {this.element.volume=value;} catch {}
-      }
-    }
-    online(track){
-      if(!this.localOnly&&track?.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false)
-        return this.options.file?.(track);
-    }
-    prepare(){
-      const local=t=>t&&!this.online(t)&&this.cached?.track!==t?t:null;
-      const live=!this.native;
-      const now=this.available&&this.options.current();
-      const next=now&&this.options.queued?.(this.plan.next);
-      this.prepared.plan(live?now:local(now),live?next:local(next),live);
-    }
-    cachedURL(track,blob){
-      this.drop();
-      this.cached={track,url:URL.createObjectURL(blob),type:blob.type};
-      return this.cached.url;
-    }
-    file(track,events,seconds) {
-      const release=this.online(track);
-      if(release)return release;
-      if(this.cached?.track!==track) {
-        this.prepare();
-        const entry=this.prepared.get(track);
-        if(entry&&!entry.data)return {wait:entry.done,offset:0};
-        // No worker. Keep the gesture's play() pending during AAC encoding.
-        if(!entry&&needsAAC())return {wait:Promise.resolve(null),offset:0};
-        this.cachedURL(track,entry?.data||recording(events,seconds,track.score.space/100));
-      }
-      return {url:this.cached.url,offset:0};
-    }
-    drop() {
-      if(this.cached)URL.revokeObjectURL(this.cached.url);
-      this.cached=null;
-    }
-    position(){
-      const el=this.element,m=this.media;
-      if(!m||m.positioned||!el.readyState)return;
-      const at=m.offset+this.baseSeconds;
-      if(Math.abs(el.currentTime-at)>.025)el.currentTime=at;
-      m.positioned=true;
-    }
-    // A resumed position can be well beyond the opening chord. Do not
-    // arm the clock on the wrong banks, including at a track boundary.
-    waitFor(seconds) {
-      const [current,next]=this.prepared.items;
-      if(!this.prepared.live||!current)return;
-      const needs=(entry,start)=>{
-        if(entry.until>start+opening)return false;
-        const {score,beats}=entry.track, rate=score.bpm/60;
-        const notes=S.events(score,start*rate,Math.min(beats,(start+opening)*rate));
-        return OrbitaAudio.cold||OrbitaAudio.missing(notes).length>0;
-      };
-      const left=current.track.beats/this.rate-seconds;
-      const wait=needs(current,seconds)?seconds>0?current.done:current.first:null;
-      // During playback the next score gets its own scheduling window.
-      // Keep the seek anchor if that window is not yet due.
-      return left<(this.playing?.155:2.6)&&next&&needs(next,0)?Promise.all([wait,next.first]):wait;
-    }
-    // Keep an active transport, its timer and its device. Wait only for
-    // missing pitches, retaining the original anchor while it is still ahead.
-    // A suspended audio clock can schedule synchronously and must never be
-    // resumed by a seek or by replacing a queued score.
-    retime(action,wait) {
-      if(!this.playing){
-        if(wait)super.pause();
-        action();
-        if(wait)super.play(wait);
-        return;
-      }
-      const busy=!!this.buffering;
-      // Time spent waiting is not a played tail. A second scrub must
-      // not advance through a boundary the listener has never reached.
-      if(busy)this.startTime=Math.max(this.startTime,this.engine.now());
-      const token=this.buffering=wait&&this.engine.ctx?.state==='running'?{}:null;
-      action();
-      this.pending=!!token;
-      if(token){
-        wait.then(()=>{
-          if(this.buffering!==token||!this.playing)return;
-          this.buffering=null;
-          this.pending=false;
-          const now=this.engine.now();
-          if(this.startTime<now+.004)this.startTime=now+.048;
-          this.pump();
-          this.onState();
-        });
-      }
-      if(busy!==this.pending)this.onState();
-    }
-    fill(track,now,limit) {
-      // A scene change can request 2.6 seconds before the second packet
-      // arrives. Reserve all ready notes; always keep the normal lookahead.
-      if(this.prepared.live&&(this.extra||root.document?.hidden)){
-        const [current,next]=this.prepared.items;
-        const entry=track===this?current:next||current;
-        if(Number.isFinite(entry?.until)){
-          const normal=track.baseBeat+(now-track.startTime+.155)*track.rate;
-          limit=Math.min(limit,Math.max(normal,entry.until*track.rate-1e-8));
-        }
-      }
-      super.fill(track,now,limit);
-    }
-    play() {
-      if(this.playing||this.pending)return;
-      this.dismiss();
-      if(!this.native){
-        this.prepare();
-        return super.play(this.waitFor(this.baseSeconds));
-      }
-      return this.start();
-    }
-    async start(direct=null,continuation=null){
-      const el=this.device();
-      const track=this.options.current(),score=this.score;
-      const seconds=track.beats/this.rate;
-      const events=S.events(score,0,track.beats).map(n=>({...n,time:n.beat/this.rate}));
-      const m=this.media={track,seconds,events,index:0,offset:0,sought:!!continuation};
-      this.pending=true;
-      const fail=err=>{
-        if(this.media!==m)return;
-        const local=m.local||m.url?.startsWith('blob:');
-        const code=el.error?.code;
-        const format=local&&this.cached?.type!=='audio/mp4'?'WAV':'M4A';
-        this.failures.push(format+' '+(code?'E'+code:err?.name||'Error'));
-        if(this.failures.length>2)this.failures.shift();
-        const recover=(!direct||this.playing)&&!local&&m.url&&err?.name!=='NotAllowedError';
-        this.halt();
-        if(recover) {
-          this.localOnly=true;
-          return this.start();
-        }
-        this.options.paused?.();
-        this.onState();
-        this.onError(Object.assign(new Error(err?.message),{name:err?.name||'Error',player:true}));
-      };
-      try {
-        try {
-          if(navigator.audioSession) navigator.audioSession.type='playback';
-        } catch {}
-        const source=direct||continuation||this.file(track,events,seconds);
-        m.url=source.url;
-        m.offset=source.offset;
-        if(!this.cached?.url||m.url!==this.cached.url)this.drop();
-        const error=()=>{if(this.media===m&&el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
-        let first;
-        if(source.wait){
-          m.local=true;
-          el.pause();
-          el.removeAttribute('src');
-          el.replaceChildren();
-          el.load();
-          el.onerror=error;
-          this.setVolume(this.gain);
-          // Keep the original trusted play request pending. Assigning src
-          // directly or calling load() after this point would abort it.
-          first=el.play();
-          first?.catch(()=>{});
-          this.onState();
-          let ready=await source.wait;
-          if(this.media!==m)return;
-          if(!ready){
-            m.encoding=new AbortController();
-            ready=await localFile(recording(events,seconds,track.score.space/100,true),m.encoding.signal);
-            if(this.media!==m)return;
-            m.encoding=null;
-          }
-          m.url=this.cachedURL(track,ready);
-          const child=document.createElement('source');
-          if(el.canPlayType(ready.type))child.type=ready.type;
-          child.src=m.url;
-          child.onerror=()=>{if(this.media===m)fail(new DOMException('Bad audio','NotSupportedError'));};
-          el.append(child);
-        } else {
-          el.onerror=error;
-          const same=(el.getAttribute('src')===m.url||el.firstElementChild?.src===m.url)&&!el.error;
-          if(!same){el.replaceChildren();el.src=m.url;}
-          this.setVolume(this.gain);
-          this.position();
-          const running=same&&!el.paused&&!el.ended;
-          first=direct||running?Promise.resolve():el.play();
-          this.onState();
-        }
-        m.timeout=()=>fail(new DOMException('No media response','TimeoutError'));
-        m.timer=setTimeout(m.timeout,waitLimit);
-        await first;
-        if(this.media!==m)return;
-        clearTimeout(m.timer);
-        this.position();
-        if(el.paused&&!el.ended)return el.onpause();
-        this.pending=false;
-        this.playing=true;
-        if(document.hidden)this.watchRange();
-        this.failures=[];
-        this.engine.onReady?.();
-        this.onState();
-      } catch(err) {fail(err);}
-    }
-    halt(continuous=false) {
-      const m=this.media;
-      if(!m)return;
-      this.unwatchRange();
-      this.baseSeconds=this.seconds;
-      this.baseBeat=this.baseSeconds*this.rate;
-      this.cursor=this.baseBeat;
-      this.media=null;
-      this.epoch++;
-      this.pending=this.playing=false;
-      m.encoding?.abort();
-      clearTimeout(m.timer);
-      this.element.onerror=null;
-      if(!continuous)this.element.pause();
-    }
-    pause() {
-      if(this.buffering)this.startTime=Math.max(this.startTime,this.engine.now());
-      this.buffering=null;
-      if(!this.media)return super.pause();
-      // The OS may pause just after a chapter boundary, before timeupdate.
-      // Preserve the actual new chapter without issuing another play().
-      if(!this.advance(undefined,true))this.halt();
-      this.onState();
-    }
-    advance(now,pausing=false) {
-      if(this.buffering)return false;
-      const m=this.media;
-      if(!m)return super.advance(now);
-      if(!this.playing||this.advancing||!this.plan)return false;
-      const el=this.element;
-      if(!pausing&&el.paused&&!el.ended)return false;
-      if(!el.ended&&this.seconds<m.seconds-.0005)return false;
-      const plan=this.plan;
-      const next=this.options.file?.(plan.next);
-      const end=m.offset+m.seconds;
-      const continuous=next&&next.url===m.url&&Math.abs(next.offset-end)<.01&&!el.ended;
-      const drift=continuous?Math.max(0,el.currentTime-end):0;
-      this.halt(!pausing&&continuous);
-      this.plan=null;
-      this.advancing=true;
-      this.score=plan.score;
-      this.rate=plan.rate;
-      this.baseSeconds=drift;
-      this.cursor=this.baseBeat=drift*this.rate;
-      this.engine.space(this.score.space/100);
-      try {plan.onAdvance?.(plan.next);}
-      finally {this.advancing=false;}
-      if(!pausing) {
-        // The next chapter can be buffered even after the phone goes offline.
-        if(continuous)this.start(null,next);
-        else this.play();
-      }
-      return true;
-    }
-    sync(score,restart=false) {
-      this.dismiss();
-      if(this.media)this.halt();
-      // A hard change can arrive while the next instruments are still
-      // cold. Do not start the new clock until its opening attack is ready.
-      const current=restart&&!this.prefer&&(this.pending||this.playing)&&
-        !this.prepared.off&&this.options.current();
-      if(!current)return super.sync(score,restart);
-      this.prepared.plan(current,null,true);
-      const entry=this.prepared.get(current);
-      this.retime(()=>super.sync(score,restart),entry&&!entry.open&&entry.first);
-    }
-    setMetronome(on) {
-      const transfer=on&&this.media;
-      if(transfer)this.halt();
-      super.setMetronome(on);
-      if(transfer)super.play();
-    }
-    sequence(beats,next,onAdvance) {
-      // On the first edit hand the exact beat over to the live instrument.
-      const transfer=this.media&&beats===null;
-      if(transfer)this.halt();
-      super.sequence(beats,next,onAdvance);
-      this.prepare();
-      if(transfer){
-        if(OrbitaAudio.supported)super.play();
-        else this.onState();
-      }
-    }
-    seek(beat) {
-      if(!Number.isFinite(beat))return;
-      if(!this.media){
-        if(this.playing)this.advance(this.engine.now());
-        const wait=(this.pending||this.playing)&&this.waitFor(beat/this.rate);
-        return this.retime(()=>super.seek(beat),wait);
-      }
-      this.unwatchRange();
-      this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
-      this.media.sought=true;
-      this.media.index=0;
-      this.media.positioned=false;
-      this.position();
-      this.watchRange();
-    }
-    pump() {if(!this.media&&!this.buffering)super.pump();}
-    reserve() {if(!this.media)super.reserve();}
-    pulses(onNote) {
-      if(!this.media)return super.pulses(onNote);
-      if(!this.playing||this.advance())return;
-      const m=this.media,when=this.seconds,now=performance.now();
-      // A stalled byte range after start or seek never rejects play().
-      // Count visible frames only. Re-arm on return from a suspended tab.
-      if(document.hidden||m.previous!==when||now-m.observed>1800)m.progress=now;
-      else if(now-m.progress>waitLimit)return m.timeout();
-      m.previous=when;
-      m.observed=now;
-      while(m.index<m.events.length&&m.events[m.index].time<=when) {
-        const e=m.events[m.index++];
-        if(when-e.time<.25)onNote(e.id,!!e.loop,(when-e.time)*1000,e);
-      }
-    }
-  }
-  root.OrbitaPlayer=Player;
-})(window);
-
-/* One short key audition on browsers without Web Audio. Keep the listener's
-   media element, queue and system playback controls independent. */
-(function(root){
-  'use strict';
-  const duration=1.3, Player=root.OrbitaPlayer;
-  class Preview {
-    // WebKit can change playbackState even for a detached audio element.
-    // Let the real listener publish its own state at both boundaries.
-    constructor(refresh){this.refresh=refresh;}
-    setVolume(gain){
-      this.gain=Math.max(0,Math.min(1,gain));
-      if(!this.gain)this.stop();
-      if(!this.audio)return;
-      this.audio.muted=!this.gain;
-      try {this.audio.volume=this.gain;} catch {}
-    }
-    stop(){
-      const job=this.job;
-      if(!job)return;
-      this.job=null;
-      job.controller.abort();
-      clearTimeout(job.timer);
-      const audio=this.audio;
-      audio.onended=audio.onerror=audio.onplaying=audio.onpause=null;
-      audio.pause();
-      audio.replaceChildren();
-      audio.load();
-      if(job.url)URL.revokeObjectURL(job.url);
-      job.resolve(false);
-      this.refresh?.();
-    }
-    async render(event,space,signal){
-      // Replacing a busy queue entry would destroy its worker and copy the
-      // sample bank again. Finish that render, then take just the latest key.
-      if(this.rendering)await this.rendering;
-      if(signal.aborted)return;
-      const note={...event,beat:0,time:0};
-      const queue=this.queue??=new Player.Queue();
-      const track={preview:note,beats:duration,score:{bpm:60,space:space*100}};
-      queue.plan(track,null,false);
-      const entry=queue.get(track);
-      if(entry){
-        this.rendering=entry.done;
-        const file=await entry.done;
-        this.rendering=null;
-        if(file||signal.aborted)return file;
-      }
-      return Player.localFile(Player.recording([note],duration,space,true),signal);
-    }
-    play(event,space,gain=this.gain??1){
-      if(root.OrbitaAudio.supported||!event?.velocity||!(gain>0)){
-        this.stop();
-        return Promise.resolve(false);
-      }
-      const {voice,midi,velocity,pan,hold}=event;
-      const key=[voice,midi,velocity,pan,hold,space].join('/');
-      // Re-striking a sounding note only needs to rewind its decoder.
-      if(this.job?.key===key&&!this.audio.paused){
-        this.setVolume(gain);
-        this.audio.currentTime=0;
-        return Promise.resolve(true);
-      }
-      this.stop();
-      const audio=this.audio??=document.createElement('audio');
-      if(!audio.canPlayType('audio/wav')&&!Player.needsAAC())
-        return Promise.reject(new DOMException('No preview decoder','NotSupportedError'));
-      audio.playsInline=true;
-      this.setVolume(gain);
-      const controller=new AbortController(),{signal}=controller;
-      const gesture=root.event;
-      return new Promise((resolve,reject)=>{
-        const job=this.job={controller,resolve};
-        const fail=error=>{
-          if(signal.aborted)return;
-          reject(error);
-          this.stop();
-        };
-        const badSource=()=>fail(new DOMException('Preview audio','NotSupportedError'));
-        audio.onerror=()=>{if(audio.error)badSource();};
-        audio.onended=()=>{if(audio.ended)this.stop();};
-        audio.onpause=()=>{if(job.key&&audio.paused)this.stop();};
-        audio.onplaying=()=>{
-          if(audio.paused||audio.currentSrc!==job.url)return;
-          clearTimeout(job.timer);
-          job.key=key;
-          this.refresh?.();
-          resolve(true);
-        };
-        job.timer=setTimeout(()=>fail(new DOMException('Preview timeout','TimeoutError')),6500);
-        // Start in the original event. Some touch browsers only grant the
-        // gesture at release. Retry playback there without another note hit.
-        const start=async retry=>{
-          try {await audio.play();}
-          catch(error){
-            if(signal.aborted)return;
-            if(retry||error.name!=='NotAllowedError'||!['pointerdown','pointermove','touchstart'].includes(gesture?.type))
-              return fail(error);
-            const end=gesture.type==='touchstart'?'touchend':'pointerup';
-            const release=e=>{
-              if(e.pointerId!==gesture.pointerId)return;
-              root.removeEventListener(end,release,true);
-              start(true);
-            };
-            root.addEventListener(end,release,{capture:true,signal});
-          }
-        };
-        start(false);
-        this.render(event,space,signal).then(file=>{
-          if(signal.aborted)return;
-          const source=document.createElement('source');
-          if(audio.canPlayType(file.type))source.type=file.type;
-          source.src=job.url=URL.createObjectURL(file);
-          source.onerror=badSource;
-          audio.append(source);
-        }).catch(fail);
-      });
-    }
-  }
-  root.OrbitaPreview=Preview;
-})(window);
-
-/* Arrange camera changes in musical time. Only read the score. No renderer
-   or browser APIs here, and no timers to drift during pauses and skips. */
-(function(root,factory){
-  if (typeof module!=='undefined') module.exports=factory(require('./score.js'));
-  else root.OrbitaDirector=factory(root.OrbitaScore);
-})(globalThis,S=>{
-  'use strict';
-  const timing={
-    music:[10,16,24],
-    quick:[6,9,13],
-    slow:[21,31,45]
-  };
-  const periods=[...Object.keys(timing),'track'];
-  function arrange(track,mode='music') {
-    const {score,beats}=track, meter=score.meter||4;
-    const rate=score.bpm/60;
-    if(!periods.includes(mode)||mode==='track')return [];
-    const [min,ideal,max]=timing[mode];
-    if(beats<2*min*rate) return [];
-    const n=Math.ceil(beats/meter);
-    const bars=Array.from({length:n},()=>({voices:new Float32Array(8),attack:0}));
-    // Compare entrances, falling dynamics and attacks on each downbeat.
-    // Quantise only the camera's reading of a hand-played onset.
-    for(const ev of S.events(score,0,beats)) {
-      const i=Math.min(n-1,Math.floor((ev.beat+.075)/meter));
-      const b=bars[i];
-      b.voices[ev.id]+=ev.velocity*ev.velocity;
-      if(ev.beat-i*meter<.28)b.attack+=ev.velocity;
-    }
-    const accents=bars.map(({voices,attack},i)=>{
-      if(!i)return 0;
-      const prev=bars[i-1].voices;
-      let change=0,total=1;
-      for(let j=0;j<8;j++){
-        change+=Math.abs(voices[j]-prev[j]);
-        total+=voices[j]+prev[j];
-      }
-      const phrase=i%8===0?.85:i%4===0?.66:i%2===0?.22:0;
-      return phrase+Math.min(.46,attack*.14)+Math.min(.7,1.3*change/total);
-    });
-    // Work back from the final cadence, so the last shot also has room to
-    // breathe. A strong change of instrumentation can move a cut by a bar.
-    const gains=new Float64Array(n+1),next=new Uint16Array(n+1);
-    for(let i=n-1;i>=0;i--){
-      gains[i]=-Infinity;
-      for(let j=i+1;j<=n;j++){
-        const span=(Math.min(beats,j*meter)-i*meter)/rate;
-        if(span>max&&j>i+1) break;
-        if(span<min)continue;
-        const gain=gains[j]+(j===n?0:accents[j]-1.12)-5.8*((span-ideal)/ideal)**2;
-        if(gain>gains[i]) {gains[i]=gain;next[i]=j;}
-      }
-    }
-    const cuts=[];
-    for(let j=next[0];j&&j<n;j=next[j])cuts.push(j*meter);
-    return cuts;
-  }
-  // Prefer a new melodic part in this phrase. Return to the player's own
-  // planet choices whenever the scene is controlled by hand.
-  function subject(track,from,to,previous) {
-    const {score}=track;
-    const weights=new Float32Array(8);
-    for(const ev of S.events(score,from,to)){
-      const range=ev.midi>56?.9:.5;
-      weights[ev.id]+=ev.velocity*(ev.voice===15?.12:range)*(1+Math.min(1,ev.hold||0));
-    }
-    return score.planets.map(p=>p.id).filter(id=>id!==previous)
-      .sort((a,b)=>weights[b]-weights[a])[0]??score.planets[0].id;
-  }
-  return {periods,arrange,subject};
-});
-
-/* Prepare static scene data on a single short-lived worker. The
-   script consists entirely of our bundled renderer, without score or user
-   data. Postcards, movies and browsers without workers paint them inline. */
-(function(root) {
-  'use strict';
-  function paint(Renderer) {
-    self.onmessage=({data})=>{
-      try {
-        const view=new Renderer();
-        view.build(...data);
-        const transfer=[];
-        const tiles=view.tiles(transfer);
-        self.postMessage(tiles,transfer);
-      } catch {
-        self.postMessage(null);
-      }
-    };
-  }
-  root.OrbitaScenery=class {
-    // A reframed photograph needs its own mountain layers. Its preparation
-    // must not cancel the camera's next shot or survive closing the dialog.
-    static warm(view,w,h,signal) {
-      if(!view.constructor.factory)return;
-      return new Promise((ok,no)=>{
-        const done=()=>{
-          signal?.removeEventListener('abort',cancel);
-          ok();
-        };
-        const worker=new OrbitaScenery(done);
-        const cancel=()=>{
-          worker.cancel();
-          no(new DOMException('Exposure cancelled','AbortError'));
-        };
-        if(signal?.aborted)return cancel();
-        signal?.addEventListener('abort',cancel,{once:true});
-        if(!worker.prepare(view,view.constructor.staticSize?[1,1,1]:[w,h,1],true))done();
-      });
-    }
-    constructor(invalidate,previews={}) {
-      this.invalidate=invalidate;
-      this.previews=previews;
-      this.off=typeof Worker!=='function'||typeof OffscreenCanvas!=='function';
-    }
-    // At a direct link there is no previous shot. The small gallery still
-    // can fill the sky while the mountain layers are drawn off the UI thread.
-    poster(name) {
-      if(!this.previews[name])return null;
-      if(this.last!==name){
-        this.last=name;
-        const image=this.image=new Image();
-        image.onload=this.invalidate;
-        image.src=this.previews[name];
-      }
-      return this.image.naturalWidth?this.image:null;
-    }
-    cancel() {
-      const job=this.job;
-      if(!job)return;
-      this.job=null;
-      clearTimeout(job.timer);
-      if(job.worker) {
-        job.worker.onmessage=job.worker.onerror=job.worker.onmessageerror=null;
-        job.worker.terminate();
-      }
-      if(job.url)URL.revokeObjectURL(job.url);
-    }
-    prepare(view,size,fixed=false) {
-      const current=view.size;
-      if(this.off||!view.constructor.factory||size.every((n,i)=>n===current?.[i]))return false;
-      if(this.job?.view===view&&size.every((n,i)=>n===this.job.size[i]))return true;
-      this.cancel();
-      const job=this.job={view,size};
-      const fail=()=>{
-        if(this.job!==job)return;
-        this.off=true;
-        this.cancel();
-        this.invalidate();
-      };
-      try {
-        const terrain=view.constructor.terrain;
-        const setup=terrain?'self.OrbitaFjord=('+terrain+');':'';
-        const source=setup+'('+paint+')(('+view.constructor.factory+')(self));';
-        job.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
-        const worker=job.worker=new Worker(job.url);
-        worker.onerror=e=>{e.preventDefault();fail();};
-        worker.onmessageerror=fail;
-        worker.onmessage=({data})=>{
-          if(this.job!==job)return;
-          if(!data)return fail();
-          try {view.install(data);}
-          catch {return fail();}
-          this.cancel();
-          this.invalidate();
-        };
-        job.timer=setTimeout(fail,24000);
-        worker.postMessage(view.bakeArgs?.(size,fixed)??size);
-        return true;
-      } catch {
-        fail();
-        return false;
-      }
-    }
-  };
-})(window);
-
-/* One explicit choice per cinema session. A screen lock belongs to a
-   single stretch of visible playback, even if its promise resolves late. */
-(function(root) {
-  'use strict';
-  const drop=async lock=>{
-    try { if(lock&&!lock.released)await lock.release(); } catch {}
-  };
-
-  class OrbitaAwake {
-    constructor(changed=()=>{}) {
-      this.changed=changed;
-      this.available=this.chosen=this.held=this.failed=false;
-      this.playing=this.away=false;
-      try {
-        this.available=root.isSecureContext!==false&&typeof root.navigator?.wakeLock?.request==='function';
-      } catch {}
-      if(!this.available)return;
-      root.document.addEventListener('visibilitychange',()=>this.sync());
-      root.addEventListener('pagehide',()=>{this.away=true;this.sync();});
-      root.addEventListener('pageshow',()=>{this.away=false;this.sync();});
-    }
-    choose(on) {this.sync(this.available&&!!on,true);}
-    play(on) {this.playing=!!on;this.sync();}
-    leave() {this.choose(false);}
-
-    wanted(chosen) {
-      return chosen&&this.playing&&!this.away&&!root.document.hidden&&root.document.visibilityState!=='hidden';
-    }
-    set(chosen,lock,failed=false) {
-      const notify=chosen!==this.chosen||!!lock!==this.held||failed!==this.failed;
-      this.chosen=chosen;
-      this.lock=lock;
-      this.held=!!lock;
-      this.failed=failed;
-      if(notify)this.changed();
-    }
-    sync(chosen=this.chosen,retry=false) {
-      if(!this.wanted(chosen)) {
-        this.pending=null;
-        const old=this.lock;
-        this.set(chosen,null);
-        if(old)drop(old);
-      } else if(!this.lock&&!this.pending&&(!this.failed||retry)) {
-        const token=this.pending={};
-        this.set(chosen,null);
-        if(this.pending===token)this.acquire(token);
-      }
-    }
-    async acquire(token) {
-      let lock;
-      try {lock=await root.navigator.wakeLock.request('screen');} catch {}
-      if(this.pending!==token)return drop(lock);
-      this.pending=null;
-      if(!this.wanted(this.chosen))return drop(lock);
-      if(!lock||lock.released)return this.set(true,null,true);
-      // A revoked lock is a refusal for this stretch. Never re-request
-      // from its release listener, even if the player is still running.
-      lock.addEventListener('release',()=>{
-        if(this.lock===lock)this.set(this.chosen,null,this.wanted(this.chosen));
-      },{once:true});
-      this.set(true,lock);
-    }
-  }
-  if(typeof module!=='undefined')module.exports=OrbitaAwake;
-  else root.OrbitaAwake=OrbitaAwake;
-})(globalThis);
-
-/* The cinema uses the real listening controls. Their media element, range
-   input, focus order and vote handlers all survive opening the panel. */
-(function(root){
-  'use strict';
-  const $=id=>document.getElementById(id);
-  const label=(button,text)=>{
-    button.title=text;
-    button.setAttribute('aria-label',text);
-  };
-  class Flight {
-    constructor({clock,player,notify,camera}) {
-      this.clock=clock;
-      this.player=player;
-      this.notify=notify;
-      this.dock=$('compact');
-      this.cover=$('film-cover');
-      this.light=$('film-awake');
-      this.awake=new OrbitaAwake(()=>this.lamp());
-      this.cover.onclick=()=>this.expand(!this.open);
-      this.light.onclick=()=>{
-        this.awake.choose(!this.awake.chosen);
-        if(this.awake.chosen&&!this.clock.playing)this.notify('Экран останется включённым, пока играет музыка');
-      };
-      $('film-photo').onclick=()=>camera.photo();
-      const hold=()=>{
-        if(this.collapse)this.stay();
-      };
-      this.dock.addEventListener('pointerdown',hold,true);
-      this.dock.addEventListener('keydown',hold,true);
-      this.dock.addEventListener('focusin',hold);
-      $('dialog').addEventListener('close',hold);
-    }
-    offer(toggle) {
-      if(!this.player.docked)return;
-      const b=document.createElement('button');
-      b.id='film-enter';
-      b.className='action with-icon';
-      b.innerHTML=this.enabled?icon('shrink',15)+'Выйти':icon('expand',15)+'Кинозал';
-      b.title=this.enabled?'Выйти из кинозала (V)':'Кинозал (V)';
-      b.setAttribute('aria-keyshortcuts','V');
-      b.onclick=()=>{
-        $('dialog').close();
-        toggle();
-      };
-      $('dialog-title').append(b);
-    }
-    start(toggle) {
-      const url=new URL(location.href);
-      if(url.searchParams.get('flight')!=='1')return;
-      url.searchParams.delete('flight');
-      try{history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}
-      if(!this.player.docked)return;
-      toggle();
-      if(!this.clock.playing) {
-        this.expand(true);
-        this.prime=true;
-      }
-    }
-    lamp() {
-      const a=this.awake;
-      if(a.failed) {
-        a.choose(false);
-        this.notify('Не удалось оставить экран включённым');
-        return;
-      }
-      this.light.setAttribute('aria-pressed',String(a.chosen));
-      this.dock.classList.toggle('illuminated',a.held);
-    }
-    stay() {
-      clearTimeout(this.collapse);
-      this.collapse=0;
-      this.prime=false;
-    }
-    expand(open) {
-      this.stay();
-      this.open=open;
-      const title=$('heading');
-      if(open)this.dock.prepend(title);
-      else if(title.parentElement===this.dock)$('viewfinder').before(title);
-      this.dock.classList.toggle('expanded',open);
-      this.cover.setAttribute('aria-expanded',String(open));
-      label(this.cover,open?'Свернуть плеер':'Показать плеер');
-      const scenes=$('compact-scenes');
-      scenes.setAttribute('aria-label',open?'Сцены':'Следующая сцена');
-      scenes.title=open?'Сцены (C)':'Следующая сцена (X)';
-      scenes.setAttribute('aria-keyshortcuts',open?'C':'X');
-      this.light.hidden=!open||!this.awake.available;
-      if(this.enabled&&!open)this.credit();
-      if(open||!this.enabled)this.dim();
-    }
-    dim(){
-      clearTimeout(this.end);
-      this.dock.classList.remove('caption');
-    }
-    credit() {
-      this.dim();
-      if(!this.enabled||this.open)return;
-      this.dock.classList.add('caption');
-      if(this.clock.playing)this.end=setTimeout(()=>this.dim(),4700);
-    }
-    refresh() {
-      const on=!this.dock.hidden&&this.player.docked;
-      if(!on&&!this.enabled)return;
-      const entered=on!==this.enabled;
-      if(entered) {
-        this.enabled=on;
-        this.dock.classList.toggle('flight',on);
-        this.cover.hidden=$('film-photo').hidden=!on;
-      }
-      if(!on) {
-        this.awake.leave();
-        this.expand(false);
-        this.piece=this.playing=null;
-        return;
-      }
-      const current=this.player.radio.current;
-      const change=this.piece!==current;
-      const playing=this.clock.playing;
-      const start=this.playing!==playing;
-      this.playing=playing;
-      this.awake.play(playing);
-      if(change) {
-        this.piece=current;
-        OrbitaCovers.draw($('film-art'),current.score,true);
-        $('credit-title').textContent=current.score.name;
-      }
-      $('credit-title').style.setProperty('--fit',$('title').style.getPropertyValue('--fit'));
-      $('credit-album').textContent=$('counter').textContent;
-      if(!playing&&this.collapse)this.stay();
-      if(this.prime&&playing&&!this.collapse) {
-        // The link opens on the normal Safari gesture. Keep the buttons
-        // still through it. Any further interaction leaves the panel open.
-        this.collapse=setTimeout(()=>{
-          if($('dialog').open||document.hidden||!this.clock.playing||!$('sound-recovery').hidden)return this.stay();
-          const move=$('heading').contains(document.activeElement);
-          this.expand(false);
-          if(move)this.cover.focus({preventScroll:true});
-        },2250);
-      }
-      if(change||start||entered)this.credit();
-    }
-  }
-  root.OrbitaFlight=Flight;
-})(window);
-
-// Standard MIDI File, format 1. No browser MIDI device or permission is needed.
-(() => {
-  'use strict';
-
-  const PPQ = 960;
-  const DRUMS = 15;
-  const utf8 = new TextEncoder();
-  // Zero-based GM programs and note lengths in beats, in score voice order.
-  // Piano, harp, glass, cello, marimba, flute, acoustic bass, vibraphone.
-  // Electric piano, clarinet, violin, kalimba, warm pad, synth bass, pulse lead, drums.
-  // Flugelhorn, tenor sax, nylon guitar, celesta. Drums have no program.
-  const programs = [0, 46, 98, 42, 12, 73, 32, 11, 4, 71, 40, 108, 89, 38, 80, null,
-    56, 66, 24, 8];
-  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2, 1.5, 1.5, 2, 1, 4, .75, .75, .25,
-    1.5, 1.5, 1.25, 2];
-  const u16 = n => [n >>> 8, n & 255];
-  const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
-
-  // MIDI delta times and text sizes use big-endian groups of seven bits.
-  function vlq(n) {
-    const bytes = [n & 127];
-    while ((n >>>= 7) > 0) bytes.unshift((n & 127) | 128);
-    return bytes;
-  }
-
-  function track(name, end) {
-    const text = utf8.encode(name);
-    const data = [0, 0xff, 3, ...vlq(text.length), ...text];
-    let cursor = 0;
-    function at(tick, ...message) {
-      data.push(...vlq(tick - cursor), ...message);
-      cursor = tick;
-    }
-    function finish() {
-      at(end, 0xff, 0x2f, 0);
-      return [0x4d, 0x54, 0x72, 0x6b, ...u16(data.length >>> 16), ...u16(data.length), ...data];
-    }
-    return { at, finish };
-  }
-
-  function part(planet, index, notes, end, recorded) {
-    const out = track(recorded ? 'Петля · ' + planet.name : planet.name, end);
-    const drums = planet.voice === DRUMS;
-    // GM reserves channel 10 for percussion. A full eight-planet ensemble
-    // plus all eight loop parts needs a second port for its last melody.
-    const channel = drums ? 9 : index === 15 ? 7 : index < 9 ? index : index + 1;
-    if (!drums) {
-      if (index === 15) out.at(0, 0xff, 0x21, 1, 1);
-      out.at(0, 0xc0 | channel, programs[planet.voice]);
-    }
-    let lastPan;
-    for (let i = 0; i < notes.length; i++) {
-      const { tick, midi, velocity, pan, off } = notes[i];
-      // CC10 would move every instrument on the shared drum channel.
-      if (!drums) {
-        const position = clamp(Math.round((pan + 1) * 63.5), 0, 127);
-        if (position !== lastPan) out.at(tick, 0xb0 | channel, 10, position);
-        lastPan = position;
-      }
-
-      // One part is monophonic. Always release before a retrigger at the same tick.
-      const next = notes[i + 1]?.tick ?? end;
-      out.at(tick, 0x90 | channel, midi, clamp(Math.round(velocity * 127), 1, 127));
-      out.at(Math.min(off, next), 0x80 | channel, midi, 0);
-    }
-    return out.finish();
-  }
-
-  function encode(score, events, durationBeats) {
-    const end = Math.round(durationBeats * PPQ);
-    const tempo = Math.round(60000000 / score.bpm);
-    if (!(end > 0 && end <= 0x0fffffff)) throw new RangeError('Недопустимая длина MIDI');
-    if (!(tempo > 0 && tempo <= 0xffffff)) throw new RangeError('Недопустимый темп MIDI');
-
-    const master = track(score.name, end);
-    master.at(0, 0xff, 0x51, 3, tempo >>> 16, ...u16(tempo & 65535));
-    master.at(0, 0xff, 0x58, 4, score.meter===3?3:4, 2, 24, 8);
-
-    const planets = score.planets.filter(planet => !planet.muted);
-    const parts = new Map(planets.map(p => [p.id, { voice: p.voice, orbit: [], loop: [] }]));
-    const drums = new Map();
-    for (const event of events) {
-      if (!(event.beat >= 0 && event.beat < durationBeats && event.velocity > 0)) continue;
-      const row = parts.get(event.id);
-      if (!row || (event.loop ? score.loop?.muted : score.loop?.solo)) continue;
-      const line = event.loop ? row.loop : row.orbit;
-      // Round absolute positions, never successive deltas, to avoid accumulated drift.
-      const tick = Math.min(end - 1, Math.round(event.beat * PPQ));
-      const { midi, velocity, pan, gate } = event;
-      const beats = Number.isFinite(gate) && gate > 0 ? clamp(gate, 1/32, 16) : gates[row.voice];
-      const hit = { tick, midi, velocity, pan, off: tick + Math.round(beats * PPQ) };
-      if (row.voice === DRUMS) {
-        // A release from a different track can silence a later hit of the
-        // same drum. Leave a tick between them when track order is ambiguous.
-        const held = drums.get(midi) ?? [];
-        if (held.length && held[0].tick !== tick) {
-          for (const old of held) {
-            const stop = old === line.at(-1) ? tick : Math.max(old.tick + 1, tick - 1);
-            old.off = Math.min(old.off, stop);
-          }
-          held.length = 0;
-        }
-        held.push(hit);
-        drums.set(midi, held);
-      }
-      line.push(hit);
-    }
-    const tracks = [master.finish()];
-    let melodic = 0;
-    function add(p, notes, recorded) {
-      tracks.push(part(p, melodic, notes, end, recorded));
-      if (p.voice !== DRUMS) melodic++;
-    }
-    if (!score.loop?.solo) for (const p of planets) {
-      add(p, parts.get(p.id).orbit, false);
-    }
-    if (!score.loop?.muted) for (const p of planets) {
-      const { loop } = parts.get(p.id);
-      if (loop.length) add(p, loop, true);
-    }
-    const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1,
-      ...u16(tracks.length), ...u16(PPQ)];
-    const bytes = new Uint8Array(tracks.reduce((n, t) => n + t.length, header.length));
-    bytes.set(header);
-    let offset = header.length;
-    for (const chunk of tracks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
-    return bytes;
-  }
-
-  const api = { encode };
-  if (typeof window !== 'undefined') window.OrbitaMidi = api;
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-})();
 
 /* Write MP4 / M4A and WebM from constant-rate samples produced by film.js.
    Each input packet is a complete coded access unit. No parsing of user files. */
@@ -19206,6 +17825,1571 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   if (typeof module !== 'undefined') module.exports = api;
   else root.OrbitaFilm = api;
 })(globalThis);
+
+/* Playback independent of a live AudioContext. On Safari the same media
+   element follows the queue, including radio pieces composed on the device.
+   The studio uses the low-latency instrument where available and renders
+   short sections locally if the browser supplies only a media decoder. */
+(function(root){
+  'use strict';
+  const S=OrbitaScore;
+  const waitLimit=8500, opening=.9;
+  const tau=Math.PI*2;
+  const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+
+  // The same renderer runs on a worker and as a synchronous fallback.
+  function recording(events,seconds,space,raw=false,monitor=null,rate=22050) {
+    if(rate!==22050&&rate!==44100) throw RangeError('PCM rate');
+    if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
+    const size=Math.round(seconds*rate);
+    const bytes=new ArrayBuffer(44+size*4);
+    const dv=new DataView(bytes);
+    const tag=(i,s)=>{for(let j=0;j<s.length;j++)dv.setUint8(i+j,s.charCodeAt(j));};
+    const int=(i,n)=>dv.setUint32(i,n,true);
+    const word=(i,n)=>dv.setUint16(i,n,true);
+    tag(0,'RIFF');int(4,bytes.byteLength-8);tag(8,'WAVE');tag(12,'fmt ');int(16,16);
+    word(20,1);word(22,2);int(24,rate);int(28,4*rate);word(32,4);word(34,16);
+    tag(36,'data');int(40,4*size);
+
+    // One PCM16 stereo frame and one Float32 channel both occupy four
+    // bytes. Read the right channel before replacing it with the output.
+    const left=new Float32Array(size),right=new Float32Array(bytes,44);
+    // Cache the interpolated waveform before the envelope, so different
+    // note lengths share it. A Float32 store rounds like Math.fround.
+    // Cap scratch and cache at the playback budget even at 44.1 kHz.
+    // Dense loops can use up to 11 MiB, other pieces at most half that.
+    const stems=new Map(),limit=Math.min(size,12*rate);
+    let budget=(events.length>S.maxLoopNotes?128*22050:Math.min(size,64*22050))-limit;
+    const scratch=new Float32Array(limit);
+
+    function resample(wave,samples,ratio,start,last){
+      for(let j=start;j<last;j++){
+        const at=j*ratio,i=at|0;
+        wave[j]=samples[i]+(samples[i+1]-samples[i])*(at-i);
+      }
+    }
+    function add(L,R,mono,l,r,last,gate,damp){
+      const sustain=Math.min(last,gate);
+      let j=0,weight=1;
+      for(;j<sustain;j++){
+        const x=mono[j];
+        L[j]+=l*x;
+        R[j]+=r*x;
+      }
+      for(;j<last;j++){
+        weight*=damp;
+        const x=mono[j]*weight;
+        L[j]+=l*x;
+        R[j]+=r*x;
+      }
+    }
+    for(const ev of events) {
+      if(!(ev.velocity>0&&ev.time>=0&&ev.time<seconds)) continue;
+      const {gain,pan,samples,rate:original,hold,release}=OrbitaAudio.sample(ev);
+      const begin=Math.round(ev.time*rate),ratio=original/rate;
+      const length=Math.min(Math.floor((samples.length-1)/ratio),limit);
+      const gate=Math.round(hold*rate);
+      const last=Math.min(size-begin,length,gate+Math.round(7*release*rate));
+      if(last<=0) continue;
+      const damp=Math.exp(-1/(release*rate));
+      const l=gain*Math.cos((pan+1)*tau/8),r=gain*Math.sin((pan+1)*tau/8);
+      const key=ev.voice*256+ev.midi+(ev.velocity>=.68&&ev.voice>=16?128:0);
+      let mono=stems.get(key);
+      if(!mono||last>mono.length){
+        const keep=!mono&&last<=budget;
+        const wave=keep?new Float32Array(last):scratch;
+        // A longer strike can reuse even a cropped prefix.
+        if(mono)wave.set(mono);
+        resample(wave,samples,ratio,mono?.length||0,last);
+        if(keep){budget-=last;stems.set(key,wave);}
+        mono=wave;
+      }
+      add(left.subarray(begin),right.subarray(begin),mono,l,r,last,gate,damp);
+    }
+
+    // Four unequal delay lines diffuse the room without a convolution bus.
+    function finish(left,right,size,space,dv){
+      // Preserve the room delays and smoothing times in seconds. Use
+      // the original constants at the playback rate for identical PCM.
+      const scale=rate/22050;
+      const A=1279*scale,B=1867*scale,C=2357*scale,D=2953*scale;
+      const cut=scale===1?.032:1-Math.sqrt(.968);
+      const damp=scale===1?.54:1-Math.sqrt(.46);
+      const decay=scale===1?.99981:Math.sqrt(.99981);
+      const a=new Float32Array(A),b=new Float32Array(B),c=new Float32Array(C),d=new Float32Array(D);
+      const wet=clamp(space,0,1)*.39;
+      const tail=Math.min(.18*size,rate*.12),fade=size-1-tail;
+      let low=0,l=0,r=0,level=.36;
+      for(let i=0;i<size;i++){
+        const x=left[i],y=right[i];
+        const p=i%A,q=i%B,u=i%C,v=i%D;
+        const aa=a[p],bb=b[q],cc=c[u],dd=d[v];
+        const sum=(x+y)*.5;
+        low+=cut*(sum-low);
+        const input=sum-low,plus=aa+bb,minus=aa-bb;
+        a[p]=input+.28*(minus+cc-dd);
+        b[q]=input+.26*(plus-cc-dd);
+        c[u]=input+.27*(minus-cc+dd);
+        d[v]=input+.24*(plus+cc+dd);
+        l+=damp*(aa+cc-l);
+        r+=damp*(bb+dd-r);
+        const vl=x+wet*l,vr=y+wet*r;
+        level*=decay;
+        if(level<.31)level=.31;
+        if(vl>level)level=vl;
+        else if(vl<-level)level=-vl;
+        if(vr>level)level=vr;
+        else if(vr<-level)level=-vr;
+        const gain=(i<=fade?29500:(size-1-i)/tail*29500)/(.14+level);
+        // One little-endian write packs both signed PCM16 channels.
+        dv.setUint32(44+i*4,((vl*gain)&0xffff)|((vr*gain)<<16),true);
+      }
+    }
+    finish(left,right,size,space,dv);
+    // Add the same 36 ms metronome as the live instrument to the monitor
+    // after the room. These ticks are never score events or exported notes.
+    if(monitor){
+      const {bpm,meter,from}=monitor;
+      const step=rate*60/bpm;
+      for(let b=Math.ceil(from);b<from+size/step;b++){
+        const start=Math.round((b-from)*step),accent=b%meter===0;
+        const pitch=tau*(accent?1460:1030)/rate,peak=32767*(accent?.105:.073);
+        for(let i=0;i<.036*rate&&start+i<size;i++){
+          const t=i/rate;
+          const y=Math.sin(i*pitch)*peak*(t<.001?t*1000:Math.exp((.001-t)*215));
+          const at=44+(start+i)*4;
+          for(let c=at;c<at+4;c+=2)
+            dv.setInt16(c,clamp(dv.getInt16(c,true)+y,-32768,32767),true);
+        }
+      }
+    }
+    return raw?bytes:new Blob([bytes],{type:'audio/wav'});
+  }
+
+  function monitorFor({score,from=0}){
+    return {bpm:score.bpm,meter:score.meter||4,from};
+  }
+  function notesFor({score,beats,preview,from=0}){
+    return preview??S.events(score,from,from+beats);
+  }
+  const timed=(notes,speed,from=0)=>notes.map(n=>({...n,time:(n.beat-from)/speed}));
+
+  // Some Safari configurations can play AAC but expose neither a WAV
+  // decoder nor Web Audio. Keep the original PCM on every other path.
+  function needsAAC(){
+    if(!root.AudioEncoder||!root.AudioData||!root.OrbitaFilm?.radio)return false;
+    const audio=document.createElement('audio');
+    return !audio.canPlayType('audio/wav')&&!!audio.canPlayType('audio/mp4; codecs="mp4a.40.2"');
+  }
+  async function localFile(bytes,signal){
+    if(needsAAC()){
+      try {return await root.OrbitaFilm.radio(bytes,signal);}
+      catch(error){
+        if(signal.aborted)return null;
+        // canPlayType is advisory. Let the decoder try the PCM itself.
+        console.warn('Orbita · AAC',error);
+      }
+    }
+    return new Blob([bytes],{type:'audio/wav'});
+  }
+
+  // Only application code is copied into the worker. Notes and samples
+  // are sent separately as structured data. On a cold live start, send the
+  // opening chord first and prepare the rest while it is already playing.
+  function produce(render) {
+    self.onmessage=({data})=>{
+      if(data.samples){self.ORBIT_SAMPLES=data.samples;return;}
+      try {
+        // Transfer the PCM once. The document owns the media element and
+        // can check which format its decoder accepts.
+        if(!data.live){
+          const bytes=render(data.events,data.seconds,data.space,true,data.monitor,data.sampleRate);
+          return self.postMessage(bytes,[bytes]);
+        }
+        const rooms=data.rooms?OrbitaAudio.rooms():null;
+        let first=true, through=data.opening;
+        for(const n of data.events){
+          if(n.time>through){
+            const banks=OrbitaAudio.bank();
+            if(banks.length||first)self.postMessage({banks,ready:first,until:n.time,rooms:first?rooms:null});
+            first=false;
+            through=n.time+.6;
+          }
+          OrbitaAudio.sample(n);
+        }
+        self.postMessage({banks:OrbitaAudio.bank(),ready:true,until:Infinity,rooms:first?rooms:null});
+        self.postMessage(true);
+      } catch {
+        self.postMessage(null);
+      }
+    };
+  }
+  class AudioQueue {
+    constructor(){
+      this.items=[];
+      this.off=typeof Worker!=='function';
+    }
+    open(){
+      if(!this.worker){
+        const source='const window=self,tau='+tau+',S={maxLoopNotes:'+S.maxLoopNotes+'},clamp='+clamp+';'+
+          '('+OrbitaSynth.install+')(self);('+OrbitaAudio.install+')(self);('+produce+')('+recording+');';
+        this.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+        this.worker=new Worker(this.url);
+        this.worker.postMessage({samples:ORBIT_SAMPLES});
+      }
+      return this.worker;
+    }
+    get(track){ return this.items.find(entry=>entry.track===track); }
+    plan(first,next,live,monitor=false){
+      if(this.off)return;
+      const wanted=[first, next!==first&&next].filter(Boolean);
+      const reuse=this.live===live&&this.monitor===monitor;
+      for(const entry of this.items) {
+        if(reuse&&wanted.includes(entry.track)) continue;
+        if(entry===this.job)this.end();
+        entry.ready();entry.resolve(null);
+      }
+      if(!reuse)this.items=[];
+      this.live=live;
+      this.monitor=monitor;
+      this.items=wanted.map(track=>this.get(track)||this.create(track));
+      this.pump();
+    }
+    create(track){
+      const entry={track,until:0};
+      entry.first=new Promise(resolve=>entry.ready=resolve);
+      entry.done=new Promise(resolve=>entry.resolve=resolve);
+      return entry;
+    }
+    end(){
+      clearTimeout(this.timer);
+      this.job?.encoding?.abort();
+      if(this.worker){
+        this.worker.onmessage=this.worker.onerror=this.worker.onmessageerror=null;
+        this.worker.terminate();
+        this.worker=null;
+      }
+      if(this.url)URL.revokeObjectURL(this.url);
+      this.url=this.job=null;
+    }
+    fail(){
+      this.end();
+      this.off=true;
+      for(const entry of this.items){entry.ready();entry.resolve(null);}
+      this.items=[];
+    }
+    pump(){
+      if(this.job||this.off)return;
+      const entry=this.items.find(item=>!item.data);
+      if(!entry) {
+        clearTimeout(this.timer);
+        if(this.worker)this.timer=setTimeout(()=>this.end(),3500);
+        return;
+      }
+      clearTimeout(this.timer);
+      this.job=entry;
+      try {
+        const {track}=entry, {score,beats}=track, speed=score.bpm/60;
+        const notes=notesFor(track);
+        const events=timed(this.live?OrbitaAudio.missing(notes):notes,speed,track.from);
+        const rooms=this.live&&OrbitaAudio.cold;
+        if(this.live&&!rooms){
+          entry.until=events[0]?.time??Infinity;
+          if(entry.until>opening){entry.open=true;entry.ready();}
+          if(!events.length){
+            entry.data=true;
+            entry.resolve(true);
+            this.job=null;
+            return this.pump();
+          }
+        }
+        const worker=this.open();
+        worker.onerror=e=>{e.preventDefault();this.fail();};
+        worker.onmessageerror=()=>this.fail();
+        worker.onmessage=async({data})=>{
+          if(this.job!==entry)return;
+          if(!data)return this.fail();
+          if(data.banks){
+            OrbitaAudio.accept(data.banks,data.rooms);
+            entry.until=data.until;
+            clearTimeout(this.timer);
+            this.timer=setTimeout(()=>this.fail(),5000);
+            if(data.ready){entry.open=true;entry.ready();}
+            return;
+          }
+          if(data instanceof ArrayBuffer){
+            entry.encoding=new AbortController();
+            data=await localFile(data,entry.encoding.signal);
+            if(this.job!==entry)return;
+            entry.encoding=null;
+          }
+          entry.data=data;
+          entry.resolve(entry.data);
+          this.job=null;
+          this.pump();
+        };
+        this.timer=setTimeout(()=>this.fail(),this.live?5000:30000);
+        worker.postMessage({live:this.live,opening,events,rooms,seconds:beats/speed,space:score.space/100,
+          monitor:this.monitor?monitorFor(track):null});
+      } catch {this.fail();}
+    }
+  }
+
+  class Player extends OrbitaTransport {
+    static apple=apple;
+    static Queue=AudioQueue;
+    static recording=recording;
+
+    // A separate worker keeps downloads independent of playback, preview,
+    // the monitor click and the device's choice of AAC as a local decoder.
+    static async exportWav(events,seconds,space,signal) {
+      const sampleRate=44100;
+      const queue=new AudioQueue();
+      let bytes,abort;
+      if(!queue.off&&!signal?.aborted){
+        try {
+          bytes=await new Promise((resolve,reject)=>{
+            abort=()=>resolve(null);
+            signal?.addEventListener('abort',abort,{once:true});
+            try {
+              const worker=queue.open();
+              worker.onerror=worker.onmessageerror=e=>{e.preventDefault?.();resolve(null);};
+              worker.onmessage=({data})=>resolve(data);
+              queue.timer=setTimeout(()=>reject(new DOMException('PCM timeout','TimeoutError')),120000);
+              worker.postMessage({events,seconds,space,sampleRate});
+            } catch {resolve(null);}
+          });
+        } finally {
+          signal?.removeEventListener('abort',abort);
+          queue.end();
+        }
+      }
+      if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+      if(bytes instanceof ArrayBuffer&&bytes.byteLength===44+Math.round(seconds*sampleRate)*4)
+        return new Blob([bytes],{type:'audio/wav'});
+      return recording(events,seconds,space,false,null,sampleRate);
+    }
+
+    static localFile=localFile;
+    static needsAAC=needsAAC;
+    constructor(engine,onState,onError,options) {
+      super(engine,onState,onError);
+      this.options=options;
+      this.prefer=options.prefer??apple;
+      this.localOnly=false;
+      this.gain=.75;
+      this.failures=[];
+      this.prepared=new AudioQueue();
+    }
+    get seconds(){
+      if(this.buffering)return this.baseSeconds;
+      if(!this.media) return super.seconds;
+      const m=this.media;
+      if(m.takeAt!=null)return Math.min(m.seconds,this.baseSeconds+(performance.now()-m.takeAt)/1000);
+      if(!m.positioned||this.pending) return this.baseSeconds;
+      return clamp(this.element.currentTime-m.offset,0,m.seconds);
+    }
+    get beat(){return this.buffering?this.baseBeat:this.media?this.seconds*this.rate:super.beat;}
+    // Keep an already moving view alive while the next file opens. Hold
+    // the musical clock at its downbeat until play() actually succeeds.
+    get moving(){
+      return this.playing||!!(this.media&&this.pending&&
+        (this.media.takeAt!=null||performance.now()<this.motionUntil));
+    }
+    // A cold studio render can outlast several live strikes. Start timing
+    // on the first one and join the backing at that exact beat when ready.
+    takeBeat(){
+      if(this.pending&&this.media?.track.studio)this.media.takeAt??=performance.now();
+      return this.beat;
+    }
+    get available(){return !!this.plan&&!!this.options.current();}
+    get native(){return !OrbitaAudio.supported||this.prefer&&this.available&&!this.metronome;}
+    get interruptedAtStart(){
+      if(!apple||!this.playing||document.hidden||this.media?.sought)return false;
+      const elapsed=this.media?this.seconds-this.baseSeconds:this.engine.now()-this.startTime;
+      return elapsed<.2;
+    }
+    device() {
+      if(!this.element){
+        const el=this.element=document.createElement('audio');
+        el.id='orbita-media';
+        el.preload='auto';
+        el.playsInline=true;
+        document.body.append(el);
+        el.onpause=()=>{
+          // Pause notifications from an earlier src can arrive after play().
+          const m=this.media;
+          if(!m||!el.paused||el.ended||el.error)return;
+          // A pause during load can reject play() with AbortError. Retire
+          // this attempt before its rejection can restart another player.
+          const early=this.interruptedAtStart;
+          this.pending=false;
+          this.pause();
+          this.options.paused?.();
+          if(early)this.onError({player:true,early});
+        };
+        el.onended=()=>{if(this.media&&el.ended)this.advance();};
+        el.ontimeupdate=()=>this.media&&this.advance();
+        el.onloadedmetadata=()=>this.position();
+        el.onwaiting=el.onstalled=()=>this.watchRange();
+        el.addEventListener('playing',()=>this.unwatchRange());
+        document.addEventListener('visibilitychange',()=>{
+          if(document.hidden)this.watchRange();
+          else this.unwatchRange();
+        });
+      }
+      return this.element;
+    }
+    // Hidden tabs do not draw frames. Only arm a timeout on evidence of
+    // a buffering stall. Normal album playback needs no background timer.
+    watchRange() {
+      const m=this.media,el=this.element;
+      if(!m||m.stall||!this.playing||!document.hidden||m.local||
+          m.url?.startsWith('blob:')||el.paused||el.readyState>=3)return;
+      const at=el.currentTime;
+      m.stall=setTimeout(()=>{
+        m.stall=null;
+        if(this.media!==m||!this.playing||el.paused||!document.hidden||el.readyState>=3)return;
+        if(el.currentTime!==at)this.watchRange();
+        else m.timeout();
+      },waitLimit);
+    }
+    unwatchRange() {
+      if(!this.media?.stall)return;
+      clearTimeout(this.media.stall);
+      this.media.stall=null;
+    }
+    // Let Safari's own controls issue a trusted play action when both
+    // scripted paths were refused. On success the same element drives the
+    // queue and animation, with no second call to play().
+    offer(container) {
+      if(!this.available||this.media||this.pending||this.playing)return null;
+      const track=this.options.current(),el=this.device();
+      const picked=this.cached?.track===track?{url:this.cached.url,offset:0}:
+        /^https?:$/.test(location.protocol)?this.options.file?.(track):null;
+      if(!picked)return null;
+      this.dismiss();
+      this.manual={track,el};
+      container.append(el);
+      el.controls=true;
+      el.preload='metadata';
+      el.onplaying=()=>{
+        if(!this.manual||this.options.current()!==track||this.media||this.pending||this.playing)return;
+        this.finishTap(el);
+        this.dismiss(true);
+        this.engine.reset();
+        this.prefer=true;
+        this.localOnly=picked.url.startsWith('blob:');
+        this.options.direct?.();
+        this.start(picked);
+      };
+      el.onloadedmetadata=()=>{
+        if(this.manual&&el.readyState)el.currentTime=picked.offset+this.baseSeconds;
+      };
+      if(el.getAttribute('src')!==picked.url||el.error)el.src=picked.url;
+      else if(el.readyState)el.onloadedmetadata();
+      return picked.url;
+    }
+    // On touch WebKit the native control can enter 'playing' before
+    // dispatching its click. The panel is gone at that point and the click
+    // would pause playback or hit a key underneath. A new tap always wins.
+    finishTap(el) {
+      const {left,right,top,bottom}=el.getBoundingClientRect();
+      const done=()=>{
+        clearTimeout(timer);
+        window.removeEventListener('click',click,true);
+        window.removeEventListener('pointerdown',done,true);
+        window.removeEventListener('touchstart',done,true);
+      };
+      const click=e=>{
+        if(!e.detail||e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)return;
+        done();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      const timer=setTimeout(done,420);
+      window.addEventListener('click',click,true);
+      window.addEventListener('pointerdown',done,true);
+      window.addEventListener('touchstart',done,{capture:true,passive:true});
+    }
+    dismiss(keepPlaying=false) {
+      if(!this.manual)return;
+      const el=this.manual.el;
+      this.manual=null;
+      el.onplaying=null;
+      el.onloadedmetadata=()=>this.position();
+      el.controls=false;
+      if(!keepPlaying&&!el.paused&&!this.media)el.pause();
+    }
+    setVolume(value) {
+      this.gain=value;
+      if(this.element) {
+        this.element.muted=value===0;
+        try {this.element.volume=value;} catch {}
+      }
+    }
+    online(track){
+      if(!this.localOnly&&!this.metronome&&track?.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false)
+        return this.options.file?.(track);
+    }
+    // Studio patterns can have unrelated periods. Carry the absolute beat
+    // across files so no orbit is reset when the next minute begins.
+    studioTrack(){
+      const beats=Math.max(16,16*Math.round(this.score.bpm/16));
+      const from=Math.floor(this.baseBeat/beats)*beats;
+      if(this.studio?.[0].from!==from) {
+        const score=S.clone(this.score);
+        const part=from=>({studio:true,from,score,beats});
+        this.studio=[this.studio?.find(t=>t.from===from)??part(from),part(from+beats)];
+      }
+      this.baseSeconds=this.baseBeat/this.rate;
+      return this.studio[0];
+    }
+    prepare(){
+      if(!this.available&&!OrbitaAudio.supported) {
+        this.prepared.plan(this.studio?.[0],this.studio?.[1],false,this.metronome);
+        return;
+      }
+      const local=t=>t&&!this.online(t)&&this.cached?.track!==t?t:null;
+      const live=!this.native;
+      const now=this.available&&this.options.current();
+      const next=now&&this.options.queued?.(this.plan.next);
+      this.prepared.plan(live?now:local(now),live?next:local(next),live,!live&&this.metronome);
+    }
+    cachedURL(track,blob){
+      this.drop();
+      this.cached={track,url:URL.createObjectURL(blob),type:blob.type,blob,monitor:this.metronome};
+      return this.cached.url;
+    }
+    file(track,events,seconds) {
+      const release=this.online(track);
+      if(release)return release;
+      if(this.cached?.track!==track) {
+        this.prepare();
+        const entry=this.prepared.get(track);
+        if(entry&&!entry.data)return {wait:entry.done,offset:0};
+        // No worker. Keep the gesture's play() pending during AAC encoding.
+        if(!entry&&needsAAC())return {wait:Promise.resolve(null),offset:0};
+        this.cachedURL(track,entry?.data||recording(events,seconds,track.score.space/100,false,
+          this.metronome?monitorFor(track):null));
+      }
+      return {url:this.cached.url,offset:0};
+    }
+    drop() {
+      if(this.cached)URL.revokeObjectURL(this.cached.url);
+      this.cached=null;
+    }
+    position(){
+      const el=this.element,m=this.media;
+      if(!m||m.positioned||!el.readyState)return;
+      const at=m.offset+this.baseSeconds;
+      if(Math.abs(el.currentTime-at)>.025)el.currentTime=at;
+      m.positioned=true;
+    }
+    // A resumed position can be well beyond the opening chord. Do not
+    // arm the clock on the wrong banks, including at a track boundary.
+    waitFor(seconds) {
+      const [current,next]=this.prepared.items;
+      if(!this.prepared.live||!current)return;
+      const needs=(entry,start)=>{
+        if(entry.until>start+opening)return false;
+        const {score,beats}=entry.track, rate=score.bpm/60;
+        const notes=S.events(score,start*rate,Math.min(beats,(start+opening)*rate));
+        return OrbitaAudio.cold||OrbitaAudio.missing(notes).length>0;
+      };
+      const left=current.track.beats/this.rate-seconds;
+      const wait=needs(current,seconds)?seconds>0?current.done:current.first:null;
+      // During playback the next score gets its own scheduling window.
+      // Keep the seek anchor if that window is not yet due.
+      return left<(this.playing?.155:2.6)&&next&&needs(next,0)?Promise.all([wait,next.first]):wait;
+    }
+    // Keep an active transport, its timer and its device. Wait only for
+    // missing pitches, retaining the original anchor while it is still ahead.
+    // A suspended audio clock can schedule synchronously and must never be
+    // resumed by a seek or by replacing a queued score.
+    retime(action,wait) {
+      if(!this.playing){
+        if(wait)super.pause();
+        action();
+        if(wait)super.play(wait);
+        return;
+      }
+      const busy=!!this.buffering;
+      // Time spent waiting is not a played tail. A second scrub must
+      // not advance through a boundary the listener has never reached.
+      if(busy)this.startTime=Math.max(this.startTime,this.engine.now());
+      const token=this.buffering=wait&&this.engine.ctx?.state==='running'?{}:null;
+      action();
+      this.pending=!!token;
+      if(token){
+        wait.then(()=>{
+          if(this.buffering!==token||!this.playing)return;
+          this.buffering=null;
+          this.pending=false;
+          const now=this.engine.now();
+          if(this.startTime<now+.004)this.startTime=now+.048;
+          this.pump();
+          this.onState();
+        });
+      }
+      if(busy!==this.pending)this.onState();
+    }
+    fill(track,now,limit) {
+      // A scene change can request 2.6 seconds before the second packet
+      // arrives. Reserve all ready notes; always keep the normal lookahead.
+      if(this.prepared.live&&(this.extra||root.document?.hidden)){
+        const [current,next]=this.prepared.items;
+        const entry=track===this?current:next||current;
+        if(Number.isFinite(entry?.until)){
+          const normal=track.baseBeat+(now-track.startTime+.155)*track.rate;
+          limit=Math.min(limit,Math.max(normal,entry.until*track.rate-1e-8));
+        }
+      }
+      super.fill(track,now,limit);
+    }
+    play() {
+      if(this.playing||this.pending)return;
+      this.dismiss();
+      if(!this.native){
+        this.prepare();
+        return super.play(this.waitFor(this.baseSeconds));
+      }
+      return this.start();
+    }
+    async start(direct=null,continuation=null){
+      const el=this.device();
+      const track=this.available?this.options.current():this.studioTrack();
+      const seconds=track.beats/this.rate;
+      const origin=(track.from||0)/this.rate;
+      const events=timed(notesFor(track),this.rate,track.from);
+      const m=this.media={track,seconds:origin+seconds,origin,events,index:0,offset:0,sought:!!continuation};
+      this.pending=true;
+      const fail=err=>{
+        if(this.media!==m)return;
+        const local=m.local||m.url?.startsWith('blob:');
+        const code=el.error?.code;
+        const format=local&&this.cached?.type!=='audio/mp4'?'WAV':'M4A';
+        this.failures.push(format+' '+(code?'E'+code:err?.name||'Error'));
+        if(this.failures.length>2)this.failures.shift();
+        const recover=(!direct||this.playing)&&!local&&m.url&&err?.name!=='NotAllowedError';
+        this.halt();
+        if(recover) {
+          this.localOnly=true;
+          return this.start();
+        }
+        this.options.paused?.();
+        this.onState();
+        this.onError(Object.assign(new Error(err?.message),{name:err?.name||'Error',player:true}));
+      };
+      try {
+        try {
+          if(navigator.audioSession) navigator.audioSession.type='playback';
+        } catch {}
+        const source=direct||continuation||this.file(track,events,seconds);
+        m.url=source.url;
+        m.offset=source.offset-origin;
+        if(!this.cached?.url||m.url!==this.cached.url)this.drop();
+        const error=()=>{if(this.media===m&&el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
+        let first;
+        if(source.wait){
+          m.local=true;
+          el.pause();
+          el.removeAttribute('src');
+          el.replaceChildren();
+          el.load();
+          el.onerror=error;
+          this.setVolume(this.gain);
+          // Keep the original trusted play request pending. Assigning src
+          // directly or calling load() after this point would abort it.
+          first=el.play();
+          first?.catch(()=>{});
+          this.onState();
+          let ready=await source.wait;
+          if(this.media!==m)return;
+          if(!ready){
+            m.encoding=new AbortController();
+            ready=await localFile(recording(events,seconds,track.score.space/100,true,
+              this.metronome?monitorFor(track):null),m.encoding.signal);
+            if(this.media!==m)return;
+            m.encoding=null;
+          }
+          m.url=this.cachedURL(track,ready);
+          const child=document.createElement('source');
+          if(el.canPlayType(ready.type))child.type=ready.type;
+          child.src=m.url;
+          child.onerror=()=>{if(this.media===m)fail(new DOMException('Bad audio','NotSupportedError'));};
+          el.append(child);
+        } else {
+          el.onerror=error;
+          const same=(el.getAttribute('src')===m.url||el.firstElementChild?.src===m.url)&&!el.error;
+          if(!same){el.replaceChildren();el.src=m.url;}
+          this.setVolume(this.gain);
+          this.position();
+          const running=same&&!el.paused&&!el.ended;
+          first=direct||running?Promise.resolve():el.play();
+          this.onState();
+        }
+        m.timeout=()=>fail(new DOMException('No media response','TimeoutError'));
+        m.timer=setTimeout(m.timeout,waitLimit);
+        await first;
+        if(this.media!==m)return;
+        clearTimeout(m.timer);
+        if(m.takeAt!=null){
+          this.baseSeconds=this.seconds;
+          this.cursor=this.baseBeat=this.baseSeconds*this.rate;
+          m.takeAt=null;
+          m.positioned=false;
+          m.sought=true;
+        }
+        this.position();
+        if(el.paused&&!el.ended)return el.onpause();
+        this.pending=false;
+        this.playing=true;
+        if(document.hidden)this.watchRange();
+        this.failures=[];
+        this.engine.onReady?.();
+        this.onState();
+      } catch(err) {fail(err);}
+    }
+    halt(continuous=false) {
+      const m=this.media;
+      if(!m)return;
+      if(this.playing)this.motionUntil=performance.now()+900;
+      this.unwatchRange();
+      this.baseSeconds=this.seconds;
+      this.baseBeat=this.baseSeconds*this.rate;
+      this.cursor=this.baseBeat;
+      this.media=null;
+      this.epoch++;
+      this.pending=this.playing=false;
+      m.encoding?.abort();
+      clearTimeout(m.timer);
+      this.element.onerror=null;
+      if(!continuous)this.element.pause();
+    }
+    pause() {
+      if(this.buffering)this.startTime=Math.max(this.startTime,this.engine.now());
+      this.buffering=null;
+      if(!this.media)return super.pause();
+      // The OS may pause just after a chapter boundary, before timeupdate.
+      // Preserve the actual new chapter without issuing another play().
+      if(!this.advance(undefined,true))this.halt();
+      this.onState();
+    }
+    advance(now,pausing=false) {
+      if(this.buffering)return false;
+      const m=this.media;
+      if(!m)return super.advance(now);
+      if(!this.playing||this.advancing||!this.plan&&!m.track.studio)return false;
+      const el=this.element;
+      if(!pausing&&el.paused&&!el.ended)return false;
+      if(!el.ended&&this.seconds<m.seconds-.0005)return false;
+      if(this.holdSong&&this.plan){
+        // The instruments panel keeps the original song in place. Its
+        // recording is still valid until the listener changes the mix.
+        this.halt();
+        this.cursor=this.baseBeat=this.baseSeconds=0;
+        if(!pausing)this.play();
+        return true;
+      }
+      if(m.track.studio) {
+        this.halt();
+        this.baseBeat=this.cursor=m.track.from+m.track.beats;
+        this.baseSeconds=this.baseBeat/this.rate;
+        if(!pausing)this.play();
+        return true;
+      }
+      const plan=this.plan;
+      const next=this.options.file?.(plan.next);
+      const end=m.offset+m.seconds;
+      const continuous=next&&next.url===m.url&&Math.abs(next.offset-end)<.01&&!el.ended;
+      const drift=continuous?Math.max(0,el.currentTime-end):0;
+      this.halt(!pausing&&continuous);
+      this.plan=null;
+      this.advancing=true;
+      this.score=plan.score;
+      this.rate=plan.rate;
+      this.baseSeconds=drift;
+      this.cursor=this.baseBeat=drift*this.rate;
+      this.engine.space(this.score.space/100);
+      try {plan.onAdvance?.(plan.next);}
+      finally {this.advancing=false;}
+      if(!pausing) {
+        // The next chapter can be buffered even after the phone goes offline.
+        if(continuous)this.start(null,next);
+        else this.play();
+      }
+      return true;
+    }
+    sync(score,restart=false) {
+      this.dismiss();
+      const editing=this.media?.track.studio;
+      if(this.media)this.halt();
+      if(!OrbitaAudio.supported) {
+        this.studio=null;
+        if(this.cached?.track.studio)this.drop();
+        super.sync(score,restart);
+        this.baseSeconds=this.baseBeat/this.rate;
+        if(editing)this.onState();
+        return;
+      }
+      // A hard change can arrive while the next instruments are still
+      // cold. Do not start the new clock until its opening attack is ready.
+      const current=restart&&!this.prefer&&(this.pending||this.playing)&&
+        !this.prepared.off&&this.options.current();
+      if(!current)return super.sync(score,restart);
+      this.prepared.plan(current,null,true);
+      const entry=this.prepared.get(current);
+      this.retime(()=>super.sync(score,restart),entry&&!entry.open&&entry.first);
+    }
+    setMetronome(on) {
+      if(!OrbitaAudio.supported){
+        if(this.metronome===on)return;
+        const resume=!!this.media;
+        if(resume)this.halt();
+        this.metronome=on;
+        this.drop();
+        this.prepare();
+        if(resume)this.play();
+        return;
+      }
+      const transfer=on&&this.media;
+      if(transfer)this.halt();
+      super.setMetronome(on);
+      if(transfer)super.play();
+    }
+    sequence(beats,next,onAdvance) {
+      // On the first edit hand the exact beat over to the live instrument.
+      const transfer=this.media&&!!this.media.track.studio!==(beats===null);
+      if(transfer)this.halt();
+      if(beats!==null)this.studio=null;
+      super.sequence(beats,next,onAdvance);
+      this.prepare();
+      if(transfer){
+        if(OrbitaAudio.supported)super.play();
+        else this.onState();
+      }
+    }
+    performed(note,atBeat){
+      if(OrbitaAudio.supported)return super.performed(note,atBeat);
+      // Capture the take immediately. A currently playing backing file
+      // stays uninterrupted until the take is complete.
+      this.studio=null;
+    }
+    seek(beat) {
+      if(!Number.isFinite(beat))return;
+      if(!this.media){
+        if(this.playing)this.advance(this.engine.now());
+        const wait=(this.pending||this.playing)&&this.waitFor(beat/this.rate);
+        return this.retime(()=>super.seek(beat),wait);
+      }
+      if(this.media.track.studio&&(beat<this.media.track.from||beat>=this.media.track.from+this.media.track.beats)){
+        this.halt();
+        super.seek(beat);
+        return this.play();
+      }
+      this.unwatchRange();
+      this.media.takeAt=null;
+      this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
+      this.media.sought=true;
+      this.media.index=0;
+      this.media.positioned=false;
+      this.position();
+      this.watchRange();
+    }
+    pump() {if(!this.media&&!this.buffering)super.pump();}
+    reserve() {if(!this.media)super.reserve();}
+    pulses(onNote) {
+      if(!this.media)return super.pulses(onNote);
+      if(!this.playing||this.advance())return;
+      const m=this.media,when=this.seconds-m.origin,now=performance.now();
+      // A stalled byte range after start or seek never rejects play().
+      // Count visible frames only. Re-arm on return from a suspended tab.
+      if(document.hidden||m.previous!==when||now-m.observed>1800)m.progress=now;
+      else if(now-m.progress>waitLimit)return m.timeout();
+      m.previous=when;
+      m.observed=now;
+      while(m.index<m.events.length&&m.events[m.index].time<=when) {
+        const e=m.events[m.index++];
+        if(when-e.time<.25)onNote(e.id,!!e.loop,(when-e.time)*1000,e);
+      }
+    }
+  }
+  root.OrbitaPlayer=Player;
+})(window);
+
+/* Short notes and phrases on browsers without Web Audio. Keep the listener's
+   media element, queue and system playback controls independent. */
+(function(root){
+  'use strict';
+  const duration=1.3, Player=root.OrbitaPlayer;
+  class Preview {
+    // WebKit can change playbackState even for a detached audio element.
+    // Let the real listener publish its own state at both boundaries.
+    constructor(refresh){this.refresh=refresh;}
+    setVolume(gain){
+      this.gain=Math.max(0,Math.min(1,gain));
+      if(!this.gain)this.stop();
+      if(!this.audio)return;
+      this.audio.muted=!this.gain;
+      try {this.audio.volume=this.gain;} catch {}
+    }
+    stop(){
+      const job=this.job;
+      if(!job)return;
+      this.job=null;
+      job.controller.abort();
+      clearTimeout(job.timer);
+      const audio=this.audio;
+      job.ended=audio.ended;
+      audio.onended=audio.onerror=audio.onplaying=audio.onpause=null;
+      audio.pause();
+      audio.replaceChildren();
+      audio.load();
+      if(job.url)URL.revokeObjectURL(job.url);
+      job.resolve(false);
+      this.refresh?.();
+    }
+    async render(notes,seconds,space,signal){
+      // Replacing a busy queue entry would destroy its worker and copy the
+      // sample bank again. Finish that render, then take just the latest key.
+      if(this.rendering)await this.rendering;
+      if(signal.aborted)return;
+      const queue=this.queue??=new Player.Queue();
+      const track={preview:notes,beats:seconds,score:{bpm:60,space:space*100}};
+      queue.plan(track,null,false);
+      const entry=queue.get(track);
+      if(entry){
+        this.rendering=entry.done;
+        const file=await entry.done;
+        this.rendering=null;
+        if(file||signal.aborted)return file;
+      }
+      return Player.localFile(Player.recording(notes,seconds,space,true),signal);
+    }
+    play(event,space,gain=this.gain??1){
+      const {voice,midi,velocity,pan,hold}=event||{};
+      const key=[voice,midi,velocity,pan,hold,space].join('/');
+      return this.start([{...event,beat:0,time:0}],duration,space,gain,key);
+    }
+    // At 60 BPM each beat is one second. A handle owns only this phrase,
+    // even if the same decoder has already moved on to the next key.
+    phrase(events,space){
+      const notes=events.map(n=>({...n,beat:n.time}));
+      const seconds=(notes.at(-1)?.time||0)+1;
+      const ready=this.start(notes,seconds,space,this.gain??1);
+      const job=this.job;
+      return {
+        ready,
+        now:()=>job&&job===this.job?this.audio.currentTime:job?.ended?seconds:null,
+        stop:()=>{if(job===this.job)this.stop();}
+      };
+    }
+    start(notes,seconds,space,gain,key){
+      if(root.OrbitaAudio.supported||!notes.some(n=>n.velocity>0)||!(gain>0)){
+        this.stop();
+        return Promise.resolve(false);
+      }
+      // Re-striking a sounding note only needs to rewind its decoder.
+      if(key&&this.job?.key===key&&!this.audio.paused){
+        this.setVolume(gain);
+        this.audio.currentTime=0;
+        return Promise.resolve(true);
+      }
+      this.stop();
+      const audio=this.audio??=document.createElement('audio');
+      if(!audio.canPlayType('audio/wav')&&!Player.needsAAC())
+        return Promise.reject(new DOMException('No preview decoder','NotSupportedError'));
+      audio.playsInline=true;
+      this.setVolume(gain);
+      const controller=new AbortController(),{signal}=controller;
+      const gesture=root.event;
+      return new Promise((resolve,reject)=>{
+        const job=this.job={controller,resolve};
+        const fail=error=>{
+          if(signal.aborted)return;
+          reject(error);
+          this.stop();
+        };
+        const badSource=()=>fail(new DOMException('Preview audio','NotSupportedError'));
+        audio.onerror=()=>{if(audio.error)badSource();};
+        audio.onended=()=>{if(audio.ended)this.stop();};
+        audio.onpause=()=>{if(job.playing&&audio.paused)this.stop();};
+        audio.onplaying=()=>{
+          if(audio.paused||audio.currentSrc!==job.url)return;
+          clearTimeout(job.timer);
+          if(!key)job.timer=setTimeout(()=>this.stop(),1000*(seconds+5));
+          job.playing=true;
+          job.key=key;
+          // WebKit can publish "playing" after dispatching the event.
+          // Hand control back to the real listener after that update.
+          setTimeout(()=>{
+            if(signal.aborted)return;
+            this.refresh?.();
+            resolve(true);
+          },0);
+        };
+        job.timer=setTimeout(()=>fail(new DOMException('Preview timeout','TimeoutError')),6500);
+        // Start in the original event. Some touch browsers only grant the
+        // gesture at release. Retry playback there without another note hit.
+        const start=async retry=>{
+          try {await audio.play();}
+          catch(error){
+            if(signal.aborted)return;
+            if(retry||error.name!=='NotAllowedError'||!['pointerdown','pointermove','touchstart'].includes(gesture?.type))
+              return fail(error);
+            const end=gesture.type==='touchstart'?'touchend':'pointerup';
+            const release=e=>{
+              if(e.pointerId!==gesture.pointerId)return;
+              root.removeEventListener(end,release,true);
+              start(true);
+            };
+            root.addEventListener(end,release,{capture:true,signal});
+          }
+        };
+        start(false);
+        this.render(notes,seconds,space,signal).then(file=>{
+          if(signal.aborted)return;
+          const source=document.createElement('source');
+          if(audio.canPlayType(file.type))source.type=file.type;
+          source.src=job.url=URL.createObjectURL(file);
+          source.onerror=badSource;
+          audio.append(source);
+        }).catch(fail);
+      });
+    }
+  }
+  root.OrbitaPreview=Preview;
+})(window);
+
+</script>
+  <script id="controls">
+/* Arrange camera changes in musical time. Only read the score. No renderer
+   or browser APIs here, and no timers to drift during pauses and skips. */
+(function(root,factory){
+  if (typeof module!=='undefined') module.exports=factory(require('./score.js'));
+  else root.OrbitaDirector=factory(root.OrbitaScore);
+})(globalThis,S=>{
+  'use strict';
+  const timing={
+    music:[10,16,24],
+    quick:[6,9,13],
+    slow:[21,31,45]
+  };
+  const periods=[...Object.keys(timing),'track'];
+  function arrange(track,mode='music') {
+    const {score,beats}=track, meter=score.meter||4;
+    const rate=score.bpm/60;
+    if(!periods.includes(mode)||mode==='track')return [];
+    const [min,ideal,max]=timing[mode];
+    if(beats<2*min*rate) return [];
+    const n=Math.ceil(beats/meter);
+    const bars=Array.from({length:n},()=>({voices:new Float32Array(8),attack:0}));
+    // Compare entrances, falling dynamics and attacks on each downbeat.
+    // Quantise only the camera's reading of a hand-played onset.
+    for(const ev of S.events(score,0,beats)) {
+      const i=Math.min(n-1,Math.floor((ev.beat+.075)/meter));
+      const b=bars[i];
+      b.voices[ev.id]+=ev.velocity*ev.velocity;
+      if(ev.beat-i*meter<.28)b.attack+=ev.velocity;
+    }
+    const accents=bars.map(({voices,attack},i)=>{
+      if(!i)return 0;
+      const prev=bars[i-1].voices;
+      let change=0,total=1;
+      for(let j=0;j<8;j++){
+        change+=Math.abs(voices[j]-prev[j]);
+        total+=voices[j]+prev[j];
+      }
+      const phrase=i%8===0?.85:i%4===0?.66:i%2===0?.22:0;
+      return phrase+Math.min(.46,attack*.14)+Math.min(.7,1.3*change/total);
+    });
+    // Work back from the final cadence, so the last shot also has room to
+    // breathe. A strong change of instrumentation can move a cut by a bar.
+    const gains=new Float64Array(n+1),next=new Uint16Array(n+1);
+    for(let i=n-1;i>=0;i--){
+      gains[i]=-Infinity;
+      for(let j=i+1;j<=n;j++){
+        const span=(Math.min(beats,j*meter)-i*meter)/rate;
+        if(span>max&&j>i+1) break;
+        if(span<min)continue;
+        const gain=gains[j]+(j===n?0:accents[j]-1.12)-5.8*((span-ideal)/ideal)**2;
+        if(gain>gains[i]) {gains[i]=gain;next[i]=j;}
+      }
+    }
+    const cuts=[];
+    for(let j=next[0];j&&j<n;j=next[j])cuts.push(j*meter);
+    return cuts;
+  }
+  // Prefer a new melodic part in this phrase. Return to the player's own
+  // planet choices whenever the scene is controlled by hand.
+  function subject(track,from,to,previous) {
+    const {score}=track;
+    const weights=new Float32Array(8);
+    for(const ev of S.events(score,from,to)){
+      const range=ev.midi>56?.9:.5;
+      weights[ev.id]+=ev.velocity*(ev.voice===15?.12:range)*(1+Math.min(1,ev.hold||0));
+    }
+    return score.planets.map(p=>p.id).filter(id=>id!==previous)
+      .sort((a,b)=>weights[b]-weights[a])[0]??score.planets[0].id;
+  }
+  return {periods,arrange,subject};
+});
+
+/* Prepare static scene data on a single short-lived worker. The
+   script consists entirely of our bundled renderer, without score or user
+   data. Postcards, movies and browsers without workers paint them inline. */
+(function(root) {
+  'use strict';
+  function paint(Renderer) {
+    self.onmessage=({data})=>{
+      try {
+        const view=new Renderer();
+        view.build(...data);
+        const transfer=[];
+        const tiles=view.tiles(transfer);
+        self.postMessage(tiles,transfer);
+      } catch {
+        self.postMessage(null);
+      }
+    };
+  }
+  root.OrbitaScenery=class {
+    // A reframed photograph needs its own mountain layers. Its preparation
+    // must not cancel the camera's next shot or survive closing the dialog.
+    static warm(view,w,h,signal) {
+      if(!view.constructor.factory)return;
+      return new Promise((ok,no)=>{
+        const done=()=>{
+          signal?.removeEventListener('abort',cancel);
+          ok();
+        };
+        const worker=new OrbitaScenery(done);
+        const cancel=()=>{
+          worker.cancel();
+          no(new DOMException('Exposure cancelled','AbortError'));
+        };
+        if(signal?.aborted)return cancel();
+        signal?.addEventListener('abort',cancel,{once:true});
+        if(!worker.prepare(view,view.constructor.staticSize?[1,1,1]:[w,h,1],true))done();
+      });
+    }
+    constructor(invalidate,previews={}) {
+      this.invalidate=invalidate;
+      this.previews=previews;
+      this.off=typeof Worker!=='function'||typeof OffscreenCanvas!=='function';
+    }
+    // At a direct link there is no previous shot. The small gallery still
+    // can fill the sky while the mountain layers are drawn off the UI thread.
+    poster(name) {
+      if(!this.previews[name])return null;
+      if(this.last!==name){
+        this.last=name;
+        const image=this.image=new Image();
+        image.onload=this.invalidate;
+        image.src=this.previews[name];
+      }
+      return this.image.naturalWidth?this.image:null;
+    }
+    cancel() {
+      const job=this.job;
+      if(!job)return;
+      this.job=null;
+      clearTimeout(job.timer);
+      if(job.worker) {
+        job.worker.onmessage=job.worker.onerror=job.worker.onmessageerror=null;
+        job.worker.terminate();
+      }
+      if(job.url)URL.revokeObjectURL(job.url);
+    }
+    prepare(view,size,fixed=false) {
+      const current=view.size;
+      if(this.off||!view.constructor.factory||size.every((n,i)=>n===current?.[i]))return false;
+      if(this.job?.view===view&&size.every((n,i)=>n===this.job.size[i]))return true;
+      this.cancel();
+      const job=this.job={view,size};
+      const fail=()=>{
+        if(this.job!==job)return;
+        this.off=true;
+        this.cancel();
+        this.invalidate();
+      };
+      try {
+        const terrain=view.constructor.terrain;
+        const setup=terrain?'self.OrbitaFjord=('+terrain+');':'';
+        const source=setup+'('+paint+')(('+view.constructor.factory+')(self));';
+        job.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+        const worker=job.worker=new Worker(job.url);
+        worker.onerror=e=>{e.preventDefault();fail();};
+        worker.onmessageerror=fail;
+        worker.onmessage=({data})=>{
+          if(this.job!==job)return;
+          if(!data)return fail();
+          try {view.install(data);}
+          catch {return fail();}
+          this.cancel();
+          this.invalidate();
+        };
+        job.timer=setTimeout(fail,24000);
+        worker.postMessage(view.bakeArgs?.(size,fixed)??size);
+        return true;
+      } catch {
+        fail();
+        return false;
+      }
+    }
+  };
+})(window);
+
+/* One explicit choice per cinema session. A screen lock belongs to a
+   single stretch of visible playback, even if its promise resolves late. */
+(function(root) {
+  'use strict';
+  const drop=async lock=>{
+    try { if(lock&&!lock.released)await lock.release(); } catch {}
+  };
+
+  class OrbitaAwake {
+    constructor(changed=()=>{}) {
+      this.changed=changed;
+      this.available=this.chosen=this.held=this.failed=false;
+      this.playing=this.away=false;
+      try {
+        this.available=root.isSecureContext!==false&&typeof root.navigator?.wakeLock?.request==='function';
+      } catch {}
+      if(!this.available)return;
+      root.document.addEventListener('visibilitychange',()=>this.sync());
+      root.addEventListener('pagehide',()=>{this.away=true;this.sync();});
+      root.addEventListener('pageshow',()=>{this.away=false;this.sync();});
+    }
+    choose(on) {this.sync(this.available&&!!on,true);}
+    play(on) {this.playing=!!on;this.sync();}
+    leave() {this.choose(false);}
+
+    wanted(chosen) {
+      return chosen&&this.playing&&!this.away&&!root.document.hidden&&root.document.visibilityState!=='hidden';
+    }
+    set(chosen,lock,failed=false) {
+      const notify=chosen!==this.chosen||!!lock!==this.held||failed!==this.failed;
+      this.chosen=chosen;
+      this.lock=lock;
+      this.held=!!lock;
+      this.failed=failed;
+      if(notify)this.changed();
+    }
+    sync(chosen=this.chosen,retry=false) {
+      if(!this.wanted(chosen)) {
+        this.pending=null;
+        const old=this.lock;
+        this.set(chosen,null);
+        if(old)drop(old);
+      } else if(!this.lock&&!this.pending&&(!this.failed||retry)) {
+        const token=this.pending={};
+        this.set(chosen,null);
+        if(this.pending===token)this.acquire(token);
+      }
+    }
+    async acquire(token) {
+      let lock;
+      try {lock=await root.navigator.wakeLock.request('screen');} catch {}
+      if(this.pending!==token)return drop(lock);
+      this.pending=null;
+      if(!this.wanted(this.chosen))return drop(lock);
+      if(!lock||lock.released)return this.set(true,null,true);
+      // A revoked lock is a refusal for this stretch. Never re-request
+      // from its release listener, even if the player is still running.
+      lock.addEventListener('release',()=>{
+        if(this.lock===lock)this.set(this.chosen,null,this.wanted(this.chosen));
+      },{once:true});
+      this.set(true,lock);
+    }
+  }
+  if(typeof module!=='undefined')module.exports=OrbitaAwake;
+  else root.OrbitaAwake=OrbitaAwake;
+})(globalThis);
+
+/* The cinema uses the real listening controls. Their media element, range
+   input, focus order and vote handlers all survive opening the panel. */
+(function(root){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const label=(button,text)=>{
+    button.title=text;
+    button.setAttribute('aria-label',text);
+  };
+  class Flight {
+    constructor({clock,player,notify,camera}) {
+      this.clock=clock;
+      this.player=player;
+      this.notify=notify;
+      this.dock=$('compact');
+      this.cover=$('film-cover');
+      this.light=$('film-awake');
+      this.awake=new OrbitaAwake(()=>this.lamp());
+      this.cover.onclick=()=>this.expand(!this.open);
+      this.light.onclick=()=>{
+        this.awake.choose(!this.awake.chosen);
+        if(this.awake.chosen&&!this.clock.playing)this.notify('Экран останется включённым, пока играет музыка');
+      };
+      $('film-photo').onclick=()=>camera.photo();
+      const hold=()=>{
+        if(this.collapse)this.stay();
+      };
+      this.dock.addEventListener('pointerdown',hold,true);
+      this.dock.addEventListener('keydown',hold,true);
+      this.dock.addEventListener('focusin',hold);
+      $('dialog').addEventListener('close',hold);
+    }
+    offer(toggle) {
+      if(!this.player.docked)return;
+      const b=document.createElement('button');
+      b.id='film-enter';
+      b.className='action with-icon';
+      b.innerHTML=this.enabled?icon('shrink',15)+'Выйти':icon('expand',15)+'Кинозал';
+      b.title=this.enabled?'Выйти из кинозала (V)':'Кинозал (V)';
+      b.setAttribute('aria-keyshortcuts','V');
+      b.onclick=()=>{
+        $('dialog').close();
+        toggle();
+      };
+      $('dialog-title').append(b);
+    }
+    start(toggle) {
+      const url=new URL(location.href);
+      if(url.searchParams.get('flight')!=='1')return;
+      url.searchParams.delete('flight');
+      try{history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}
+      if(!this.player.docked)return;
+      toggle();
+      if(!this.clock.playing) {
+        this.expand(true);
+        this.prime=true;
+      }
+    }
+    lamp() {
+      const a=this.awake;
+      if(a.failed) {
+        a.choose(false);
+        this.notify('Не удалось оставить экран включённым');
+        return;
+      }
+      this.light.setAttribute('aria-pressed',String(a.chosen));
+      this.dock.classList.toggle('illuminated',a.held);
+    }
+    stay() {
+      clearTimeout(this.collapse);
+      this.collapse=0;
+      this.prime=false;
+    }
+    expand(open) {
+      this.stay();
+      this.open=open;
+      const title=$('heading');
+      if(open)this.dock.prepend(title);
+      else if(title.parentElement===this.dock)$('viewfinder').before(title);
+      this.dock.classList.toggle('expanded',open);
+      this.cover.setAttribute('aria-expanded',String(open));
+      label(this.cover,open?'Свернуть плеер':'Показать плеер');
+      const scenes=$('compact-scenes');
+      scenes.setAttribute('aria-label',open?'Сцены':'Следующая сцена');
+      scenes.title=open?'Сцены (C)':'Следующая сцена (X)';
+      scenes.setAttribute('aria-keyshortcuts',open?'C':'X');
+      this.light.hidden=!open||!this.awake.available;
+      if(this.enabled&&!open)this.credit();
+      if(open||!this.enabled)this.dim();
+    }
+    dim(){
+      clearTimeout(this.end);
+      this.dock.classList.remove('caption');
+    }
+    credit() {
+      this.dim();
+      if(!this.enabled||this.open)return;
+      this.dock.classList.add('caption');
+      if(this.clock.playing)this.end=setTimeout(()=>this.dim(),4700);
+    }
+    refresh() {
+      const on=!this.dock.hidden&&this.player.docked;
+      if(!on&&!this.enabled)return;
+      const entered=on!==this.enabled;
+      if(entered) {
+        this.enabled=on;
+        this.dock.classList.toggle('flight',on);
+        this.cover.hidden=$('film-photo').hidden=!on;
+      }
+      if(!on) {
+        this.awake.leave();
+        this.expand(false);
+        this.piece=this.playing=null;
+        return;
+      }
+      const current=this.player.radio.current;
+      const change=this.piece!==current;
+      const playing=!!(this.clock.playing||this.clock.advancing||this.clock.moving);
+      const start=this.playing!==playing;
+      this.playing=playing;
+      this.awake.play(playing);
+      if(change) {
+        this.piece=current;
+        OrbitaCovers.draw($('film-art'),current.score,true);
+        $('credit-title').textContent=current.score.name;
+      }
+      $('credit-title').style.setProperty('--fit',$('title').style.getPropertyValue('--fit'));
+      $('credit-album').textContent=$('counter').textContent;
+      if(!playing&&this.collapse)this.stay();
+      if(this.prime&&playing&&!this.collapse) {
+        // The link opens on the normal Safari gesture. Keep the buttons
+        // still through it. Any further interaction leaves the panel open.
+        this.collapse=setTimeout(()=>{
+          if($('dialog').open||document.hidden||!this.clock.playing||!$('sound-recovery').hidden)return this.stay();
+          const move=$('heading').contains(document.activeElement);
+          this.expand(false);
+          if(move)this.cover.focus({preventScroll:true});
+        },2250);
+      }
+      if(change||start||entered)this.credit();
+    }
+  }
+  root.OrbitaFlight=Flight;
+})(window);
+
+// Standard MIDI File, format 1. No browser MIDI device or permission is needed.
+(() => {
+  'use strict';
+
+  const PPQ = 960;
+  const DRUMS = 15;
+  const utf8 = new TextEncoder();
+  // Zero-based GM programs and note lengths in beats, in score voice order.
+  // Piano, harp, glass, cello, marimba, flute, acoustic bass, vibraphone.
+  // Electric piano, clarinet, violin, kalimba, warm pad, synth bass, pulse lead, drums.
+  // Flugelhorn, tenor sax, nylon guitar, celesta. Drums have no program.
+  const programs = [0, 46, 98, 42, 12, 73, 32, 11, 4, 71, 40, 108, 89, 38, 80, null,
+    56, 66, 24, 8];
+  const gates = [1.5, 1, 2, 1.75, .75, 1.5, .75, 2, 1.5, 1.5, 2, 1, 4, .75, .75, .25,
+    1.5, 1.5, 1.25, 2];
+  const u16 = n => [n >>> 8, n & 255];
+  const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
+
+  // MIDI delta times and text sizes use big-endian groups of seven bits.
+  function vlq(n) {
+    const bytes = [n & 127];
+    while ((n >>>= 7) > 0) bytes.unshift((n & 127) | 128);
+    return bytes;
+  }
+
+  function track(name, end) {
+    const text = utf8.encode(name);
+    const data = [0, 0xff, 3, ...vlq(text.length), ...text];
+    let cursor = 0;
+    function at(tick, ...message) {
+      data.push(...vlq(tick - cursor), ...message);
+      cursor = tick;
+    }
+    function finish() {
+      at(end, 0xff, 0x2f, 0);
+      return [0x4d, 0x54, 0x72, 0x6b, ...u16(data.length >>> 16), ...u16(data.length), ...data];
+    }
+    return { at, finish };
+  }
+
+  function part(planet, index, notes, end, recorded) {
+    const out = track(recorded ? 'Петля · ' + planet.name : planet.name, end);
+    const drums = planet.voice === DRUMS;
+    // GM reserves channel 10 for percussion. A full eight-planet ensemble
+    // plus all eight loop parts needs a second port for its last melody.
+    const channel = drums ? 9 : index === 15 ? 7 : index < 9 ? index : index + 1;
+    if (!drums) {
+      if (index === 15) out.at(0, 0xff, 0x21, 1, 1);
+      out.at(0, 0xc0 | channel, programs[planet.voice]);
+    }
+    let lastPan;
+    for (let i = 0; i < notes.length; i++) {
+      const { tick, midi, velocity, pan, off } = notes[i];
+      // CC10 would move every instrument on the shared drum channel.
+      if (!drums) {
+        const position = clamp(Math.round((pan + 1) * 63.5), 0, 127);
+        if (position !== lastPan) out.at(tick, 0xb0 | channel, 10, position);
+        lastPan = position;
+      }
+
+      // One part is monophonic. Always release before a retrigger at the same tick.
+      const next = notes[i + 1]?.tick ?? end;
+      out.at(tick, 0x90 | channel, midi, clamp(Math.round(velocity * 127), 1, 127));
+      out.at(Math.min(off, next), 0x80 | channel, midi, 0);
+    }
+    return out.finish();
+  }
+
+  function encode(score, events, durationBeats) {
+    const end = Math.round(durationBeats * PPQ);
+    const tempo = Math.round(60000000 / score.bpm);
+    if (!(end > 0 && end <= 0x0fffffff)) throw new RangeError('Недопустимая длина MIDI');
+    if (!(tempo > 0 && tempo <= 0xffffff)) throw new RangeError('Недопустимый темп MIDI');
+
+    const master = track(score.name, end);
+    master.at(0, 0xff, 0x51, 3, tempo >>> 16, ...u16(tempo & 65535));
+    master.at(0, 0xff, 0x58, 4, score.meter===3?3:4, 2, 24, 8);
+
+    const planets = score.planets.filter(planet => !planet.muted);
+    const parts = new Map(planets.map(p => [p.id, { voice: p.voice, orbit: [], loop: [] }]));
+    const drums = new Map();
+    for (const event of events) {
+      if (!(event.beat >= 0 && event.beat < durationBeats && event.velocity > 0)) continue;
+      const row = parts.get(event.id);
+      if (!row || (event.loop ? score.loop?.muted : score.loop?.solo)) continue;
+      const line = event.loop ? row.loop : row.orbit;
+      // Round absolute positions, never successive deltas, to avoid accumulated drift.
+      const tick = Math.min(end - 1, Math.round(event.beat * PPQ));
+      const { midi, velocity, pan, gate } = event;
+      const beats = Number.isFinite(gate) && gate > 0 ? clamp(gate, 1/32, 16) : gates[row.voice];
+      const hit = { tick, midi, velocity, pan, off: tick + Math.round(beats * PPQ) };
+      if (row.voice === DRUMS) {
+        // A release from a different track can silence a later hit of the
+        // same drum. Leave a tick between them when track order is ambiguous.
+        const held = drums.get(midi) ?? [];
+        if (held.length && held[0].tick !== tick) {
+          for (const old of held) {
+            const stop = old === line.at(-1) ? tick : Math.max(old.tick + 1, tick - 1);
+            old.off = Math.min(old.off, stop);
+          }
+          held.length = 0;
+        }
+        held.push(hit);
+        drums.set(midi, held);
+      }
+      line.push(hit);
+    }
+    const tracks = [master.finish()];
+    let melodic = 0;
+    function add(p, notes, recorded) {
+      tracks.push(part(p, melodic, notes, end, recorded));
+      if (p.voice !== DRUMS) melodic++;
+    }
+    if (!score.loop?.solo) for (const p of planets) {
+      add(p, parts.get(p.id).orbit, false);
+    }
+    if (!score.loop?.muted) for (const p of planets) {
+      const { loop } = parts.get(p.id);
+      if (loop.length) add(p, loop, true);
+    }
+    const header = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1,
+      ...u16(tracks.length), ...u16(PPQ)];
+    const bytes = new Uint8Array(tracks.reduce((n, t) => n + t.length, header.length));
+    bytes.set(header);
+    let offset = header.length;
+    for (const chunk of tracks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return bytes;
+  }
+
+  const api = { encode };
+  if (typeof window !== 'undefined') window.OrbitaMidi = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();
 
 /* A movie owns a separate sky. Its clock is a frame index, so real-time
    playback, scrolling and resizing the export dialog cannot move its stars. */
@@ -20351,8 +20535,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   }
 
   class Echo {
-    constructor({sound,enter,leave,paint,highlight,invalidate,error}) {
-      Object.assign(this,{sound,enter,leave,paint,highlight,invalidate,error});
+    constructor({sound,preview,enter,leave,paint,highlight,invalidate,error}) {
+      Object.assign(this,{sound,preview,enter,leave,paint,highlight,invalidate,error});
       this.phase='idle';
       this.generation=0;
       this.ear=false;
@@ -20382,31 +20566,44 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.miss=false;
       this.paint();
       try {
-        this.sound.cancel(this.sound.now(),true);
-        await this.sound.unlock();
-        if (generation!==this.generation) return;
-        const start=this.sound.now()+.34;
+        if (!this.preview) {
+          this.sound.cancel(this.sound.now(),true);
+          await this.sound.unlock();
+          if (generation!==this.generation) return;
+        }
+        const start=(this.preview?0:this.sound.now())+.34;
+        const notes=[];
         this.queue=[];
         const speed=Math.min(120,Math.max(58,this.score.bpm))/60;
         for (const step of this.steps) {
           const p=this.score.planets.find(t=>t.id===step.id);
           const time=start+step.beat/speed;
-          this.sound.play(root.OrbitaScore.note(this.score,p,step.beat),time);
+          const note=root.OrbitaScore.note(this.score,p,step.beat);
+          if (this.preview) notes.push({...note,time});
+          else this.sound.play(note,time);
           this.queue.push({id:step.id,time});
+        }
+        if (this.preview) {
+          this.clip=this.preview.phrase(notes,this.score.space/100);
+          const ready=await this.clip.ready;
+          if (generation!==this.generation) return;
+          if (!ready) return this.suspend();
         }
         this.phase='listen';
         this.paint();
         this.invalidate();
       } catch(e) {
         if (generation!==this.generation) return;
-        this.stop();
+        if (this.preview) this.suspend();
+        else this.stop();
         this.error(e);
       }
     }
 
     tick() {
       if (!this.playing) return;
-      const now=this.sound.now();
+      const now=this.clip?this.clip.now():this.sound.now();
+      if (now==null) return this.suspend();
       while (this.queue[this.index]?.time<=now) {
         const note=this.queue[this.index++];
         if (!this.ear) this.highlight(note.id,now-note.time);
@@ -20447,14 +20644,16 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     suspend() {
       if (!['prepare','listen'].includes(this.phase)) return;
       this.generation++;
-      this.sound.cancel(this.sound.now(),true);
+      if (this.preview) this.clip?.stop();
+      else this.sound.cancel(this.sound.now(),true);
       this.phase='hold';
       this.index=0;
       this.paint();
     }
     stop(resume=true) {
       this.generation++;
-      this.sound.cancel(this.sound.now(),true);
+      if (this.preview) this.preview.stop();
+      else this.sound.cancel(this.sound.now(),true);
       this.phase='idle';
       this.leave(resume);
     }
@@ -20479,18 +20678,23 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     $('message').textContent=card.message;
     const audio=new OrbitaAudio();
     const retry=()=>{ audio.reset();$('play-label').textContent='Включить звук'; };
-    const clock=new OrbitaTransport(audio,state,retry);
+    const preview=OrbitaAudio.supported?null:new OrbitaPreview();
+    const clock=preview?new OrbitaPlayer(audio,state,retry,{current:()=>null}):new OrbitaTransport(audio,state,retry);
     let raf=0;
     function invalidate() {
-      if (!raf) raf=requestAnimationFrame(draw);
+      if (!raf&&!document.hidden) raf=requestAnimationFrame(draw);
     }
     const keys=new OrbitaKeys($('pads'),{hit,point(id){ sky.pointed=id;invalidate(); }});
     async function hit(p) {
       if (!p || p.muted || !p.volume) return;
       try {
-        await audio.unlock();
         const note=OrbitaScore.note(score,p,clock.beat);
-        audio.play(note);
+        if(preview) {
+          if(!await preview.play(note,score.space/100,.75))return;
+        } else {
+          await audio.unlock();
+          audio.play(note);
+        }
         sky.lookAt(p.id);
         sky.flash(p.id,true,performance.now(),note);
         keys.flash(p.id,true);
@@ -20515,17 +20719,30 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if (clock.playing||sky.active(now)) invalidate();
     }
     function state() {
-      $('play-icon').innerHTML=icon(clock.playing?'pause':'play',22);
-      $('play-label').textContent=clock.playing?'Пауза':clock.seconds?'Продолжить':
+      $('listen-card').setAttribute('aria-busy',String(clock.pending));
+      $('play-icon').innerHTML=icon(clock.pending?'close':clock.playing?'pause':'play',22);
+      $('play-label').textContent=clock.pending?'Готовлю звук…':clock.playing?'Пауза':clock.seconds?'Продолжить':
         OrbitaAudio.tapFirst&&!audio.ctx?'Включить звук':'Слушать';
+      $('listen-card').setAttribute('aria-label',clock.pending?'Отмена':$('play-label').textContent);
       invalidate();
     }
-    $('listen-card').onclick=()=>clock.playing||clock.pending?clock.pause():clock.play();
+    $('listen-card').onclick=()=>{
+      preview?.stop();
+      if(clock.playing||clock.pending)clock.pause();
+      else clock.play();
+    };
     document.addEventListener('keydown',e=>{
       if (keys.handle(e,1)) return;
       if (e.code==='Space'&&!e.target.closest('.pad')) { e.preventDefault(); if (!e.repeat) $('listen-card').click(); }
     });
-    window.addEventListener('pagehide',()=>clock.pause());
+    window.addEventListener('pagehide',()=>{preview?.stop();clock.pause();});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){
+        preview?.stop();
+        if(raf)cancelAnimationFrame(raf);
+        raf=0;
+      } else invalidate();
+    });
     sky.names=false;
     audio.prepare(score);
     clock.sync(score);
@@ -20542,7 +20759,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     const end='</scr'+'ipt>';
     const html=`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; media-src blob:; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Орбита</title><link rel="icon" href="${logo}"><style>${css}</style></head>
 <body class="postcard"><div id="app">
@@ -20726,7 +20943,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       job=new AbortController();
       const {signal}=job;
       modalBody.querySelectorAll('button:not(#cancel-film),input').forEach(b=>b.disabled=true);
-      $('film-progress').hidden=type!=='video';
+      const pcm=type==='wav'&&typeof OfflineAudioContext!=='function';
+      $('film-progress').hidden=type!=='video'&&!pcm;
+      $('film-meter').hidden=pcm;
       $('film-meter').value=0;
       btn.textContent=type==='video'?'Готовлю звук…':'Готовлю файл…';
       try {
@@ -20734,9 +20953,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         if (type==='html') blob=OrbitaCard(piece,$('message').value.trim(),mode,camera);
         if (type==='json') blob=new Blob([JSON.stringify({orbita:1,score:piece},null,2)],{type:'application/json'});
         if (type==='mid') blob=new Blob([OrbitaMidi.encode(piece,events,beatsCount)],{type:'audio/midi'});
-        if (type==='wav') blob=await audio.render(events,seconds(),piece.space/100);
+        if (type==='wav') blob=await audio.render(events,seconds(),piece.space/100,signal);
         if (type==='video') {
-          const wav=await audio.render(events,length,piece.space/100);
+          const wav=await audio.render(events,length,piece.space/100,signal);
           if (signal.aborted||!active()) return;
           let previous=-1;
           blob=await OrbitaFilm.render({...preview,wav,seconds:length,signal,progress:value=>{
@@ -26195,7 +26414,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.media();
     }
     get shown() {return $('dialog').open && !!$('station');}
-    get live() {return this.active()&&(this.clock.playing||this.clock.pending);}
+    get live() {return this.active()&&(this.clock.playing||this.clock.pending||this.clock.advancing);}
     skip(dir) {
       this.clock.advance();
       this.listen(this.radio.upcoming(dir),this.live);
@@ -26309,7 +26528,10 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         if (b) labels(b,name+' · '+this.radio.current.score.name);
       }
       if (this.session) {
-        try { this.session.playbackState=this.clock.playing?'playing':'paused'; } catch {}
+        // A short chapter handoff should not look like the user's Pause.
+        if(!this.clock.advancing&&!this.clock.pending) {
+          try { this.session.playbackState=this.clock.playing?'playing':'paused'; } catch {}
+        }
         this.position();
       }
     }
@@ -26378,7 +26600,10 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       $('art').getContext('2d',{willReadFrequently:true});
       const set=(name,fn)=>{try {this.session.setActionHandler(name,fn);} catch {}};
       const ready=()=>this.active()&&!document.body.classList.contains('echoing');
-      set('play',()=>{if (ready()&&!this.live) this.play();});
+      set('play',()=>{
+        const studio=!this.active()&&this.clock.studio&&!document.body.classList.contains('echoing');
+        if((ready()||studio)&&!this.clock.playing&&!this.clock.pending)this.play();
+      });
       set('pause',()=>this.pause());
       set('stop',()=>{this.pause();if(ready()) this.seek(0);});
       set('seekto',e=>{if(ready()) this.seek(e.seekTime*this.clock.rate);});
@@ -26863,6 +27088,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     get active(){return !!this.original;}
     get current(){return this.compare?this.original:this.mix;}
+    // On a decoder-only phone an edited ensemble needs a fresh recording.
+    // Resume only when the old recording really was playing or loading.
+    preserve(action) {
+      const resume=!OrbitaAudio.supported&&!!this.clock.media;
+      action();
+      if(resume&&!this.clock.playing&&!this.clock.pending)this.clock.play();
+    }
     open(id) {
       this.clock.advance();
       this.show('Инструменты',`
@@ -26895,7 +27127,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.preset=-1;
       // The end of this piece can pass while trying an instrument. Hold the
       // current pattern in a loop until leaving this panel.
-      this.clock.sequence(null);
+      this.fromQueue=!OrbitaAudio.supported&&this.clock.available;
+      if(this.fromQueue)this.clock.holdSong=true;
+      else this.clock.sequence(null);
       $('sound-title').textContent=this.original.name;
       const pads=$('sound-planets');
       pads.style.setProperty('--count',this.mix.planets.length);
@@ -26945,7 +27179,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     state() {
       if (!this.active||!$('sounds')) return;
-      const playing=this.clock.playing;
+      const playing=this.clock.playing||this.clock.pending;
       const button=(id,glyph,text)=>{
         const b=$(id);
         b.setAttribute('aria-label',text);
@@ -26955,7 +27189,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       button('sound-play',playing?'pause':'play',playing?'Пауза':'Играть');
       const mute=this.muted();
       button('sound-volume',mute?'mute':'speaker',mute?'Включить звук':'Выключить звук');
-      $('sound-instruction').textContent=mute?'Звук выключен':this.compare?'Звучит оригинал':
+      $('sound-instruction').textContent=mute?'Звук выключен':this.clock.pending?'Готовлю звук…':this.compare?'Звучит оригинал':
         same(this.original,this.mix)?'Выберите планету и смените тембр':'Чтобы сохранить, нажмите «Применить»';
     }
     select(i) {
@@ -27005,7 +27239,18 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.preview(!this.clock.playing);
     }
     preview(strike) {
-      this.clock.sync(this.current);
+      this.preserve(()=>{
+        if(!OrbitaAudio.supported&&this.clock.holdSong){
+          if(this.compare)return;
+          this.file=this.clock.cached;
+          this.clock.holdSong=false;
+          this.clock.sequence(null);
+        }
+        if(this.compare&&this.fromQueue) {
+          this.restore(this.file);
+          this.clock.holdSong=true;
+        } else this.clock.sync(this.current);
+      });
       this.paint();
       if(strike) this.strike();
     }
@@ -27063,6 +27308,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       }
     }
     discard() {
+      this.clock.holdSong=false;
+      this.file=null;
       this.original=this.mix=null;
       this.waves.disconnect();
       for (const id of this.timers.values()) clearTimeout(id);
@@ -27070,11 +27317,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     finish(commit=false) {
       if (!this.active) return;
-      const {mix,original}=this;
+      const {mix,original,file}=this;
       this.discard();
       if (this.score()!==original) return;
-      if (commit&&!same(original,mix)) this.apply(mix);
-      else this.restore();
+      this.preserve(()=>{
+        if (commit&&!same(original,mix)) this.apply(mix);
+        else this.restore(file);
+      });
     }
   }
   window.OrbitaSounds=Sounds;
@@ -28137,18 +28386,27 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       // A refused instrument must never stop the album that's playing.
       if(!this.muted()) {
         try {
-          await audio.unlock();
+          if(!this.preview)await audio.unlock();
           if(this.fly!==v)return;
           const beat=clock.beat;
           const left=this.tune&&clock.playing?this.tune.beats-beat:Infinity;
           if(left*60/this.score().bpm>=.5) {
             v.reply=OrbitaAnswer(this.score(),beat,v.seed,left);
             v.beats=v.reply.map(n=>n.offset);
-            v.start=audio.now()+.012;
-            for(const n of v.reply)v.stops.push(audio.play(n,v.start+n.offset));
+            v.start=(this.preview?0:audio.now())+.012;
+            if(this.preview&&v.reply.length){
+              const notes=v.reply.map(n=>({...n,time:v.start+n.offset}));
+              v.clip=this.preview.phrase(notes,this.score().space/100);
+              v.stops.push(v.clip.stop);
+              if(!await v.clip.ready){
+                if(this.fly===v)this.stop();
+                return;
+              }
+            }else for(const n of v.reply)v.stops.push(audio.play(n,v.start+n.offset));
           }
         } catch {
           if(this.fly!==v)return;
+          v.clip=v.reply=v.beats=null;
           this.notify('Комету видно, но её голос недоступен');
         }
       }
@@ -28237,14 +28495,19 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         const wall=(now-v.when)/1000;
         // A newly resumed device can report "running" while its clock is
         // still at zero. Hold both the first star and the key until onset.
-        const elapsed=v.reply?.length?this.audio.now()-v.start:wall;
+        const device=v.clip?v.clip.now():v.reply?.length?this.audio.now():null;
+        if(v.clip&&device==null){
+          this.stop();
+          return false;
+        }
+        const elapsed=v.reply?.length?device-v.start:wall;
         v.caught=elapsed>=0?elapsed:null;
         while(v.reply&&v.index<v.reply.length&&v.reply[v.index].offset<=elapsed) {
           const note=v.reply[v.index++];
           const age=1000*(elapsed-note.offset);
           if(age<260)this.flash(note,now-age);
         }
-        if(wall>4||elapsed>=(v.beats?.at(-1)??1.32)+.8) {
+        if((!v.clip&&wall>4)||elapsed>=(v.beats?.at(-1)??1.32)+.8) {
           this.stop();
           return false;
         }
@@ -29060,7 +29323,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   roll.onExpand=()=>player.dock();
   let wasPlaying=false;
   const echo=new OrbitaEcho({
-    sound:audio,invalidate,paint:paintEcho,error:soundError,
+    sound:audio,preview,invalidate,paint:paintEcho,
+    error:preview?()=>notify('Не удалось воспроизвести ноту'):soundError,
     highlight(id,age) { sky.flash(id,true,performance.now()-age*1000);keys.flash(id,true); },
     enter() {
       if (dialog.open) dialog.close();
@@ -29079,7 +29343,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
   });
   const sky=new OrbitaScene($('field'),{
-    strike:id=>perform(planet(id)),running:()=>clock.playing||echo.playing,
+    strike:id=>perform(planet(id)),running:()=>clock.moving||echo.playing,
     reserve:()=>clock.reserve(),camera:()=>camera.save(),
     invalidate,choose:choosePlanet,drag:dragPlanet,toggle:changeHit,blank:()=>closeEditor(),isRecording:()=>recording||echo.active,
     hint(hit) {
@@ -29092,7 +29356,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
   });
   sky.names=read('names',true)!==false;
-  const comet=new OrbitaComet({sky,clock,audio,read,notify,invalidate,score:()=>score,muted:()=>!volume,
+  const comet=new OrbitaComet({sky,clock,audio,preview,read,notify,invalidate,score:()=>score,muted:()=>!volume,
     available:()=>!recording&&!echo.active&&!sounds.active&&!roll.zoomed&&!roll.entering&&!selected(),
     flash(note,now) {
       sky.flash(note.id,true,now,note);
@@ -29111,9 +29375,11 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     clock,show,play,score:()=>score,layout:()=>keys.layout,
     hit:p=>audition(p,true,true),muted:()=>!volume,mute:()=>$('mute').click(),
     apply:mix=>edit(()=>score.planets.forEach((p,i)=>{p.voice=mix.planets[i].voice;})),
-    restore() {
+    restore(file) {
       if (clock.score!==score) clock.sync(score);
       if (!listening()) return;
+      if(file&&file.track===radio.current&&file.monitor===clock.metronome&&file.blob!==clock.cached?.blob)
+        clock.cachedURL(file.track,file.blob);
       const length=radio.current.beats;
       if (clock.beat>=length) clock.seek(clock.beat%length);
       schedule();
@@ -29176,7 +29442,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(clock.pending&&clock.media&&sky.fade)sky.blend(now,true);
       else sky.draw(beat,time,now);
     }
-    if(camera.stats)camera.sample(now,clock.playing&&!roll.zoomed&&!dialog.open&&!document.hidden);
+    if(camera.stats)camera.sample(now,clock.moving&&!roll.zoomed&&!dialog.open&&!document.hidden);
     roll.tick(beat);
     if (clock.metronome) $('metro').classList.toggle('beat',clock.playing && beat%1<.15);
     const p=sky.selected!=null&&selected();
@@ -29188,7 +29454,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         lastStep=current;
       }
     }
-    if (clock.playing||echo.playing||visiting||(!roll.zoomed&&sky.active(now))) invalidate();
+    if (clock.moving||echo.playing||visiting||(!roll.zoomed&&sky.active(now))) invalidate();
   }
   function updatePlayer() {
     const playing=clock.playing;
@@ -29196,7 +29462,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     document.body.classList.toggle('starting',clock.pending);
     $('play').setAttribute('aria-busy',String(clock.pending));
     $('play').dataset.output=clock.media||clock.native?'media':'live';
-    if (!playing) stopRecording();
+    if (!playing&&!clock.pending) stopRecording();
     for (const id of ['play','compact-play']) {
       const text=playing?'Пауза':'Играть';
       label($(id),text,text+' (пробел)');
@@ -29327,7 +29593,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       notify(p.name+' · Звук планеты выключен');
       return;
     }
-    const beat=clock.beat;
+    const beat=recording?clock.takeBeat():clock.beat;
     audition(p,false,true);
     if (roll.entering && !dialog.open) return roll.enter(p);
     if (!recording) return;
@@ -29357,9 +29623,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   }
   function stopRecording() {
     if (!recording) return;
+    const refresh=clock.media?.track.studio&&!clock.studio;
     recording=inTake=false;
     document.body.classList.remove('recording');
     roll.update(score,false,keys.layout);
+    // Every way of finishing a take (including Escape and closing the
+    // grid) should include the new notes in the next rendered backing.
+    if(refresh){clock.pause();clock.play();}
   }
   function toggleRecord() {
     if (recording) return stopRecording();
@@ -29376,6 +29646,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     roll.expand(true);
     roll.update(score,true,keys.layout);
     if (!clock.playing) clock.play();
+    if(clock.pending&&preview)notify('Уже можно играть. Готовлю аккомпанемент…');
     invalidate();
   }
   function showRoll(open) {
@@ -29453,7 +29724,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     if (reset || !selected()) closeEditor();
     update(reset);
   }
-  function update(reset=false,advanced=false) {
+  function update(reset=false,advanced=false,resume=!!(preview&&clock.media)) {
     $('counter').textContent=origin==='preset'?'Система '+pad(index+1)+' / '+pad(S.presets.length):
       {saved:'Моя система',generated:'Случайная система',file:'Из файла',studio:'Моя версия',radio:radio.name}[origin];
     $('dirty').hidden=!dirty;
@@ -29472,6 +29743,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     audio.prepare(!listening()||clock.prepared.off&&!clock.prefer&&!OrbitaPlayer.apple?score:null);
     if (!advanced) clock.sync(score,reset);
     schedule();
+    if(!advanced&&resume&&!clock.pending&&!clock.playing)clock.play();
     if (reset) sky.clear();
     keys.update(score);
     keys.select(sky.selected);
@@ -29495,13 +29767,15 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     const before=snapshot();
     fn();
     if (snapshot()===before) return;
+    const resume=!!(preview&&clock.media);
     pin();
     dirty=true;
     remember(before);
-    update();
+    update(false,false,resume);
   }
   function openScore(s,from,idx=index,modified=false) {
     stopRecording();
+    const resume=!!(preview&&clock.media);
     const before=snapshot();
     if (listening()) radio.position=clock.beat;
     clock.sequence(null);
@@ -29514,7 +29788,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     dirty=modified;
     origin=from;
     remember(before);
-    update(true);
+    update(true,false,resume);
   }
   function stepSystem(direction) {
     if (listening()) return player.skip(direction);
@@ -29524,9 +29798,10 @@ window.OrbitaIceLight = function OrbitaIceLight() {
 
   // Group all pointer movement on a slider or orbit into one undo operation.
   function slider(id,change) {
-    let before=null;
+    let before=null,resume=false;
     $(id).addEventListener('input',e=>{
       inTake=false;
+      if(before==null)resume=!!(preview&&clock.media);
       before??=snapshot();
       pin();
       const value=Number(e.target.value);
@@ -29541,21 +29816,24 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     $(id).addEventListener('change',()=>{
       remember(before);
       before=null;
-      update();
-      if (id==='gain'&&!clock.playing) audition(selected());
+      update(false,false,resume);
+      resume=false;
+      if (id==='gain'&&!clock.playing&&!clock.pending) audition(selected());
     });
   }
-  let dragStart;
+  let dragStart,resumeDrag=false;
   function dragPlanet(id,turn,done) {
     const p=planet(id);
     if (!p) return;
     if (done) {
       remember(dragStart);
       dragStart=null;
-      update();
-      if (!clock.playing) audition(p);
+      update(false,false,resumeDrag);
+      resumeDrag=false;
+      if (!clock.playing&&!clock.pending) audition(p);
       return;
     }
+    if(dragStart==null)resumeDrag=!!(preview&&clock.media);
     dragStart??=snapshot();
     pin();
     p.offset=S.mod(Math.round((turn*p.period-clock.beat)*8)/8,p.period);
@@ -30058,7 +30336,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   on('play',play);
   on('reset',()=>{
     stopRecording();
-    if(clock.media)return seek(0);
+    if(clock.media){
+      if(listening())return seek(0);
+      clock.seek(0);
+      sky.clear();
+      player.tick(true);
+      return invalidate();
+    }
     clock.sync(score,true);schedule();sky.clear();player.tick(true);player.position();invalidate();
   });
   on('mute',()=>updateVolume(volume?0:previousVolume));
