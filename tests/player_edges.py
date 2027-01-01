@@ -99,6 +99,15 @@ def locked_return(ctx, late=False):
     assert queue(p)['index']==4
     p.evaluate("""late=>{
         const el=window.player=document.getElementById('orbita-media');
+        // A seek followed by play() on an ended file can leave Safari
+        // reporting playing with a full buffer and a frozen media clock.
+        // Track explicit seeks independently of the decoder's own rewind.
+        const time=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+        window.rewinds=0;
+        Object.defineProperty(el,'currentTime',{configurable:true,get:time.get,set(value){
+            if(this.ended)rewinds++;
+            time.set.call(this,value);
+        }});
         if(!late)return;
         // The media clock is already ticking but the play promise can
         // still be outstanding when the OS asks the app to pause.
@@ -108,10 +117,20 @@ def locked_return(ctx, late=False):
             return begin().then(()=>new Promise(done=>window.deliver=done));
         };
     }""",late)
+    if not late:p.tap('#repeat')
     hide(p)
+    if not late:
+        # A repeat of the last chapter must restart at its own offset,
+        # even though Safari must rewind the whole asset first.
+        near_end(p,.6)
+        until(p,'player.currentTime>314.5 && player.currentTime<320 && !player.paused')
+        assert queue(p)['index']==4 and queue(p)['repeat']
+        assert p.evaluate('rewinds===0'), 'Play before seeking to the chapter offset'
+        p.evaluate("document.getElementById('repeat').click()")
     near_end(p,.6)
     until(p,'navigator.mediaSession.metadata.title==="Ночная линия"')
     until(p,'player.currentTime>.4 && player.currentTime<5 && !player.paused')
+    assert p.evaluate('rewinds===0'), 'Do not race the native rewind at end of file'
     if late: until(p,'!!window.deliver')
     stopped=p.evaluate("""()=>{
         actions.pause();
@@ -131,6 +150,42 @@ def locked_return(ctx, late=False):
     assert p.evaluate(f"document.hidden && player==={MEDIA} && player.currentSrc.endsWith('night.m4a')")
     assert set(seen)=={'night.m4a'}
     print('Lock screen retained the first chapter position at album wrap, late play =',late,stopped,flush=True)
+
+
+def late_tail(ctx):
+    """A resume near the very end can finish before play() resolves."""
+    seen=lock_setup(ctx)
+    p=page(ctx,RU+'#track=tides')
+    p.tap('#listen-start')
+    started(p)
+    hide(p)
+    for stop in (False,True):
+        until(p,f'{MEDIA}.currentTime>314.3 && !{MEDIA}.paused')
+        p.evaluate("""()=>{
+            const el=window.player=document.getElementById('orbita-media');
+            actions.pause();
+            actions.seekto({seekTime:chapter.duration-.55});
+            window.deliver=null;
+            const play=el.play.bind(el);
+            el.play=()=>{
+                delete el.play;
+                return play().then(()=>new Promise(done=>window.deliver=done));
+            };
+            actions.play();
+        }""")
+        until(p,'!!window.deliver && player.ended')
+        if stop:p.evaluate('actions.pause()')
+        p.evaluate('deliver()')
+        until(p,'navigator.mediaSession.metadata.title==="Ночная линия"')
+        assert queue(p)['index']==0 and queue(p)['paused']==stop,queue(p)
+        if stop:
+            playback(p,False)
+            assert p.evaluate('player.paused && chapter.position===0')
+            p.evaluate('actions.play()')
+        until(p,'player.currentTime>.2 && player.currentTime<5 && !player.paused')
+        if not stop:p.evaluate('actions.previoustrack()')
+    assert set(seen)=={'night.m4a'}
+    print('End during a delayed resume advanced once and respected a system pause')
 
 
 def manual_chapters(ctx):
@@ -485,7 +540,7 @@ if __name__=='__main__':
     with sync_playwright() as pw,pw.chromium.launch(args=args) as browser:
         for run in (lock_controls,manual_chapters,tap_guard,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
                     lambda c:network(c,True),lambda c:network(c,False),hidden_boundary,lost_album,
-                    locked_return,lambda c:locked_return(c,True),
+                    locked_return,lambda c:locked_return(c,True),late_tail,
                     lambda c:network(c,False,hidden=True),radio_bridge,radio_editor):
             with browser.new_context(offline=run in (radio_bridge,radio_editor),user_agent=IPHONE,
                     has_touch=True,is_mobile=True,viewport=dict(width=390,height=844)) as ctx:

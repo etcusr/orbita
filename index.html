@@ -18524,9 +18524,17 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           const same=(el.getAttribute('src')===m.url||el.firstElementChild?.src===m.url)&&!el.error;
           if(!same){el.replaceChildren();el.src=m.url;}
           this.setVolume(this.gain);
-          this.position();
+          // On locked iPhones, seeking an ended file before play() can
+          // freeze the decoder or produce a second end at the new offset.
+          // Let play() rewind first, then select any nonzero chapter.
+          const rewind=apple&&same&&el.ended;
+          if(!rewind)this.position();
           const running=same&&!el.paused&&!el.ended;
           first=direct||running?Promise.resolve():el.play();
+          if(rewind){
+            if(m.offset+this.baseSeconds===0)m.positioned=true;
+            else this.position();
+          }
           this.onState();
         }
         m.timeout=()=>fail(new DOMException('No media response','TimeoutError'));
@@ -18548,6 +18556,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         if(document.hidden)this.watchRange();
         this.failures=[];
         this.engine.onReady?.();
+        // A short remaining tail can finish before play() settles.
+        // Hidden tabs have no animation frame to revisit the missed end.
+        if(el.ended&&this.advance())return;
         this.onState();
       } catch(err) {fail(err);}
     }
@@ -18584,7 +18595,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(this.buffering)return false;
       const m=this.media;
       if(!m)return super.advance(now);
-      if(!this.playing||this.advancing||!this.plan&&!m.track.studio)return false;
+      const ready=this.playing||pausing&&m.positioned&&!this.pending;
+      if(!ready||this.advancing||!this.plan&&!m.track.studio)return false;
       const el=this.element;
       if(!pausing&&el.paused&&!el.ended)return false;
       if(!el.ended&&this.seconds<m.seconds-.0005)return false;
