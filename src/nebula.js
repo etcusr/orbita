@@ -119,8 +119,9 @@
     mask.putImageData(frame,0,0);
     return mask.canvas;
   }
-  function prime() {
-    if(atlas?.width)masks[1]??=maskFor(fullWidth);
+  function prime(orbits=false) {
+    const side=orbits?0:1;
+    if(atlas?.width)masks[side]??=maskFor(side*fullWidth);
   }
   function tint(key,orbits) {
     const w=fullWidth,h=fullHeight,side=orbits?0:1,x=side*w;

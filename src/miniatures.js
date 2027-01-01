@@ -3,11 +3,29 @@
    The high-resolution renderer is independent of these caches. */
 (function(root){
   'use strict';
-  const image=new Image(), tile=160, tau=2*Math.PI;
-  const ready=new Promise(done=>{
-    image.onload=()=>done(true);
-    image.onerror=()=>done(false);
-    image.src='/* miniature materials */';
+  const tile=160, tau=2*Math.PI;
+  // Decoding an HTML image when it first lands on the canvas can block
+  // a transition. A Blob lets the decoder do its work asynchronously.
+  async function texture(src){
+    if(root.createImageBitmap&&Uint8Array.fromBase64){
+      try {
+        const bytes=Uint8Array.fromBase64(src.slice(src.indexOf(',')+1));
+        return await root.createImageBitmap(new Blob([bytes],{type:'image/webp'}));
+      } catch { /* The regular image path also works in older WebKit. */ }
+    }
+    return new Promise(resolve=>{
+      const img=new Image();
+      img.onload=()=>resolve(img);
+      img.onerror=()=>resolve(null);
+      img.src=src;
+    });
+  }
+  // An absent sheet is still loading. Only a failed load uses the full
+  // software renderer on small displays.
+  let image;
+  const ready=texture('/* miniature materials */').then(sheet=>{
+    image=sheet;
+    return !!image;
   });
   const shader=`#version 300 es
     precision highp float;
@@ -158,9 +176,9 @@
   }
   const lights=new Float32Array(24);
   const close=()=>root.matchMedia?.('(pointer:coarse)').matches||root.innerWidth<=830;
-  function active(s) {
-    return !s.actions.renderSize&&s.quality?.mode!=='detail'&&(s.tier>0||close())
-      &&(!image.complete||!!image.naturalWidth);
+  function active(s,tier=s.tier) {
+    return !s.actions.renderSize&&s.quality?.mode!=='detail'&&(tier>0||close())
+      &&image!==null;
   }
   function stamp(c,id,angle,x,y,r) {
     const q=(angle/tau+1)*10,i=Math.floor(q),next=(i+1)%10;
@@ -179,7 +197,7 @@
     c.drawImage(copy.canvas,(id%4)*tile,(id>>2)*tile,tile,tile,x-k,y-k,k*2,k*2);
   }
   function frame(s,positions,time) {
-    if(!image.naturalWidth){
+    if(!image){
       if(!s.waitMaps)s.waitMaps=ready.then(s.actions.invalidate);
       return;
     }
@@ -220,11 +238,11 @@
       else PlanetArt.draw(c,id,x,y,r,-.72,-.69,0);
     };
     badges.set(c,draw);
-    if(image.complete)draw(!!image.naturalWidth);
+    if(image!==undefined)draw(!!image);
     else ready.then(draw);
   }
   function rock(c,x,y,r,lx,ly,lz,alpha,seed,time) {
-    if(!image.naturalWidth)return;
+    if(!image)return;
     const side=lz<-.2,type=(seed%6+6)%6;
     const small=r<8,d=small?24:96;
     const sx=440+96*type+(small?32:0),sy=528+(side?120:0)+(small?96:0);
@@ -237,6 +255,6 @@
     c.drawImage(image,sx,sy,d,d,-r,-r,2*r,2*r);
     c.restore();
   }
-  root.OrbitaMiniatures={active,ready,image,frame,paint,icon,rock,close,warm,
+  root.OrbitaMiniatures={active,ready,texture,get image(){return image;},frame,paint,icon,rock,close,warm,
     register:entries=>{bodies=entries;}};
 })(window);

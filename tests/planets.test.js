@@ -59,6 +59,27 @@ test('Each planet turns toward the light and returns to the same texture at time
   }
 });
 
+test('A cut midway through surface preparation and a finished preload give the same pixels', () => {
+  const fresh = {};
+  let now = 0;
+  const clock = { now: () => ++now };
+  vm.compileFunction(source, ['window', 'document', 'performance'])(fresh, document, clock);
+  const { prime, draw: prepared } = fresh.PlanetArt;
+  const ids = [3, 5, 6];
+  // Interrupt a partly generated ocean, then request the exact surface.
+  assert.equal(prime(ids, 11), false);
+  assert.deepEqual(render(3, -.8, 3.2, .6, prepared), render(3, -.8, 3.2, .6));
+  let passes = 0;
+  while (!prime(ids, now + 23)) assert.ok(++passes < 200);
+  assert.ok(passes > 1);
+  for (const id of ids) {
+    assert.deepEqual(render(id, .8, 7.1, -.6, prepared), render(id, .8, 7.1, -.6));
+  }
+  const end = now;
+  assert.ok(prime(ids, end));
+  assert.equal(now, end);
+});
+
 test('The ringed giant casts a moving shadow across transparent ring gaps', () => {
   const [giant, west] = render(4, -1, 0);
   const [, east] = render(4, 1, 0);

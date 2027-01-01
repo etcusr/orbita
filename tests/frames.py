@@ -16,6 +16,8 @@ ap.add_argument('-d','--dpr',type=float,default=3)
 ap.add_argument('--profile',action='store_true')
 ap.add_argument('--audio',choices=['live','player'],default='live')
 ap.add_argument('--cinema',action='store_true',help='Measure the whole window after the player folds away')
+ap.add_argument('--desktop',action='store_true',help='Use a desktop viewport and mouse input')
+ap.add_argument('--transition',action='store_true',help='Include the approach to the first automatic cut, then sample the next scene for -t seconds')
 ap.add_argument('--quality',choices=['auto','smooth','detail'],default='auto')
 ap.add_argument('--cpu',action='store_true')
 ap.add_argument('--jitless',action='store_true',help='Run without runtime compilation of JavaScript')
@@ -37,16 +39,18 @@ ready="""profile=>{
   if(profile) {
     for(const [object,method,key=method] of [[OrbitaLights.prototype,'draw','lights'],[OrbitaSun,'sun'],[OrbitaSky.prototype,'background'],[PlanetArt,'draw','planets'],[window.OrbitaMiniatures||{},'frame','minis'],[window.OrbitaBelt?.prototype||{},'draw','rocks'],[OrbitaSky.prototype,'project']]) time(object,method,key);
   }
-  window.startProbe=sec=>new Promise((res,fail)=>{
-    const begin=performance.now(),abort=setTimeout(()=>fail(Error('No frames')),sec*1200+5000);
+  window.startProbe=(sec,from)=>new Promise((res,fail)=>{
+    const begin=performance.now(),abort=setTimeout(()=>fail(Error('Missing frames or cut')),sec*1200+(from?35000:5000));
+    let cut;
     OrbitaScene.prototype.draw=function(beat,tm,now){
       const t=performance.now();
+      if(from&&this.scene!==from)cut??={to:this.scene,index:sample.length};
       const out=draw.call(this,beat,tm,now);
       sample.push([now,t,performance.now()-t]);
-      if (t-begin>=sec*1000){
+      if (from?cut&&now-sample[cut.index][0]>=sec*1000:t-begin>=sec*1000){
         clearTimeout(abort);
         OrbitaScene.prototype.draw=draw;
-        res({size:[this.w,this.h,this.dpr],profile:tracks,frames:sample,level:this.tier});
+        res({size:[this.w,this.h,this.dpr],profile:tracks,frames:sample,level:this.tier,cut});
       }
       return out;
     };
@@ -60,15 +64,17 @@ data=[]
 with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
     for scene in args.scenes.split(','):
         for src in args.paths:
-            p=b.new_page(viewport=dict(width=args.width,height=args.height),has_touch=True,is_mobile=True,offline=True,device_scale_factor=args.dpr)
+            p=b.new_page(viewport=dict(width=args.width,height=args.height),has_touch=not args.desktop,is_mobile=not args.desktop,offline=True,device_scale_factor=args.dpr)
             errors=[]
             p.on('pageerror',lambda e: errors.append(str(e)))
             p.add_init_script('localStorage.setItem("orbita.v1.quality",JSON.stringify('+json.dumps(args.quality)+'))')
-            query='?audio='+args.audio+'&auto=off&scene='+scene
+            query='?audio='+args.audio+'&auto='+('quick' if args.transition else 'off')+'&scene='+scene
             if args.cinema:query+='&flight=1'
             p.goto(Path(src).resolve().as_uri()+query+'#night')
             p.evaluate('document.fonts.ready')
-            if p.is_visible('#listen-start'):p.tap('#listen-start')
+            if p.is_visible('#listen-start'):
+                if args.desktop:p.click('#listen-start')
+                else:p.tap('#listen-start')
             # A fast preview can make a still-loading landscape look
             # deceptively smooth. Exclude its crossfade from the sample.
             lead=p.evaluate("""()=>new Promise((resolve,reject)=>{
@@ -87,16 +93,28 @@ with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
                  }
                  poll();
             })""")
-            if args.cinema:p.wait_for_selector('#film-cover[aria-expanded=false]',timeout=35000)
+            # The first preflight can start while the player is still folding.
+            if args.cinema and not args.transition:p.wait_for_selector('#film-cover[aria-expanded=false]',timeout=35000)
             p.evaluate(ready,args.profile)
             assert p.evaluate('document.querySelector("#field").dataset.scene')==scene
-            z=p.evaluate('sec=>startProbe(sec)',args.seconds)
+            z=p.evaluate('args=>startProbe(...args)',[args.seconds,scene if args.transition else None])
             assert not errors,errors
             raw=z.pop('frames')
             dt=[b[0]-a[0] for a,b in zip(raw,raw[1:])]
             work=[r[2] for r in raw]
+            if args.transition:
+                if args.cinema:assert p.is_visible('#film-cover[aria-expanded=false]')
+                # Count the interval across the cue, including camera setup.
+                # The last samples before it expose stalls moved into preloading.
+                cut=z['cut']
+                i=cut['index']
+                assert i>=2 and cut['to']!=scene,cut
+                cut.update(beforeMax=round(max(dt[:i-1]),1),afterMax=round(max(dt[i-1:]),1),
+                           firstDraw=round(work[i],1),approach=round((raw[i][0]-raw[0][0])/1000,3))
+            else:
+                z.pop('cut',None)
             def percentile(arr,frac):return round(sorted(arr)[int(frac*(len(arr)-1))],1)
-            z.update(scene=scene,build=src,audio=args.audio,cinema=args.cinema,lead=lead,fps=round(1000/statistics.mean(dt),1),
+            z.update(scene=scene,build=src,audio=args.audio,cinema=args.cinema,desktop=args.desktop,lead=lead,fps=round(1000/statistics.mean(dt),1),
                      interval95=percentile(dt,.95),long=sum(d>40 for d in dt),
                      js50=percentile(work,.5),js95=percentile(work,.95),
                      mean=round(statistics.mean(work),2))

@@ -19,7 +19,7 @@
 
   // The longitude wraps at every frequency. Polar regions rotate more
   // slowly than the equator and the fine texture drifts across the cells.
-  function plasma() {
+  function* heatMap() {
     const random=rng(731268);
     const lattice=Float32Array.from({length:65536},random);
     function noise(x,y,n,salt) {
@@ -47,6 +47,7 @@
     }
     const heat=new Float32Array(512*256), flow=new Float32Array(512*256);
     for(let j=0,k=0;j<256;j++)for(let i=0;i<512;i++,k++){
+      if(!i&&!(j&3))yield;
       const u=i/512,v=j/512;
       const x=u+.045*noise(u,v,16,513)+.012*noise(u,v,32,819);
       const y=v+.045*noise(u,v,16,124)+.012*noise(u,v,32,432);
@@ -133,7 +134,7 @@
 
   // Bent streamers have a broad base in the chromosphere and resolve
   // into much finer rays as they leave the limb. Keep the centre hollow.
-  function corona() {
+  function* streamers() {
     const random=rng(38455);
     const size=620,R=size/8,canvas=surface(size),c=canvas.getContext('2d');
     const image=c.createImageData(size,size),data=image.data;
@@ -149,6 +150,7 @@
       plume[i]=Math.exp(3.24*plume[i]);
     }
     for(let j=0,p=0;j<size;j++)for(let i=0;i<size;i++,p+=4) {
+      if(!i&&!(j&7))yield;
       const x=(i+.5-size*.5)/R,y=(j+.5-size*.5)/R;
       const d=Math.sqrt(x*x+y*y)-1;
       if(d<-.08||d>=3)continue;
@@ -311,15 +313,37 @@
     return canvas;
   }
 
-  let map,wind,loops,flare;
+  // A camera cue can build a few rows per frame. Drawing at any point
+  // finishes the remaining rows, including after a seek or a resize.
+  function layer(build) {
+    let steps,ready;
+    return until=>{
+      if(ready)return ready;
+      steps??=build();
+      while(until==null||performance.now()<until){
+        const part=steps.next();
+        if(part.done){
+          steps=null;
+          ready=part.value;
+          return ready;
+        }
+      }
+    };
+  }
+  const plasma=layer(heatMap),corona=layer(streamers);
+  const seeds=[357,8821,4379,1530],loops=[];
+  function prime(small,until) {
+    while(loops.length<seeds.length){
+      if(until!=null&&performance.now()>=until)return false;
+      loops.push(loop(seeds[loops.length]));
+    }
+    return small||!!(plasma(until)&&corona(until));
+  }
+  let flare;
   function sun(c,x,y,r,pulse,time=0,effects=true,flares=[],small=false) {
     if(r<=0)return;
     const thumbnail=small&&OrbitaMiniatures.image;
-    if(!small){
-      map??=plasma();
-      wind??=corona();
-    }
-    loops??=[357,8821,4379,1530].map(loop);
+    if(loops.length<seeds.length)prime(small);
     if(!effects)time=pulse=0;
     c.save();
     c.translate(x,y);
@@ -337,8 +361,8 @@
     c.rotate(time*.023+.027*Math.sin(time*.49));
     const s=radius*(4+.12*pulse);
     c.globalAlpha=.78+.12*pulse;
-    if(!small)c.drawImage(wind,-s,-s,2*s,2*s);
-    else if(thumbnail.naturalWidth)c.drawImage(thumbnail,0,336,432,432,-s,-s,2*s,2*s);
+    if(!small)c.drawImage(corona(),-s,-s,2*s,2*s);
+    else if(thumbnail)c.drawImage(thumbnail,0,336,432,432,-s,-s,2*s,2*s);
     c.restore();
     prominences(c,loops,radius,time,pulse);
     c.globalCompositeOperation='source-over';
@@ -347,8 +371,8 @@
     const {a,b}=c.getTransform();
     const pixels=r*Math.hypot(a,b);
     const d=pixels<=48?112:pixels<=84?192:288;
-    if(!small)c.drawImage(rotate(map,d,time),-radius,-radius,2*radius,2*radius);
-    else if(thumbnail.naturalWidth) {
+    if(!small)c.drawImage(rotate(plasma(),d,time),-radius,-radius,2*radius,2*radius);
+    else if(thumbnail) {
       c.save();
       const f=time/18,frame=Math.floor(f),p=f-frame;
       c.rotate(.05*Math.sin(time*.19));
@@ -386,5 +410,5 @@
     }
     c.restore();
   }
-  window.OrbitaSun={sun,rng};
+  window.OrbitaSun={sun,rng,prime};
 })();

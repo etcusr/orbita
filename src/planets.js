@@ -186,34 +186,38 @@
     return { tex, stride, colors: ramp(bodies[kind].palette) };
   }
 
-  // Atlas has two moons. When starting on another scene, work on those
-  // miniature maps in short slices. A draw at any point completes the exact
-  // same map synchronously. The larger CPU close-ups use independent maps.
-  const moons = new Map();
-  function warmMoons() {
-    if (document.hidden || window.OrbitaMiniatures?.close()) return;
-    const until = performance.now() + 3;
-    for (const id of [5, 7]) {
-      if (materials.has(8 * bodies[id].w + id)) continue;
-      if (!moons.has(id)) moons.set(id, { steps: buildMap(id, bodies[id].w) });
-      const job = moons.get(id);
-      while (!job.texture) {
-        const part = job.steps.next();
-        if (part.done) job.texture = part.value;
-        if (performance.now() >= until) {
-          window.setTimeout(warmMoons, 7);
-          return;
+  // A visit can be interrupted at any row. A manual cut, a photograph
+  // or a film then finishes precisely the same texture on demand.
+  const pending = new Map();
+  function prime(ids, until) {
+    for (const id of ids) {
+      const w = bodies[id].w, key = 8 * w + id;
+      if (materials.has(key)) continue;
+      if (!pending.has(id)) pending.set(id, buildMap(id, w));
+      const steps = pending.get(id);
+      while (true) {
+        if (performance.now() >= until) return false;
+        const part = steps.next();
+        if (part.done) {
+          materials.set(key, part.value);
+          pending.delete(id);
+          break;
         }
       }
     }
+    return true;
+  }
+  // Atlas has two moons. They share their surfaces with the orbital view.
+  function warmMoons() {
+    if (document.hidden || window.OrbitaMiniatures?.close()) return;
+    if (!prime([5, 7], performance.now() + 3)) window.setTimeout(warmMoons, 7);
   }
   if (window.document && window.setTimeout) window.setTimeout(warmMoons, 980);
 
   function texture(kind, w) {
-    const job = w === bodies[kind].w && moons.get(kind);
-    if (job) moons.delete(kind);
-    if (job?.texture) return job.texture;
-    const steps = job?.steps || buildMap(kind, w);
+    const job = w === bodies[kind].w && pending.get(kind);
+    if (job) pending.delete(kind);
+    const steps = job || buildMap(kind, w);
     let part;
     do part = steps.next(); while (!part.done);
     return part.value;
@@ -1431,7 +1435,7 @@
   function projection(kind, turns, inclination) {
     const d = 512, r = d / 2;
     const source = window.OrbitaMiniatures.image;
-    if (!source.naturalWidth) return null;
+    if (!source) return null;
     const field = longitudes ??= layer(d, 384);
     const result = globe ??= layer(d, d);
     const atlas = terrain ??= layer(768, 468);
@@ -1657,5 +1661,5 @@
   }
 
 
-  window.PlanetArt = { draw, portrait, materials: globeMaps, color: kind => bodies[kind].accent };
+  window.PlanetArt = { draw, prime, portrait, materials: globeMaps, color: kind => bodies[kind].accent };
 })();

@@ -3,7 +3,7 @@ import sys
 from browser import ROOT, open_test, ERRORS, NETWORK
 from playwright.sync_api import sync_playwright
 
-PROBE=r"""async () => {
+PROBE=r"""async fallback => {
     const by=id=>document.getElementById(id);
     const M=OrbitaMiniatures;
     const assert=(ok,message)=>{if(!ok)throw Error(message);};
@@ -12,6 +12,22 @@ PROBE=r"""async () => {
     icon.width=icon.height=192;
     const ctx=icon.getContext('2d',{willReadFrequently:true});
     const pixels=()=>ctx.getImageData(0,0,192,192).data;
+    await OrbitaDebris.ready();
+    const belt=new OrbitaDebris();
+    const limb={view:{nebula:true},elevation:0,w:192,h:192,full:192,bottom:0,pan:{x:0,y:0}};
+    let rim;
+    const draw=ctx.drawImage;
+    ctx.drawImage=function(image,...args){rim=image;return draw.call(this,image,...args);};
+    belt.limb(ctx,limb,0);
+    ctx.drawImage=draw;
+    assert(rim?.width===2688 && rim.height===960,'missing horizon');
+    assert(M.image.width===1024 && M.image.height===1536,'missing miniature sheet');
+    if(fallback||!window.createImageBitmap||!Uint8Array.fromBase64)
+        assert(rim instanceof Image && M.image instanceof Image,'image fallback');
+    else
+        assert(rim instanceof ImageBitmap && M.image instanceof ImageBitmap,'decoded textures');
+    ctx.clearRect(0,0,192,192);
+    belt.dispose();
     ctx.drawImage(M.image,0,336,432,432,0,0,192,192);
     const glow=pixels();
     for (const x of [3,188]) for (const y of [3,188]) {
@@ -137,6 +153,15 @@ RELIEF = r"""async () => {
 def exercise(browser,lang,mode):
     with browser.new_context(offline=True,has_touch=True,is_mobile=True,device_scale_factor=3,
                              viewport=dict(width=402,height=637)) as c:
+        if mode=='fallback':
+            if lang:
+                c.add_init_script('Uint8Array.fromBase64=undefined;')
+            else:
+                c.add_init_script("""{
+                    const decode=window.createImageBitmap;
+                    window.createImageBitmap=(image,...args)=>image instanceof Blob
+                      ?Promise.reject(Error('No bitmap decoder')):decode(image,...args);
+                }""")
         p=open_test(c,(ROOT/lang/'index.html').as_uri()+'?auto=off&audio=player#night')
         order=(ROOT/'assets/sleeves.txt').read_text().split()
         p.evaluate('ids=>{window.order=ids}',order)
@@ -146,7 +171,7 @@ def exercise(browser,lang,mode):
             if mode=='fallback':
                 assert report['installs']==report['uploads']==report['targets']==0,report
             print(mode,'shared relief and camera sizes',report,flush=True)
-        result=p.evaluate(PROBE)
+        result=p.evaluate(PROBE,mode=='fallback')
         print(mode,lang or 'ru','unique covers, keyboard and directional light',result,flush=True)
 
 if __name__=='__main__':

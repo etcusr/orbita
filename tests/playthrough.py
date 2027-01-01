@@ -1,5 +1,6 @@
 """Measure one real-time pass in Chromium. Uses a fresh, muted browser profile."""
 import argparse
+import sys
 from pathlib import Path
 from time import monotonic
 
@@ -49,13 +50,40 @@ REFERENCE = """source=>{
 }"""
 
 
-def instrument(browser, english=False, public=False, program='night'):
+# The built-in frame meter already separates cuts from stable shots. Keep
+# the scene route and count long frames without logging every animation tick.
+CAMERA = """() => {
+  const field=document.querySelector('#field');
+  const route=[field.dataset.scene], slow={};
+  new MutationObserver(()=>{
+    if(route.at(-1)!==field.dataset.scene)route.push(field.dataset.scene);
+  }).observe(field,{attributes:true,attributeFilter:['data-scene']});
+  const p=OrbitaMeter.prototype, sample=p.sample;
+  let meter;
+  p.sample=function(now,name){
+    meter=this;
+    if(name&&this.last!=null&&now-this.last>35){
+      const key=this.name===name&&name!=='cut'?name:'cut to '+field.dataset.scene;
+      slow[key]=(slow[key]||0)+1;
+    }
+    return sample.call(this,now,name);
+  };
+  window.cameraCheck=()=>({route,slow,rows:meter?.rows()});
+}"""
+
+
+def instrument(browser, english=False, public=False, program='night', cinema=False):
     edition='en/' if english else ''
     file=ROOT/edition/'index.html'
     uri=PUBLIC+edition if public else file.as_uri()
-    if program!='night':
+    size=dict(viewport=dict(width=1280,height=800))
+    if cinema:
+        uri+='?scene=galaxy&auto=music&flight=1&fps=1'
+        size=dict(viewport=dict(width=402,height=637),screen=dict(width=402,height=874),
+                  is_mobile=True,has_touch=True,device_scale_factor=3)
+    if program!='night' or cinema:
         uri+='#'+program
-    with browser.new_context(offline=not public, viewport=dict(width=1280,height=800)) as ctx:
+    with browser.new_context(offline=not public, **size) as ctx:
         page=ctx.new_page()
         errors=[]
         page.on('pageerror',lambda e: errors.append(str(e)))
@@ -64,6 +92,7 @@ def instrument(browser, english=False, public=False, program='night'):
         if public:
             assert response.status==200 and response.body()==file.read_bytes(), 'Unexpected release on Pages'
         expected=page.evaluate(REFERENCE,program)
+        if cinema:page.evaluate(CAMERA)
         print(uri,'·',round(expected['seconds'],3),'s',flush=True)
         for i,title in enumerate(expected['titles']):
             end=monotonic()+15+(expected['durations'][i-1] if i else 0)
@@ -79,6 +108,13 @@ def instrument(browser, english=False, public=False, program='night'):
                     break
                 assert monotonic()<end,('Timed out waiting for',title)
                 page.wait_for_timeout(200)
+        if cinema:
+            stats=page.evaluate('cameraCheck()')
+            assert set(stats['route'])==set(page.evaluate('OrbitaScene.names')),stats
+            assert stats['rows'] and page.is_visible('#film-cover[aria-expanded=false]'),stats
+            print(len(stats['route']),'shots, intervals over 35 ms',stats['slow'],flush=True)
+            for row in stats['rows']:
+                print(row['id'],row['frames'],'frames, p95',row['p95'],'ms, worst',row['worst'],'ms',flush=True)
         page.keyboard.press('Space')
         recorded=page.evaluate('performanceCheck')
         assert recorded['visits']==expected['titles'] and not errors,(recorded['visits'],errors)
@@ -96,9 +132,14 @@ def instrument(browser, english=False, public=False, program='night'):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--english',action='store_true')
+    parser.add_argument('--cinema',action='store_true',help='Measure all six scenes in a phone-sized window')
+    parser.add_argument('--jitless',action='store_true',help='Disable runtime compilation of JavaScript')
     parser.add_argument('--public',action='store_true',help='Check the current release on GitHub Pages')
     parser.add_argument('--program',choices=['night','all','album','windows','classic','sketches'],default='night')
-    args=parser.parse_args()
+    options=vars(parser.parse_args())
+    flags=['--mute-audio','--autoplay-policy=no-user-gesture-required']
+    if options.pop('jitless'):flags.append('--js-flags=--jitless')
+    if options['cinema'] and sys.platform=='darwin':flags+=['--enable-gpu','--use-angle=metal']
     with sync_playwright() as pw:
-        with pw.chromium.launch(args=['--mute-audio','--autoplay-policy=no-user-gesture-required']) as b:
-            instrument(b,**vars(args))
+        with pw.chromium.launch(args=flags) as b:
+            instrument(b,**options)

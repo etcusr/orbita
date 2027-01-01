@@ -71,9 +71,31 @@
       const cap=name==='rise'?1480000:['aurora','horizon'].includes(name)?1850000:2820000;
       return this.actions.renderSize?1:Math.min(2,window.devicePixelRatio||1,Math.sqrt(cap/(w*h)));
     }
+    prepareOrbits() {
+      if(this.orbitsPrimed)return;
+      // Advance the same caches used by a direct visit. Small screens
+      // skip both full-resolution planet maps and asteroid meshes.
+      const tier=this.quality.level('orbits');
+      const small=OrbitaMiniatures.active(this,tier);
+      const until=performance.now()+2;
+      if(this.view.nebula) {
+        this.debris.prepare(this);
+        if(performance.now()>=until)return;
+        OrbitaNebula.prime(true);
+      }
+      if(small)OrbitaMiniatures.warm();
+      if(!OrbitaSun.prime(small,until))return;
+      if(!small&&this.view.nebula&&!this.debris.art.prime(until))return;
+      if(!small&&!PlanetArt.prime(this.score.planets.map(p=>p.id),until))return;
+      if(this.view.nebula&&OrbitaNebula.ready())
+        this.backdrop(this.w,this.h,this.orbitRatio(this.w,this.h,tier));
+      this.orbitsPrimed=true;
+    }
     prepare(name) {
-      if(!this.scenery||!types[name]?.factory||!this.w||!this.h)return false;
+      if(!this.scenery||!this.w||!this.h)return false;
       if(name!==this.scene&&this.scenery.job&&this.scenery.job.view===this.renderers.get(this.scene))return false;
+      if(name==='orbits'&&this.alternate)this.prepareOrbits();
+      if(!types[name]?.factory)return false;
       const h=this.alternate?this.h:this.full;
       const size=types[name].staticSize?[1,1,1]:[this.w,h,this.density(name,this.w,h)];
       const view=this.renderer(name);
@@ -101,6 +123,7 @@
       this.tier=this.actions.renderSize?0:this.quality.level(this.scene);
       this.detail=[1,.72,.44][this.tier];
       this.quality.restart();
+      this.orbitsPrimed=false;
       if(!this.alternate) return super.layout();
       if(!this.score) return;
       const {clientWidth:w,clientHeight:h}=this.actions.renderSize||this.container;

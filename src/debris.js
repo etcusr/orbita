@@ -56,7 +56,7 @@
   // the exposed cap about the sphere centre while the viewing angle
   // changes. The luminous edge, cities and clouds move together.
   function limb(c,s,time,energy=0) {
-    if(!hemisphere?.naturalWidth||s.elevation>=.995)return;
+    if(!hemisphere||s.elevation>=.995)return;
     const {w,h,full,top,bottom,pan,pose}=s;
     const amount=unit((full/w-.56)*1.12);
     const rise=cos(.225*time-.26);
@@ -90,14 +90,7 @@
   }
   let hemisphere,loading;
   function ready() {
-    if(!loading) {
-      hemisphere=new Image();
-      loading=new Promise(resolve=>{
-        hemisphere.onload=hemisphere.onerror=()=>resolve();
-        hemisphere.src='/* planet limb */';
-      });
-    }
-    return loading;
+    return loading??=OrbitaMiniatures.texture('/* planet limb */').then(img=>{hemisphere=img;});
   }
   class Debris {
     static ready=ready;
@@ -107,13 +100,19 @@
     constructor(){
       this.art=new OrbitaBelt();
     }
+    prepare(s) {
+      if(!loading)ready();
+      const small=s.w<740&&!s.actions.renderSize;
+      if(s.orbits.length<3||this.dust&&small===this.dim)return;
+      this.dim=small;
+      this.dust=sheet(small,this.dust);
+    }
     layout(s) {
-      if(s.view.nebula&&!hemisphere?.complete)ready().then(s.actions.invalidate);
       this.small=s.w<740&&!s.actions.renderSize;
       this.art.fast=OrbitaMiniatures.active(s);
-      if(s.orbits.length<3||!s.view.nebula||this.dust&&this.small===this.dim)return;
-      this.dim=this.small;
-      this.dust=sheet(this.small,this.dust);
+      if(!s.view.nebula)return;
+      this.prepare(s);
+      if(hemisphere===undefined)loading.then(s.actions.invalidate);
     }
     stream(c,s,time,detail=1) {
       const n=s.orbits.length;

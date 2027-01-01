@@ -277,8 +277,7 @@
         canvas.style.top=-this.top+'px';
         canvas.style.height=full+'px';
       }
-      const density=Math.min(2,window.devicePixelRatio||1,Math.max(1,Math.sqrt(4240000/(w*full))));
-      this.dpr=this.actions.renderSize?1:this.pixelRatio(density,w,full);
+      this.dpr=this.actions.renderSize?1:this.orbitRatio(w,full);
       if(canvas.width!==Math.round(w*this.dpr))canvas.width=Math.round(w*this.dpr);
       if(canvas.height!==Math.round(full*this.dpr))canvas.height=Math.round(full*this.dpr);
       this.ctx.setTransform(this.dpr,0,0,this.dpr,0,this.top*this.dpr);
@@ -301,10 +300,24 @@
       this.actions.invalidate();
     }
 
+    orbitRatio(w,full,tier=this.tier) {
+      const density=Math.min(2,window.devicePixelRatio||1,Math.max(1,Math.sqrt(4240000/(w*full))));
+      return this.pixelRatio(density,w,full,tier);
+    }
+
     paintSpace() {
       const {w,h,full}=this;
       this.spaceDirty=false;
-      const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*full)));
+      this.backdrop(w,full,this.dpr);
+      // The player can inset the near stars without changing the sky.
+      if(!this.stars||this.starHeight!==h) {
+        this.stars=nearStars(w,h,this.palette);
+        this.starHeight=h;
+      }
+    }
+
+    backdrop(w,full,dpr) {
+      const ratio=Math.min(1.5,dpr,Math.sqrt(2190000/(w*full)));
       const quick=!this.actions.renderSize&&!this.motion.matches&&!OrbitaNebula.ready();
       const key=w+'-'+full+'-'+ratio+'-'+this.palette+'-'+quick;
       if(key!==this.spaceKey){
@@ -322,13 +335,13 @@
           this.ready=null;
           if(!this.alternate&&this.view.nebula) this.layout();
         });
-        this.stars=nearStars(w,h,this.palette);
+        this.stars=null;
         this.spaceKey=key;
       }
     }
 
-    pixelRatio(dpr,w,h) {
-      if(this.tier!==2)return dpr;
+    pixelRatio(dpr,w,h,tier=this.tier) {
+      if(tier!==2)return dpr;
       return Math.min(dpr,Math.max(.8,Math.min(Math.max(1,dpr*.75),Math.sqrt(1080000/(w*h)))));
     }
 

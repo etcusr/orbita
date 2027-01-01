@@ -430,6 +430,16 @@
         return task.model;
       }
     }
+    // The small fragments that fill the belt recur on every visit.
+    // The larger rocks still refine on demand as they approach.
+    prime(until) {
+      for(const d of [20,40,80])for(let type=0;type<6;type++) {
+        do {
+          if(performance.now()>=until)return false;
+        } while(!this.model(type,d,false));
+      }
+      return true;
+    }
     render(type,d,turn,u,v,w){
       const model=this.model(type,d,true);
       let image=this.images.get(d);
@@ -440,7 +450,7 @@
     }
     draw(ctx,{x,y,r,time=0,seed=0,lx=-1,ly=0,lz=.16,alpha=1}) {
       if (!(r>0&&alpha>0)) return;
-      if(this.fast&&(!OrbitaMiniatures.image.complete||OrbitaMiniatures.image.naturalWidth))return OrbitaMiniatures.rock(ctx,x,y,r,lx,ly,lz,alpha,seed,time);
+      if(this.fast&&OrbitaMiniatures.image!==null)return OrbitaMiniatures.rock(ctx,x,y,r,lx,ly,lz,alpha,seed,time);
       const type=((seed|0)%6+6)%6,serial=hash(seed+74821);
       const turn=((serial&1023)/1024+time*(.016+((serial>>>11)&255)*.000084)*(serial&0x400?1:-1))%1;
       const angle=tau*(serial>>>20)/4096 + time*(serial&0x80000?.052:-.063);

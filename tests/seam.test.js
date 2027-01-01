@@ -58,7 +58,7 @@ test('do not tint an outgoing scene, do paint the next visible orbits exactly on
   const keys=[];
   const layer={setTransform(){},drawImage(){},fillRect(){},createRadialGradient(){return{addColorStop(){}}}};
   const context={
-    OrbitaTrajectory:{},OrbitaScore:{},OrbitaSun:{rng:()=>()=>.2},
+    OrbitaTrajectory:{},OrbitaScore:{},OrbitaSun:{rng:()=>()=>.9},
     OrbitaNebula:{ready:()=>true,draw:(ctx,w,h,palette)=>keys.push(palette)},
     document:{createElement:()=>({getContext:()=>({...layer,rotate(){},translate(){},beginPath(){},moveTo(){},lineTo(){},arc(){},fill(){},closePath(){},createLinearGradient(){return{addColorStop(){}}}})})}
   };
@@ -79,5 +79,15 @@ test('do not tint an outgoing scene, do paint the next visible orbits exactly on
   assert.deepEqual(keys,[9,3]);
   sky.view.nebula=false;sky.palette=6;sky.layout();frame();
   sky.view.nebula=true;sky.layout();frame();
+  assert.deepEqual(keys,[9,3,6]);
+  // Only the foreground stars move into the inset rectangle when the
+  // player opens. Preparing an alternative shot cannot alter those bounds.
+  const stars=sky.stars;
+  assert.ok(stars.length&&stars.every(p=>p.y>448));
+  sky.backdrop(320,568,1);
+  Object.assign(sky.actions.renderSize,{clientHeight:448,top:120});
+  sky.layout();frame();
+  assert.notEqual(sky.stars,stars);
+  assert.ok(sky.stars.length&&sky.stars.every(p=>p.y<448));
   assert.deepEqual(keys,[9,3,6]);
 });
