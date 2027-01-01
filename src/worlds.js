@@ -72,16 +72,24 @@
       return this.actions.renderSize?1:Math.min(2,window.devicePixelRatio||1,Math.sqrt(cap/(w*h)));
     }
     prepare(name) {
-      if(!this.scenery||!types[name]?.factory||!this.alternate||!this.w||!this.h)return false;
-      const size=[this.w,this.h,this.density(name,this.w,this.h)];
+      if(!this.scenery||!types[name]?.factory||!this.w||!this.h)return false;
+      if(name!==this.scene&&this.scenery.job&&this.scenery.job.view===this.renderers.get(this.scene))return false;
+      const h=this.alternate?this.h:this.full;
+      const size=types[name].staticSize?[1,1,1]:[this.w,h,this.density(name,this.w,h)];
       return this.scenery.prepare(this.renderer(name),size);
     }
     graphics(mode) {
       this.quality.choose(mode);
       this.layout();
     }
+    busy(value) {
+      if(this.actions.renderSize||this.loading===value)return;
+      this.loading=value;
+      this.container.setAttribute('aria-busy',String(value));
+    }
     layout() {
       this.cold=true;
+      this.busy(!!types[this.scene]?.factory);
       this.tier=this.actions.renderSize?0:this.quality.level(this.scene);
       this.detail=[1,.72,.44][this.tier];
       this.quality.restart();
@@ -139,6 +147,7 @@
       const pending=this.scenery?.job;
       if(pending&&(!this.fade||pending.view!==this.renderers.get(name)))this.scenery.cancel();
       this.scene=name;
+      this.preview=null;
       this.ride=null;
       this.planet=planet;
       this.aimAt=base();
@@ -257,12 +266,29 @@
       if(!this.alternate) super.draw(beat,time,now);
       else {
         this.advance(now,time);
-        if(this.fade&&!this.motion.matches&&this.prepare(this.scene)) {
-          this.blend(now,true);
-          return;
-        }
         const {w,h,dpr,ctx:c,score,mode,hits,energy}=this;
         const reduce=this.motion.matches;
+        if(this.prepare(this.scene)) {
+          if(this.fade&&!reduce)this.blend(now,true);
+          else {
+            this.preview=this.scenery.poster(this.scene);
+            if(this.preview) {
+              const {naturalWidth:x,naturalHeight:y}=this.preview;
+              const k=Math.max(w/x,h/y);
+              c.drawImage(this.preview,(w-k*x)/2,(h-k*y)/2,k*x,k*y);
+              this.painted=true;
+            }
+          }
+          return;
+        }
+        // A fast worker may finish before the first image decode callback.
+        // In that case the first shader link can still be in flight.
+        const opening=!this.painted&&!this.fade&&!reduce&&!!this.scenery;
+        if(opening&&types[this.scene].factory)this.preview??=this.scenery.poster(this.scene);
+        if(this.preview) {
+          if(!reduce)this.fade={frame:this.preview,kind:'preview',duration:510};
+          this.preview=null;
+        }
         const key=reduce&&!this.fade?fields.map(k=>this.camera[k]).join(':'):null;
         if(key!==null && this.still===key) return;
         this.still=key;
@@ -270,20 +296,28 @@
         const focus=this.scene==='planet'?this.planet:this.pointed;
         // Keep static mountain textures independent of the animated layer.
         // A temporary drop in frame rate must not start another worker.
-        const ratio=types[this.scene].factory?this.sourceDpr:dpr;
-        this.renderer().draw(c,{w,h,dpr:ratio,pixelRatio:dpr,detail:this.detail,score,mode,beat,now,time:this.elapsed,reduce,
+        const view=types[this.scene];
+        const ratio=view.factory&&!view.staticSize?this.sourceDpr:dpr;
+        const ready=this.renderer().draw(c,{w,h,dpr:ratio,pixelRatio:dpr,detail:this.detail,score,mode,beat,now,time:this.elapsed,reduce,
           hits,energy,focus,fixed:!!this.actions.renderSize,precise:this.quality.mode==='detail',
-          entering:!!this.fade,...this.viewpoint()});
+          entering:!!this.fade||opening,...this.viewpoint()});
+        if(ready===false) {
+          c.restore();
+          if(this.fade)this.blend(now,true);
+          else this.actions.invalidate();
+          return;
+        }
         if(this.taps.length) this.trails(c,now);
         c.restore();
       }
       if(this.fade) this.blend(now);
+      this.busy(false);
       this.painted=true;
     }
     blend(now,waiting=false) {
       const {w,ctx:c,fade}=this;
       const h=this.alternate?this.h:this.full;
-      const near=fade.kind==='near',back=fade.kind==='back';
+      const near=fade.kind==='near',back=fade.kind==='back',preview=fade.kind==='preview';
       if(waiting)fade.wait??=now;
       else fade.start??=now;
       const q=waiting?0:this.motion.matches?1:clamp((now-fade.start)/(fade.duration||(near?540:1010)),0,1);
@@ -294,12 +328,12 @@
       c.save();
       if(!this.alternate)c.translate(0,-this.top);
       const drift=fade.wait==null?0:.09*(1-Math.exp((fade.wait-now)/850));
-      const scale=1+drift+(near?.057:back?.13:.31)*k;
+      const scale=1+drift+(preview?.025:near?.057:back?.13:.31)*k;
       c.globalAlpha=1-k;
       c.translate(w*.5+(near?-w*.07*k:0),h*.5);
       c.scale(scale,scale);
       c.drawImage(fade.frame,-width*.5,-height*.5,width,height);
-      if(!near) {
+      if(!near&&!preview) {
         c.globalAlpha=.13*Math.sin(Math.PI*k);
         c.globalCompositeOperation='lighter';
         const r=Math.max(w,h)*.6;

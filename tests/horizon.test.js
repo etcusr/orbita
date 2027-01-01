@@ -7,8 +7,8 @@ const { runInNewContext } = require('node:vm');
 // by the software renderer. No browser, canvas or network is required.
 const src = readFileSync(require.resolve('../src/horizon.js'),'utf8');
 const env = {};
-runInNewContext(src.replace('let shared;', 'root.test={rays,COLS,ROWS,state};let shared;'),env);
-const { rays, COLS, ROWS, state } = env.test;
+runInNewContext(src.replace('let shared;', 'root.test={rays,COLS,ROWS,state,paths,radius,bands};let shared;'),env);
+const { rays, COLS, ROWS, state, paths, radius, bands } = env.test;
 const { table, sky } = rays();
 const edge = (COLS-1)/6;
 const read = (a,k) => (a[k]*255+a[k+1])/65025;
@@ -43,6 +43,20 @@ test('escaping rays conserve the radial integral, with the expected far-field be
     prev=angle;
     if (b>50) assert.ok(Math.abs(angle*b/2-1)<.035);
   }
+});
+
+test('accelerated 2D annuli remain ordered and land on the two physical intersections', () => {
+  const ring=paths({table});
+  for(let i=0;i<bands;i++)for(let row=2;row<=320;row++) {
+    const b=ring[i*ROWS+row];
+    assert.ok(b>0&&b<=ring[(i+1)*ROWS+row]+1e-5);
+    const x=edge*(1+Math.sign(b-1)*Math.sqrt(Math.abs(b-1)));
+    const lo=Math.floor(x);
+    const inv=value(lo,row)+(x-lo)*(value(lo+1,row)-value(lo,row));
+    assert.ok(Math.abs(inv*radius(i)-1)<.00003);
+  }
+  assert.ok(ring[20*ROWS+18]<1);
+  assert.ok(ring[20*ROWS+200]>1);
 });
 
 test('each of the eight parts lights its own ring and respects calm mode', () => {

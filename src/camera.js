@@ -18,13 +18,20 @@
   const speeds=[.5,1,1.5,2];
   const director=OrbitaDirector;
   const periods={music:'В такт',quick:'Чаще',slow:'Реже',track:'По трекам'};
+  // Use the display, including the area behind the browser controls.
+  // High-density desktops keep their aspect ratio within the canvas budget.
+  function displaySize(){
+    const w=window.screen?.width||innerWidth,h=window.screen?.height||innerHeight;
+    const d=Math.min(window.devicePixelRatio||1,Math.sqrt(3530000/(w*h)),3200/Math.max(w,h));
+    return [w,h].map(n=>Math.max(1,Math.round(n*d)));
+  }
   const format=n=>Number(n.toFixed(2)).toLocaleString(document.documentElement.lang)+'×';
   const label=(el,text)=>{el.title=text; el.setAttribute('aria-label',text);};
 
   class Camera {
     constructor(actions) {
       Object.assign(this,actions);
-      this.sky.scenery=new OrbitaScenery(this.sky.actions.invalidate);
+      this.sky.scenery=new OrbitaScenery(this.sky.actions.invalidate,previews);
       this.cuts=[];
       this.visits=0;
       this.nextWorld=0;
@@ -121,7 +128,7 @@
         this.travel();
       }
       const end=this.cuts[this.at]??this.last.beats;
-      if(end>beat&&end-beat<this.last.score.bpm/15&&!this.sky.fade)
+      if(end>beat&&end-beat<this.last.score.bpm*2/15&&!this.sky.fade)
         this.sky.prepare(names[(names.indexOf(this.sky.scene)+1)%names.length]);
       this.meter((beat-this.start)/Math.max(1,end-this.start));
     }
@@ -236,6 +243,7 @@
           <button data-photo="wide">16:9</button>
           <button data-photo="tall">9:16</button>
           <button data-photo="square">1:1</button>
+          <button data-photo="screen" title="По размеру экрана">Экран</button>
         </div>
         <div id="photo-buttons">
           <button class="action" id="photo-back">${icon('left',16)}Сцены</button>
@@ -244,10 +252,10 @@
       </div>`,true);
       $('photo-info').firstChild.textContent=title;
       const body=$('photo'),img=$('photo-preview'),button=$('photo-download');
-      const formats={wide:[1920,1080],tall:[1080,1920],square:[1440,1440]};
+      const formats={wide:[1920,1080],tall:[1080,1920],square:[1440,1440],screen:displaySize()};
       const choices=[...$('photo-formats').children];
       img.alt=title;
-      let url,revision=0,file;
+      let url,revision=0,file,task;
       const release=()=>{
         if(url)URL.revokeObjectURL(url);
         url=null;
@@ -258,6 +266,7 @@
         // dialog has reopened for a new snapshot. Keep that preview alive.
         if(event&&dialog.open&&body.isConnected)return;
         revision++;
+        task?.abort();
         formatsReady.clear();
         release();
         if(this.closePhoto===done)this.closePhoto=null;
@@ -270,6 +279,8 @@
         const current=++revision;
         const valid=()=>dialog.open&&body.isConnected&&revision===current;
         const [w,h]=formats[kind];
+        const key=w+'x'+h;
+        if(task&&task.key!==key)task.abort();
         for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.photo===kind));
         file=title+' · '+w+'×'+h+'.png';
         button.disabled=true;
@@ -278,14 +289,17 @@
         await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
         if(!valid())return;
         try {
-          if(!formatsReady.has(kind)){
+          if(!formatsReady.has(key)){
             s.actions.reserve?.();
-            formatsReady.set(kind,frame(w,h).catch(error=>{
-              formatsReady.delete(kind);
-              throw error;
-            }));
+            const work=task=new AbortController();
+            work.key=key;
+            const promise=frame(w,h,work.signal).finally(()=>{
+              if(task===work)task=null;
+            });
+            formatsReady.set(key,promise);
+            promise.catch(()=>{if(formatsReady.get(key)===promise)formatsReady.delete(key);});
           }
-          const blob=await formatsReady.get(kind);
+          const blob=await formatsReady.get(key);
           if(!valid())return;
           release();
           img.src=url=URL.createObjectURL(blob);
@@ -296,7 +310,7 @@
           button.disabled=false;
         } catch {
           if(!valid())return;
-          formatsReady.delete(kind);
+          formatsReady.delete(key);
           img.hidden=true;
           $('photo-size').textContent='Не удалось подготовить кадр. Попробуйте другой формат.';
         } finally {

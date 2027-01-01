@@ -236,35 +236,37 @@
     const lights=new Map(s.lights.notes),links=s.lights.links.slice();
     const hits=s.hits.map(hit=>({...hit})),energy=s.energy.slice();
     const focus=scene==='planet'?planet:s.pointed;
-    return async (w,h) => {
+    return async (w,h,signal) => {
       const canvas=surface(w,h),c=canvas.getContext('2d',{alpha:false});
-      if(scene==='orbits') {
-        await OrbitaDebris.ready();
-        c.drawImage(backdrop(w,h,await artwork()),0,0);
-        const holder=document.createElement('div'),target=surface(w,h);
-        holder.append(target);
-        const sky=new OrbitaScene(holder,{invalidate(){},readOnly:true,
-          renderSize:{clientWidth:w,clientHeight:h,vertical:h>w,photo:true}});
-        try {
-          sky.mode=mode;
-          sky.setView(view,true);
-          sky.load(score);
-          sky.pulses=new Map(pulses);sky.strength.set(strength);
-          sky.lights.notes=new Map(lights);sky.lights.links=links.slice();
-          sky.draw(beat,seconds,now);
-          c.drawImage(target,0,0);
-        } finally {
-          sky.dispose();
-          for(const image of [target,sky.space])image.width=image.height=1;
-        }
-      } else {
-        const renderer=OrbitaScene.renderer(scene);
-        try {
-          renderer.draw(c,{w,h,dpr:1,score,mode,beat,now,time:elapsed,reduce,
-            hits,energy,focus,fixed:true,...pose});
-        } finally {renderer.dispose?.();}
-      }
       try {
+        if(scene==='orbits') {
+          await OrbitaDebris.ready();
+          c.drawImage(backdrop(w,h,await artwork()),0,0);
+          const holder=document.createElement('div'),target=surface(w,h);
+          holder.append(target);
+          const sky=new OrbitaScene(holder,{invalidate(){},readOnly:true,
+            renderSize:{clientWidth:w,clientHeight:h,vertical:h>w,photo:true}});
+          try {
+            sky.mode=mode;
+            sky.setView(view,true);
+            sky.load(score);
+            sky.pulses=new Map(pulses);sky.strength.set(strength);
+            sky.lights.notes=new Map(lights);sky.lights.links=links.slice();
+            sky.draw(beat,seconds,now);
+            c.drawImage(target,0,0);
+          } finally {
+            sky.dispose();
+            for(const image of [target,sky.space])image.width=image.height=1;
+          }
+        } else {
+          const renderer=OrbitaScene.renderer(scene);
+          try {
+            await window.OrbitaScenery?.warm(renderer,w,h,signal);
+            if(signal?.aborted)throw new DOMException('Exposure cancelled','AbortError');
+            renderer.draw(c,{w,h,dpr:1,score,mode,beat,now,time:elapsed,reduce,
+              hits,energy,focus,fixed:true,...pose});
+          } finally {renderer.dispose?.();}
+        }
         return await new Promise((ok,no)=>canvas.toBlob(blob=>blob?ok(blob):no(Error('PNG')),'image/png'));
       } finally {canvas.width=canvas.height=1;}
     };

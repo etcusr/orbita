@@ -204,6 +204,9 @@ def touch(b):
                 p.goto(EN+'#'+name)
                 scene(p,name)
                 frame(p)
+            # Compare the completed landscape, after the one-time handoff
+            # from the small gallery image supplied at a direct link.
+            expect(p.locator('#field')).to_have_attribute('aria-busy','false')
             pixels=p.evaluate("document.getElementById('sky').toDataURL()")
             p.wait_for_timeout(240)
             assert p.evaluate("document.getElementById('sky').toDataURL()")==pixels

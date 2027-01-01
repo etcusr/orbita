@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.7.1
+# Orbita 4.8
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
@@ -37,7 +37,7 @@ Press **C** or open **Scenes** above the keys. The default setting, **To music**
 - In [Orbits](https://etcusr.github.io/orbita/en/#orbits), fly over city lights and into the asteroid belt. Nearby planets grow as they approach. Glints mark upcoming notes. Each strike sends a flare towards the planet that played it. Drag a planet around its ring to shift the rhythm. Press **O** for an overhead view.
 - In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and fly between clouds of glowing gas. The nearest filaments sweep past the camera while the spiral arms stay in the distance. Tap the sky to play. From left to right, the sky follows the keys below it.
 - In the [planet close-up](https://etcusr.github.io/orbita/en/#planet=5), a moon of Atlas briefly eclipses the star. Drag sideways to spin the globe or vertically to move the light. Look for cities on the night side of [Mira](https://etcusr.github.io/orbita/en/#planet=4). Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
-- Under the [northern lights](https://etcusr.github.io/orbita/en/#aurora), a village lights up on the far shore of a mountain lake. Each part illuminates a different stretch of sky. Drag along the shore to shift the view.
+- In [Northern Lights](https://etcusr.github.io/orbita/en/?scene=aurora&auto=off#track=rime), four curtains of light fold over a fjord. Individual notes send green and violet rays through the sky and across the rippling water. Drag along the shore or pinch to zoom in on the village.
 - At the [event horizon](https://etcusr.github.io/orbita/en/#horizon), light from the far side of the disc bends around the black hole. Drag vertically to tilt the disc. Play a chord and watch several rings light up together.
 - At the [observatory](https://etcusr.github.io/orbita/en/#rise) the sun rises over a glacier. Each key aims a beam at a different star. Drag along the mountains to change the view.
 
@@ -47,7 +47,9 @@ In every scene except Orbits, pinch or scroll to zoom and press **0** to centre 
 
 On phones, **Auto** uses a single GPU pass for the light and spin of all eight planets. If WebGL is unavailable, the player blends adjacent views from a sheet of prelit planets. The queue opens with ready-made thumbnails for the published albums. Enlarge a cover to render the full artwork.
 
-Press **U** or choose **Scenes → Snapshot** to capture the view without controls or labels. The music keeps playing as you reframe the same instant for a [1920 × 1080 desktop](https://etcusr.github.io/orbita/examples/horizon.png), a [1080 × 1920 phone](https://etcusr.github.io/orbita/examples/observatory.png) or a 1440 × 1440 square. Download the PNG or touch and hold the picture on your phone.
+Press **U** or choose **Scenes → Snapshot** to capture the view without controls or labels. The music keeps playing as you reframe the same instant for a [1920 × 1080 desktop](https://etcusr.github.io/orbita/examples/horizon.png), a [1080 × 1920 phone](https://etcusr.github.io/orbita/examples/observatory.png) or a 1440 × 1440 square. **Screen** uses the proportions of your display, including the space behind the browser controls. Large displays are capped at 3.53 megapixels and 3200 pixels on the long side. Download the PNG or touch and hold the picture on your phone.
+
+Three 1206 × 2622 phone wallpapers show [the aurora over the fjord](https://etcusr.github.io/orbita/examples/aurora.png), [the flight to Mira](https://etcusr.github.io/orbita/examples/galaxy.png) and [the rings of Atlas](https://etcusr.github.io/orbita/examples/atlas.png).
 
 Postcards and videos keep the selected view. Choose **Export → Video → All scenes** for a short film with transitions on the beat. The [new film](https://etcusr.github.io/orbita/examples/horizon.mp4) uses the final twelve bars of Cassiopeia. In the [earlier film](https://etcusr.github.io/orbita/examples/voyage.mp4), four scenes follow the closing bars of Night Line.
 
@@ -337,6 +339,7 @@ python3 -B scripts/scenes.py --video
 - `tests/frames.py` measures frame intervals and JavaScript time on the same passage of Night Line. Pass several HTML paths to compare builds. The default viewport is 390 × 844. Timings reflect the machine running the test.
 - Run `python3 -B tests/frames.py --jitless --profile -s orbits -w 402 -H 637 -d 3` to test Chromium on the host without just-in-time compilation. Add `--cpu` to disable hardware graphics acceleration as well.
 - `python3 -B scripts/scenes.py --materials assets` generates the small planets, sun and asteroids. Run the same script with `--sleeves assets` for album covers or `--backdrop assets` for the WebP copy of the star field. Run `npm run build` after refreshing the assets.
+- Run `python3 -B scripts/scenes.py --wallpapers` to create the three phone wallpapers. Run `python3 -B scripts/scenes.py --nebula assets` to rebuild the density map for the emission nebula.
 - `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 38-second film or `--screen` for both player screenshots. Run `python3 -B scripts/scenes.py --limb assets` to regenerate the planetary night side from `scripts/limb.mjs`. The default destination is `.scratch/scenes`.
 
 ### Render the albums
@@ -362,6 +365,7 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates eight instruments including the eight-piece drum kit. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and eight ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
 - `src/worlds.js` handles camera motion and transitions. `src/scene.js`, `src/galaxy.js`, `src/portrait.js`, `src/aurora.js` and `src/rise.js` draw the orbits, galaxy, planets, northern lights and observatory. WebGL views have a Canvas 2D fallback.
+- `src/fjord.js` draws the mountains and shore. `src/boreal.js` and `src/ice.js` render the aurora and the water. `src/scenery.js` prepares the next view in a worker. `tests/polar.py` and `tests/screen.py` check cold starts, motion, note response and wallpapers.
 - `src/horizon.js` calculates light paths near a non-spinning black hole. Colour and brightness respond to the music. `tests/horizon.test.js` checks the paths and the response of the rings to each note. `tests/snapshots.py` compares downloaded PNGs after changing formats during playback.
 - `src/export.js` coordinates exports. `src/card.js` builds postcards. `src/midi.js` writes tracks without a MIDI device. `src/movie.js`, `src/film.js` and `src/mux.js` assemble video frame by frame.
 

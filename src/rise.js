@@ -4,10 +4,12 @@
 (function observatory(root) {
   'use strict';
   const {abs,sin,cos,min,max,sqrt,floor,ceil,exp,PI}=Math, tau=2*PI;
-  const sat=x=>max(0,min(x,1));
+  const sat=x=>x<0?0:x>1?1:x;
   const mix=(a,b,t)=>a+(b-a)*t;
-  const smooth=x=>x*x*(3-2*x);
-  const ramp=(a,b,x)=>smooth(sat((x-a)/(b-a)));
+  function ramp(a,b,x) {
+    const t=(x-a)/(b-a);
+    return t<=0?0:t>=1?1:t*t*(3-2*t);
+  }
   const sq=x=>x*x;
   function seed(n) {
     return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
@@ -17,14 +19,27 @@
     const i=floor(x),j=floor(y),u=x-i,v=y-j;
     const a=u*u*(3-2*u),b=v*v*(3-2*v);
     const k=(i+j*193)&65535;
-    return (table[k]*(1-a)+table[(k+1)&65535]*a)*(1-b)+(table[(k+193)&65535]*(1-a)+table[(k+194)&65535]*a)*b;
+    return (table[k]*(1-a)+table[k+1]*a)*(1-b)+(table[k+193]*(1-a)+table[k+194]*a)*b;
+  }
+  // Integer latitudes use one lattice row. For terrain on scanlines
+  // with a shared latitude the vertical interpolation weights are fixed.
+  function lane(x,j) {
+    const i=floor(x),u=x-i,a=u*u*(3-2*u),k=(i+j*193)&65535;
+    return table[k]*(1-a)+table[k+1]*a;
+  }
+  function slice(y) {
+    const j=floor(y),v=y-j,b=v*v*(3-2*v),row=j*193;
+    return x=>{
+      const i=floor(x),u=x-i,a=u*u*(3-2*u),k=(i+row)&65535;
+      return (table[k]*(1-a)+table[k+1]*a)*(1-b)+(table[k+193]*(1-a)+table[k+194]*a)*b;
+    };
   }
   function fbm(x,y,n=4) {
-    let v=0,a=.52;
-    for(let i=0;i<n;i++) {
-      v+=a*noise(x,y);
+    let a=.52,v=a*noise(x,y);
+    for(let i=1;i<n;i++) {
       const u=x;
       x=1.87*u-1.02*y-12; y=1.02*u+1.87*y+39; a*=.52;
+      v+=a*noise(x,y);
     }
     return v;
   }
@@ -77,13 +92,13 @@
     const band=(dx,dy,k,t)=>1/(1+k*dx*dx+t*dy*dy);
     for(let j=0,n=0;j<img.height;j++) {
       const v=(y+(j+.5)*H/img.height)/h;
-      const stratum=ramp(.12,.34,v)*ramp(.59,.47,v);
+      const stratum=ramp(.12,.34,v)*ramp(.59,.47,v),veil=ramp(.49,.16,v);
       for(let i=0;i<img.width;i++,n+=4) {
         const u=(x+(i+.5)*W/img.width)/w;
         const dx=(u-sx)*w/h,dy=v-sy;
-        const galaxy=fbm(4*u+1,6*v)+.26*fbm(12*u+9,13*v);
-        const nebula=band(u-.79+.52*v+.19*galaxy,0,42,0)*(.55+.78*galaxy)*ramp(.49,.16,v);
-        const streaks=fbm(u*6+4,33*v+galaxy*1.2);
+        const galaxy=veil||stratum?fbm(4*u+1,6*v)+.26*fbm(12*u+9,13*v):0;
+        const nebula=band(u-.79+.52*v+.19*galaxy,0,42,0)*(.55+.78*galaxy)*veil;
+        const streaks=stratum?fbm(u*6+4,33*v+galaxy*1.2):0;
         const air=sat((streaks+.22)*1.6)*stratum;
         const dawn=band(dx,dy,24,98), apricot=band(dx,dy,4,64),core=band(dx,dy,104,362);
         const lateral=band(dx,dy,4.6,4.5);
@@ -126,7 +141,7 @@
     else if(t<2.062)b=.09;
     else if(t<2.1)b=.58;
     else b=.1*ramp(2.24,2.11,t);
-    return b*(.85+.22*noise(53*t,13)+.18*noise(170*t,88)+.11*noise(386*t,122));
+    return b*(.85+.22*lane(53*t,13)+.18*lane(170*t,88)+.11*lane(386*t,122));
   }
   // Differential cloud belts wrap the sphere in longitude and latitude.
   // A pair of cyclones locally winds them into compressed spirals.
@@ -143,8 +158,8 @@
     const p=fbm(4.6*x,11*y+3.4,3);
     const q=fbm(12*x+p,29*y+p,3);
     const z=y+.018*p+.019*q+.003*noise(x*72,y*46);
-    return noise(z*9,8)*.87+noise(z*22,38)*.36+noise(z*51,27)*.26+
-      noise(z*122,113)*.14+noise(z*313,15)*.096+.26*p+.37*q+.055*noise(95*x,306*y);
+    return lane(z*9,8)*.87+lane(z*22,38)*.36+lane(z*51,27)*.26+
+      lane(z*122,113)*.14+lane(z*313,15)*.096+.26*p+.37*q+.055*noise(95*x,306*y);
   }
   function primary(s) {
     const {w,h,sky:{c},tall}=s;
@@ -225,7 +240,7 @@
           const k=(t-1)*3072,idx=floor(k);
           const base=mix(blurred[idx],blurred[idx+1],k-idx);
           const density=mix(base,rings[idx],.64*sq(x/t))*(.68+.32*shade);
-          const value=174+78*shade+23*noise(t*46,961)+10*noise(t*77,24);
+          const value=174+78*shade+23*lane(t*46,961)+10*lane(t*77,24);
           const opacity=alpha*(1-density)+density;
           const b=density/max(opacity,.00001);
           red=mix(red,value*(.34+.66*shade),b);
@@ -297,14 +312,14 @@
     for(let i=0;i<W;i++) {
       const u=(i+X)/w;
       const x=u<sx?.596*u/sx:.596+.404*(u-sx)/(1-sx);
-      const step=noise(117*x,.2)*.24+noise(358*x,3.8)*.16+noise(746*x,8)*.08;
+      const step=noise(117*x,.2)*.24+noise(358*x,3.8)*.16+lane(746*x,8)*.08;
       const value=interpolate(profile,x);
       silhouette[i]=(step+fbm(37*x,3.3*index))*amount;
       const section=far?1:1-.31*ramp(.64,.74,x)*ramp(.93,.78,x);
       crest[i]=(base-value)*scale*section+(base-.57)*(1-scale*section);
-      const b=ramp(.047,.6,abs(x-.577))*(.92+.19*noise(13*x,index))+.094*noise(54*x,index);
+      const b=ramp(.047,.6,abs(x-.577))*(.92+.19*lane(13*x,index))+.094*lane(54*x,index);
       cutoff[i]=far?.618:.592+.149*b;
-      sway[i]=.58*(.51-x)+.022*sin(51*x+index)+.029*noise(23*x,1);
+      sway[i]=.58*(.51-x)+.022*sin(51*x+index)+.029*lane(23*x,1);
     }
     const stride=(far?23:16)*ratio;
     const channel=(far?.019:.032)*scale;
@@ -312,16 +327,18 @@
       const z=j/rows;
       const advance=1-.84*z**1.18;
       const cut=sat(z*14)*(.86+.14*cos(z*12));
-      const erosion=depth*z;
+      const erosion=depth*z,down=.314*z+.05*z*z;
+      const split=slice(z*2.85),drift=slice(z*3);
+      const baseFold=slice(z*2.6),fold1=slice(z*5.1),fold2=slice(z*14),fold3=slice(z*39),detailFold=slice(z*72);
       for(let i=0;i<W;i++) {
         const u=(i+X)/w;
-        const q=u+sway[i]*(.314*z+.05*z*z)+.007*noise(14*u,z*2.85)*cut;
+        const q=u+sway[i]*down+.007*split(14*u)*cut;
         const t=max(0,min(W-1,q*w-X)),k=floor(t);
         const height=mix(crest[k],crest[k+1],t-k)+(1-.72*z)*mix(silhouette[k],silhouette[k+1],t-k);
-        const a=stride*q+index*14+.49*noise(11*u+index,z*3);
-        const folds=noise(a,z*2.6)+.52*noise(a*2.15+30,z*5.1)+.28*noise(a*5.31,z*14)+.13*noise(a*11,z*39);
+        const a=stride*q+index*14+.49*drift(11*u+index);
+        const folds=baseFold(a)+.52*fold1(a*2.15+30)+.28*fold2(a*5.31)+.13*fold3(a*11);
         const cliff=1-abs(folds);
-        const fine=noise(a*23,z*72)*.052;
+        const fine=detailFold(a*23)*.052;
         const detail=(cliff-.38+fine)*channel*cut;
         screen[i]=height*advance-erosion+detail;
         roughness[i]=cliff+fine;
@@ -385,49 +402,52 @@
       const loss=ramp(.72,1.14,v);
       const bend=(.285*d*sin(d*14+1.4)-.12*d+.014*sin(d*29)+.009*sin(d*61))*min(1,w/h*1.35);
       const t=-Math.log(d+.063)*3.95;
+      const haze=exp(-d*5),shineFall=exp(-d*3.91),riverFall=exp(-d*4.67);
+      const alpha=255*ramp(.563,.619,v),margin=255*ramp(.565,.62,v);
+      const low=slice(z*.82),high=slice(z*3),lean=slice(z*12),grain1=slice(z*24),grain2=slice(z*59);
       for(let i=0;i<W;i++,n+=4) {
         const u=(i*canvas.width/W+X)/w;
         const dx=(u-sx)*w/h;
         if(abs(dx)>1.35||u<-.06||u>1.06||v>1.09||v>.914&&abs(u-.5)>.331) {
-          p[n]=8;p[n+1]=15;p[n+2]=36;p[n+3]=255*ramp(.565,.62,v);continue;
+          p[n]=8;p[n+1]=15;p[n+2]=36;p[n+3]=margin;continue;
         }
         const x=(dx-bend)*z;
-        const turbulence=noise(dx*z*1.9,z*.82)+noise(dx*z*4.3,z*3)*.35;
-        const folds=noise(dx*z*7+turbulence,z*3+turbulence)+.52*noise(x*15,z*12);
-        const grains=noise(49*x,z*24)+.42*noise(x*101,z*59);
+        const turbulence=low(dx*z*1.9)+high(dx*z*4.3)*.35;
+        const folds=noise(dx*z*7+turbulence,z*3+turbulence)+.52*lean(x*15);
+        const grains=grain1(49*x)+.42*grain2(x*101);
         const ux=dx*z*(3.26+2.16*s.tall)+.39*turbulence+.166*folds;
         const uy=t*1.85+.22*turbulence+.092*folds+.025*grains;
         const ix=floor(ux),iy=floor(uy);
         let first=8,next=9,reflection=0;
         for(let l=iy-1;l<=iy+1;l++)for(let m=ix-1;m<=ix+1;m++) {
           const k=(l*59+m)&65535;
-          const a=ux-m-.5-.46*table[k],b=uy-l-.5-.46*table[(k+347)&65535];
+          const a=ux-m-.5-.46*table[k],b=uy-l-.5-.46*table[k+347];
           const distance=a*a+b*b;
-          if(distance<first){next=first;first=distance;reflection=table[(k+62)&65535];}
+          if(distance<first){next=first;first=distance;reflection=table[k+62];}
           else if(distance<next)next=distance;
         }
         const diff=next-first;
         const crack=sat(1-diff*31);
         const edge=sat(1-abs(diff-.053)*21);
-        const wind=noise(dx*z*26,z*3);
+        const wind=high(dx*z*26);
         const snow=sat(.29+.46*turbulence+.37*folds+.18*grains+.24*wind);
         const channel=abs(x+turbulence*.071+.024*folds+.006*grains)*(1+.29*s.tall);
         const hollow=ramp(.132,.061,channel);
         const rim=ramp(.176,.081,channel)-hollow;
         const plate=.32+.21*reflection+.43*snow+.22*edge-.29*crack;
         const shade=plate*(1-.86*hollow)+.055*grains+.05*folds+.04*wind+.21*rim;
-        const hue=exp(-sq(dx)*7.4)*exp(-d*5);
-        const reflected=exp(-sq(dx/(.022+d*.46)))*exp(-d*3.91);
+        const hue=exp(-sq(dx)*7.4)*haze;
+        const reflected=exp(-sq(dx/(.022+d*.46)))*shineFall;
         const spark=reflected*sat(.28+.86*reflection+.38*grains+.47*folds+1.62*edge);
-        const wave=.65+.23*noise(x*11,z*42)+.22*grains;
-        const river=hollow*wave*exp(-d*4.67)*ramp(.162,.023,abs(dx));
+        const wave=hollow?.65+.23*noise(x*11,z*42)+.22*grains:0;
+        const river=hollow*wave*riverFall*ramp(.162,.023,abs(dx));
         const shine=.68*reflected+.67*spark+1.27*river;
         const heat=hue*.64+.15*fog;
         const color=(1-loss*.82)*(.92+.12*r())*ramp(1.35,.352,abs(dx));
         p[n]=5+color*(53*shade+178*heat+204*shine+58*fog);
         p[n+1]=15+color*(124*shade+56*heat+126*shine+45*fog+47*hollow*wave+37*rim);
         p[n+2]=36+color*(154*shade+11*heat+54*shine+49*fog+75*hollow*wave+38*rim);
-        p[n+3]=255*ramp(.563,.619,v);
+        p[n+3]=alpha;
       }
     }
     m.c.putImageData(img,0,0);c.drawImage(m.canvas,X,y0,canvas.width,Y-y0);release(m);
@@ -471,8 +491,8 @@
     const i=floor(x),j=floor(y),a=x-i,b=y-j;
     const k=(i+j*193)&65535;
     return a+b<1?
-      (1-a-b)*table[k]+a*table[(k+1)&65535]+b*table[(k+193)&65535]:
-      (a+b-1)*table[(k+194)&65535]+(1-a)*table[(k+193)&65535]+(1-b)*table[(k+1)&65535];
+      (1-a-b)*table[k]+a*table[k+1]+b*table[k+193]:
+      (a+b-1)*table[k+194]+(1-a)*table[k+193]+(1-b)*table[k+1];
   }
   function cliff(s,A,kind) {
     const {w,h,sx,tall}=s,{c,x:X,y:Y,canvas}=A;
@@ -482,7 +502,9 @@
     const map=outcrops[kind];
     const sections=A.sections=Array.from({length:ceil(W/74)},(_,i)=>({x:min(W,(i+1)*74),y:H,bottom:0}));
     const img=c.createImageData(W,H),p=img.data;
-    const field=new Float32Array(W*H),depth=new Float32Array(W*H);
+    // A normal needs only its left neighbour and the sample directly
+    // above. Shade each point immediately, recycling the previous row.
+    const field=new Float32Array(W),depth=new Float32Array(W),shade=new Float32Array(W);
     const crest=new Float32Array(W),foot=new Float32Array(W);
     const mixX=east?.029:mid?0:-.037;
     const height=mid?.023:.026;
@@ -490,15 +512,20 @@
       const u=(X+i)/w;
       const edge=interpolate(map,u+mixX*tall);
       const flatten=east&&u>.688-.061*tall&&u<.916?.18:1;
-      const ridge=height*(fbm(44*u,1.1+kind)+.17*noise(u*364,kind)+.091*(r()-.5))*flatten;
+      const ridge=height*(fbm(44*u,1.1+kind)+.17*lane(u*364,kind)+.091*(r()-.5))*flatten;
       crest[i]=edge+ridge+(mid?.28*(.66-edge)*tall:east?.042*tall:.038*tall);
-      if(mid)foot[i]=.648+.448*abs(.487-u)+.022*noise(u*22,43)+.008*noise(81*u,39);
+      if(mid)foot[i]=.648+.448*abs(.487-u)+.022*lane(u*22,43)+.008*lane(81*u,39);
     }
     const ratio=w/h;
     for(let j=0,k=0;j<H;j++) {
       const y=(j+Y)/h;
       const f=mid?(y-.65)*.18:east?.036*ramp(.69,.763,y)-.044*ramp(.798,1.036,y):.07*(y-.74);
+      const dark=mid?1:.99-.75*ramp(.72,1.01,y),veil=mid?ramp(.42,.73,y):0;
+      const shear1=slice(14*y),shear2=slice(33*y),faults=slice(8*y);
       for(let i=0;i<W;i++,k++) {
+        const cover=depth[i],previous=field[i];
+        depth[i]=0;
+        if(mid&&y>foot[i]+.014)continue;
         const u=(i+X)/w;
         const sign=u<sx?1:-1;
         const a=u*ratio+kind*11;
@@ -507,13 +534,14 @@
         const x=i-w*z+(lip?h*(.021*facet(13*a,43*y)+.007*facet(y*109,a*117)):0);
         const xi=max(0,min(W-2,floor(x)));
         let d=y-mix(crest[xi],crest[xi+1],sat(x-xi));
-        if(d<-.012||mid&&y>foot[i]+.014)continue;
-        const shear=noise(19*a,14*y)*.005+noise(41*a,33*y)*.002;
+        if(d<-.012)continue;
+        const shear=shear1(19*a)*.005+shear2(41*a)*.002;
         d+=shear;
         if(d<0)continue;
-        depth[k]=d;
+        depth[i]=d;
+        d=depth[i];if(!d)continue;
         const o=a+(y-.7)*(.22*sign-.067)+shear;
-        const q=y+sign*a*.137+noise(7*a,8*y)*.043;
+        const q=y+sign*a*.137+faults(7*a)*.043;
         const warp=facet(13*o,q*4);
         const fault=facet(23*o+warp*.37,7*q-2.8*o);
         const ledge=facet(9*a,31*q)+.34*facet(24*a,51*q);
@@ -522,29 +550,20 @@
         const grit=facet(97*o,41*q)+.55*facet(167*o-23*q,129*q);
         const shelf=sat(4*ledge+.5);
         const depthStep=mid?.004:.006;
-        field[k]=.093*warp+.054*(1-abs(fault))+.024*flutes+.0075*grit+
+        field[i]=.093*warp+.054*(1-abs(fault))+.024*flutes+.0075*grit+
           .022*sat(crack*8)+depthStep*shelf+.012*ledge;
-      }
-    }
-    const shade=new Float32Array(W);
-    for(let j=0,k=0;j<H;j++) {
-      const y=(j+Y)/h;
-      for(let i=0;i<W;i++,k++) {
-        const d=depth[k];if(!d)continue;
-        const u=(i+X)/w;
-        const dir=u<sx?1:-1;
-        const a=field[k];
-        const left=depth[k-1]?field[k-1]:a;
-        const above=depth[k-W]?field[k-W]:a;
-        const dx=(a-left)*h,dy=(a-above)*h;
+        const value=field[i],last=i?i-1:W-1;
+        const left=depth[last]?field[last]:value;
+        const above=cover?previous:value;
+        const dx=(value-left)*h,dy=(value-above)*h;
         const inv=1/sqrt(1+dx*dx+dy*dy);
-        const slope=(-dx*dir+.37*dy-.42)*inv;
+        const slope=(-dx*sign+.37*dy-.42)*inv;
         const top=sat(.24+(.86*dy+.33)*inv);
         const edge=sat(1-d*(mid?39:45));
         const grain=r();
-        const ambient=sat(.32+2.9*a+.121*grain+.39*edge);
-        const shadow=sat(.31+4.4*(a-(shade[i]||a))+.21*ambient);
-        shade[i]=max((shade[i]||a)-1.4/h,a);
+        const ambient=sat(.32+2.9*value+.121*grain+.39*edge);
+        const shadow=sat(.31+4.4*(value-(shade[i]||value))+.21*ambient);
+        shade[i]=max((shade[i]||value)-1.4/h,value);
         const face=sat(.52+.51*slope+.29*ambient);
         const lit=ramp(.15,.83,slope)*(.07+.64*shadow+.42*ambient);
         const skylight=sat(.12+.46*ambient+.37*top+.21*shadow);
@@ -554,8 +573,7 @@
         const sun=(lit+.54*edge)*ramp(mid?.18:.12,.003,d)*(.47+.53*grain);
         const bounce=mid?.47+.65*ice:.39*ice;
         const tone=(mid?.39:.31)*bounce+snow*(mid?.6:.47)+ice*(mid?.58:.31);
-        const fog=mid?1/(1+sq((u-sx)*5.5))*ramp(.42,.73,y):0;
-        const dark=mid?1:.99-.75*ramp(.72,1.01,y);
+        const fog=mid?1/(1+sq((u-sx)*5.5))*veil:0;
         const haze=mid?ramp(.048,-.008,foot[i]-y):0;
         const albedo=.79+.29*grain;
         const cool=tone*dark*albedo;
@@ -896,7 +914,7 @@
       const x=(i+.5)/bits.width-.5,y=(j+.5)/bits.height-.33;
       const d=x*x+.189*y*y;
       const a=Math.atan2(x,y*.435);
-      const fan=.61*noise(13*a,81)+.36*noise(39*a,18)+.27*noise(86*a,25);
+      const fan=.61*lane(13*a,81)+.36*lane(39*a,18)+.27*lane(86*a,25);
       const pressure=exp(-d*9)*ramp(.3,.06,d);
       const shafts=ramp(-.18,.063,y)*(.49+.498*fan);
       const light=(.35/(1+d*565)+.24*pressure*shafts+.12*fan*exp(-d*27));
@@ -1092,14 +1110,26 @@
     tiles(transfer) {
       const {scene,size}=this;
       for(const layer of Object.values(scene))if(layer?.canvas) {
+        const c=layer.canvas;
         delete layer.c;
-        layer.canvas=layer.canvas.transferToImageBitmap();
-        transfer.push(layer.canvas);
+        if(c.transferToImageBitmap) {
+          layer.canvas=c.transferToImageBitmap();
+          transfer.push(layer.canvas);
+        }else{
+          layer.canvas=c.getContext('2d').getImageData(0,0,c.width,c.height);
+          transfer.push(layer.canvas.data.buffer);
+        }
       }
       return {scene,size};
     }
     install({scene,size}) {
       this.dispose();
+      for(const layer of Object.values(scene))if(layer?.canvas?.data) {
+        const pixels=layer.canvas,c=document.createElement('canvas');
+        c.width=pixels.width;c.height=pixels.height;
+        c.getContext('2d').putImageData(pixels,0,0);
+        layer.canvas=c;
+      }
       this.scene=scene;
       this.size=size;
     }
@@ -1107,7 +1137,11 @@
       this.dispose();
       if(!table) {
         const rng=seed(76117);
-        table=Float32Array.from({length:65536},()=>rng()*2-1);
+        // Repeat the first 347 samples at the end so the neighbours of
+        // a wrapped cell can all be read without another index wrap.
+        table=new Float32Array(65536+347);
+        for(let i=0;i<65536;i++)table[i]=rng()*2-1;
+        table.set(table.subarray(0,347),65536);
       }
       const scale=min(dpr,1.75,sqrt(1390000/(w*h)),2330/w,1930/h);
       const width=max(2,Math.round(w*scale)),height=max(2,Math.round(h*scale));

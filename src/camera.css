@@ -77,7 +77,8 @@ body.postcard #app main #field.cinema { bottom:0 }
 #photo-info { display:flex; gap:12px; align-items:baseline; justify-content:space-between; font-size:.86rem }
 #photo-info b { font-weight:650; color:var(--gold) }
 #photo-size { color:#b8c2d1; font-variant-numeric:tabular-nums; text-align:right }
-#photo-formats { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#photo-formats { grid-template-columns:repeat(4,minmax(0,1fr)) }
+#photo-formats button { font-size:clamp(.8rem,3.8vw,.94rem); padding-inline:2px }
 @media(max-width:549px) {
   #dialog:has(#photo) { padding:16px }
   #scene-photo { min-height:35px; font-size:.8rem }

@@ -12,6 +12,12 @@ PROBE=r"""async () => {
     icon.width=icon.height=192;
     const ctx=icon.getContext('2d',{willReadFrequently:true});
     const pixels=()=>ctx.getImageData(0,0,192,192).data;
+    ctx.drawImage(M.image,0,336,432,432,0,0,192,192);
+    const glow=pixels();
+    for (const x of [3,188]) for (const y of [3,188]) {
+        assert(glow[4*(y*192+x)+3]===0,'opaque corner around the sun');
+    }
+    ctx.clearRect(0,0,192,192);
     const art=by('art');
     const order=window.order;
     const slots=new Set(),covers=new Set();

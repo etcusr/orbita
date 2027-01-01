@@ -1,9 +1,9 @@
 /* A perspective flight through luminous spiral arms. All coordinates and
    light envelopes are functions of the supplied clock, including on seeks. */
-(function(root){
+(function galaxy(root){
   'use strict';
   const TAU=Math.PI*2;
-  const clamp=(x,lo=0,hi=1)=>Math.min(hi,Math.max(lo,x));
+  const clamp=(x,lo=0,hi=1)=>x<lo?lo:x>hi?hi:x;
   function random(seed){
     return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   }
@@ -527,6 +527,7 @@ void main(){
   // Cache the distant dust and faint stars. The camera, stellar parallax
   // and foreground light still use exactly the same clocks and paths.
   function layer(width,height){
+    if(!root.document)return new OffscreenCanvas(width,height);
     const c=document.createElement('canvas');
     c.width=width;c.height=height;
     return c;
@@ -536,21 +537,29 @@ void main(){
     const field=new Float32Array(512*512);
     const map=new Float32Array(65536);
     for(let i=0;i<map.length;i++)map[i]=rand()-.5;
+    // Horizontal interpolation is identical on every scanline between
+    // two lattice rows. Reuse those two rows without rounding to float32.
+    let a=new Float64Array(512),b=new Float64Array(512);
     for(let grid=8,amp=.76;grid<=256;grid*=2,amp*=.57){
-      const size=grid/512,mask=grid-1;
-      for(let y=0,k=0;y<512;y++){
-        const j=(y*size)|0;
-        const row=j*256,next=((j+1)&mask)*256;
-        let v=y*size-j;
-        v=v*v*(3-2*v);
-        for(let x=0;x<512;x++,k++){
-          const i=(x*size)|0,r=(i+1)&mask;
+      const size=grid/512,mask=grid-1,span=512/grid;
+      function row(buffer,j){
+        for(let x=0;x<512;x++){
+          const i=x*size|0;
           let u=x*size-i;
           u=u*u*(3-2*u);
-          const a=map[row+i]*(1-u)+map[row+r]*u;
-          const b=map[next+i]*(1-u)+map[next+r]*u;
-          field[k]+=amp*(a*(1-v)+b*v);
+          buffer[x]=map[j+i]*(1-u)+map[j+((i+1)&mask)]*u;
         }
+      }
+      row(b,0);
+      for(let y=0,k=0;y<512;y++){
+        const j=y*size|0;
+        if(y%span===0){
+          const swap=a;a=b;b=swap;
+          row(b,((j+1)&mask)*256);
+        }
+        let v=y*size-j;
+        v=v*v*(3-2*v);
+        for(let x=0;x<512;x++,k++)field[k]+=amp*(a[x]*(1-v)+b[x]*v);
       }
     }
     return (x,y)=>field[((x*512|0)&511)|(((y*512|0)&511)<<9)];
@@ -621,8 +630,7 @@ void main(){
     return sheet;
   }
   function dustLayer(field,fall,blue){
-    const w=304,h=502,canvas=layer(w,h);
-    const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h);
+    const w=304,h=502,image=new ImageData(w,h);
     const pixels=image.data;
     const sq=x=>x*x;
     for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++,k+=4){
@@ -652,8 +660,7 @@ void main(){
       pixels[k+2]=ratio*(blue?.72*shade+1.29*bright:.54*shade+.21*bright);
       pixels[k+3]=255*reach*alpha;
     }
-    ctx.putImageData(image,0,0);
-    return canvas;
+    return image;
   }
 
   const lamp=['#ffc167','#ff744e','#4df8f3','#6eb5ff','#ffbf70','#cab8ff','#65fadc','#fa6792'];
@@ -728,12 +735,24 @@ void main(){
     // Let the scratch pixels and far points go once the plate is ready.
     return {sky,points:points.slice(moving)};
   }
-  function renderFallback(){
+  function canvasTiles(){
     const field=noiseField(),fall=exposure(),light=lightAtlas();
     const red=dustLayer(field,fall,false),blue=dustLayer(field,fall,true);
     const {sky,points}=backdrop(field,fall,light);
+    return {sky,red,blue,points};
+  }
+  function bitmap(image){
+    if(!image.data)return image;
+    const c=layer(image.width,image.height);
+    c.getContext('2d').putImageData(image,0,0);
+    return c;
+  }
+  function renderFallback(tiles=canvasTiles()){
+    const {points}=tiles,light=lightAtlas();
+    const orbit={cx:0,cy:0,actions:{invalidate(){}}};
+    const sky=bitmap(tiles.sky),red=bitmap(tiles.red),blue=bitmap(tiles.blue);
     const surface=layer(2,2),buffer=surface.getContext('2d',{alpha:false});
-    return function fallback(target,s){
+    function fallback(target,s){
       const {scale,t,f:{w,h}}=s;
       // Bound the software work even for a full-screen Retina canvas.
       const dpr=Math.min(s.f.dpr||1,Math.sqrt(1120000/(w*h)));
@@ -785,27 +804,34 @@ void main(){
       out.restore();
       out.save();
       out.globalCompositeOperation='lighter';
+      const gain=clamp(scale/548,.38,1),voices=s.voices;
       for(let k=0;k<points.length;k+=8){
-        const id=points[k+5],group=points[k+6]===3;
-        let x=points[k],y=points[k+1],m=points[k+3],z=points[k+2];
-        let fade=1;
-        const strike=s.voices[id*4],tone=s.voices[id*4+2];
-        if(group){
-          const ring=(s.voices[id*4+1]*1.78-z)*6.8;
-          const harmonic=.84+.33*Math.sin(25*points[k+7]+s.voices[id*4+3]*6.28);
-          m*=1+.26*tone+.43*strike*(.3+1.4*Math.exp(-ring*ring)*harmonic);
-          if(z===0)m*=id===1||id===2?1.73:1.28;
-        }else{
+        const group=points[k+6]===3;
+        let x=points[k],y=points[k+1],z=points[k+2];
+        if(!group){
           z-=t*(points[k+7]<.19?.089:.039);
           z-=Math.floor(z);
           if(z<.04)continue;
           x=(x+dx)/z;y=(y+dy)/z;
-          fade=clamp((z-.04)*9)*clamp((1-z)*4.3);
-          m*=(.58+.22/z)*(1+.12*tone+.19*strike);
         }
         const px=mx+scale*(ax*x-ay*y),py=my+scale*(ay*x+ax*y);
         if(px < -32||py < -32||px>w+32||py>h+32)continue;
-        out.globalAlpha=fade*clamp(m*m)*clamp(scale/548,.38,1);
+        // Only visible stars can respond to a note. Leave the catalogue
+        // in place so the depth and overlap order stay camera-independent.
+        const id=points[k+5],strike=voices[id*4],tone=voices[id*4+2];
+        let fade=1,m=points[k+3];
+        if(group){
+          if(strike){
+            const ring=(voices[id*4+1]*1.78-z)*6.8;
+            const harmonic=.84+.33*Math.sin(25*points[k+7]+voices[id*4+3]*6.28);
+            m*=1+.26*tone+.43*strike*(.3+1.4*Math.exp(-ring*ring)*harmonic);
+          }else m*=1+.26*tone;
+          if(z===0)m*=id===1||id===2?1.73:1.28;
+        }else{
+          fade=clamp((z-.04)*9)*clamp((1-z)*4.3);
+          m*=(.58+.22/z)*(1+.12*tone+.19*strike);
+        }
+        out.globalAlpha=fade*clamp(m*m)*gain;
         if(m>.91){
           const r=Math.min(m*m*5.55,group?68:34)*unit;
           const color=group?id:points[k+4]<.34?0:points[k+4]>.77?3:5;
@@ -824,7 +850,11 @@ void main(){
         const x=s.cx-p.x,y=s.cy-p.y,len=Math.hypot(x,y);
         const r=p.r*scale,lx=x/len,ly=y/len;
         out.translate(w/2+p.x*scale,h/2+p.y*scale);
-        root.PlanetArt.draw(out,[3,4,1][p.id],0,0,r,lx,ly,t);
+        const kind=[3,4,1][p.id],small=root.OrbitaMiniatures;
+        if(!s.f.fixed&&!s.f.precise&&small?.image.naturalWidth&&(small.close()||s.f.detail<1)){
+          small.frame(orbit,[{p:{id:kind},x:-lx,y:-ly}],t);
+          small.paint(out,kind,0,0,r);
+        }else root.PlanetArt.draw(out,kind,0,0,r,lx,ly,t);
         if(p.id!==1&&typeof Path2D==='function'){
           const shadow=out.createLinearGradient(-r*lx,-r*ly,r*lx,r*ly);
           shadow.addColorStop(0,'#03061111');
@@ -843,7 +873,11 @@ void main(){
         out.restore();
       }
       if(!direct)target.drawImage(surface,0,0,w,h);
+    }
+    fallback.dispose=()=>{
+      for(const canvas of [sky,red,blue,light,surface])canvas.width=canvas.height=1;
     };
+    return fallback;
   }
 
   // Queue every link before querying any status or uniform. ANGLE can
@@ -861,7 +895,7 @@ void main(){
     attach(gl.FRAGMENT_SHADER,fragment);
     gl.linkProgram(program);
     let uniforms;
-    return function use(state,w,h,planet){
+    function use(state,w,h,planet){
       if(!uniforms){
         if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
           const message=gl.getAttachedShaders(program).map(s=>gl.getShaderInfoLog(s)).join(' ');
@@ -889,7 +923,9 @@ void main(){
         gl.uniform4f(axis,Math.cos(angle),Math.sin(angle),dx/len,dy/len);
         gl.uniform1f(fog,opacity);
       }
-    };
+    }
+    use.program=program;
+    return use;
   }
   function newTexture(gl,side,pixels=null){
     const target=gl.TEXTURE_2D;
@@ -927,32 +963,47 @@ void main(){
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       return;
     }
-    gl.getExtension('KHR_parallel_shader_compile');
+    const parallel=gl.getExtension('KHR_parallel_shader_compile');
     const bake=compile(gl,quadVert,gasFrag);
     const paint=compile(gl,quadVert,skyFrag,['view','eye','camera','music']);
     const scatter=compile(gl,starsVert,starsFrag,['view','eye','camera','song']);
     const dust=compile(gl,quadVert,dustFrag,['view','eye','camera','music','warm','cool']);
     const globe=compile(gl,flyVert,flyFrag,['view','body','axis','fog']);
     gl.flush();
-    const data=stars();
-    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-    for(let n=0;n<2;n++){
-      gl.enableVertexAttribArray(n);
-      gl.vertexAttribPointer(n,4,gl.FLOAT,false,32,n*16);
+    const programs=[bake,paint,scatter,dust,globe],started=performance.now();
+    let count=0,linked=0;
+    function upload(data){
+      gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+      for(let n=0;n<2;n++){
+        gl.enableVertexAttribArray(n);
+        gl.vertexAttribPointer(n,4,gl.FLOAT,false,32,n*16);
+      }
+      // Resolve links before the first draw. Querying the next link after a
+      // draw may block the CPU on Metal's previous pipeline compilation.
+      paint();
+      scatter();
+      dust();
+      globe();
+      turbulence(gl,bake);
+      gl.blendFunc(gl.ONE,gl.ONE);
+      count=data.length/8;
     }
-    // Resolve links before the first draw. Querying the next link after a
-    // draw may block the CPU on Metal's previous pipeline compilation.
-    paint();
-    scatter();
-    dust();
-    globe();
-    turbulence(gl,bake);
-    gl.blendFunc(gl.ONE,gl.ONE);
-    const count=data.length/8;
     return {
-      draw(ctx,s){
+      lost:()=>gl.isContextLost(),
+      draw(ctx,s,catalogue){
         if(gl.isContextLost())return false;
+        if(!count){
+          // A cold Metal pipeline may still be linking when the catalogue
+          // arrives. Let the previous frame move until all five are ready.
+          if(parallel&&s.f.entering&&!s.f.fixed&&performance.now()-started<1200){
+            while(linked<programs.length){
+              if(!gl.getProgramParameter(programs[linked].program,parallel.COMPLETION_STATUS_KHR))return null;
+              linked++;
+            }
+          }
+          upload(catalogue||stars());
+        }
         const {w,h,dpr=1}=s.f;
         const px=Math.min(dpr,Math.sqrt(2350000/(w*h)));
         const width=Math.max(1,Math.round(w*px)),height=Math.max(1,Math.round(h*px));
@@ -985,39 +1036,98 @@ void main(){
     };
   }
 
-  // A thumbnail, the interactive view and a video render may coexist.
-  // They share the costly GPU resources but never share camera state.
+  // The atlas and the star catalogue do not depend on camera or viewport.
+  // Compile programs on the host while the worker calculates their input.
+  // Exports and browsers without workers still build the same data inline.
+  const unitSize=[1,1,1];
   let common;
-  root.OrbitaGalaxy=class {
+  class Galaxy {
+    static factory=galaxy;
+    static staticSize=true;
     constructor(){
       this.voices=new Float32Array(32);
     }
-    draw(ctx,f){
-      if(!(f.w>0&&f.h>0))return;
-      const state=frameState(f,this.voices);
+    acquire(){
       if(!this.device){
         this.device=common??={users:0};
         this.device.users++;
       }
-      const dev=this.device;
-      try{
-        if(dev.gpu===undefined)dev.gpu=renderGPU()||null;
-        if(dev.gpu&&dev.gpu.draw(ctx,state))return;
-      }catch(error){
-        console.warn('Using the software galaxy',error);
-        dev.gpu?.dispose();
-        dev.gpu=null;
+      return this.device;
+    }
+    get size(){
+      const d=this.device||common;
+      return d?.slow||((d?.ready||d?.catalogue)&&!d.gpu?.lost())?unitSize:null;
+    }
+    backend(d){
+      if(d.gpu===undefined){
+        try{d.gpu=renderGPU()||null;}
+        catch(error){console.warn('Using the software galaxy',error);d.gpu=null;}
       }
-      dev.slow??=renderFallback();
-      dev.slow(ctx,state);
+      if(d.gpu?.lost()){
+        d.gpu=null;
+        d.ready=false;
+        d.catalogue=null;
+      }
+      return d.gpu;
+    }
+    bakeArgs(size){
+      return [...size,!!this.backend(this.acquire())];
+    }
+    build(w,h,dpr,gpu){
+      this.data=gpu?{catalogue:stars()}:{tiles:canvasTiles()};
+    }
+    tiles(transfer){
+      const {catalogue,tiles}=this.data;
+      if(catalogue)transfer.push(catalogue.buffer);
+      else {
+        // Transfer plain bytes. A worker-owned GPU surface can expire
+        // immediately after termination, even before the first host blit.
+        const {sky,red,blue,points}=tiles;
+        tiles.sky=sky.getContext('2d').getImageData(0,0,sky.width,sky.height);
+        transfer.push(tiles.sky.data.buffer,red.data.buffer,blue.data.buffer,points.buffer);
+      }
+      return this.data;
+    }
+    install({catalogue,tiles}){
+      const d=this.acquire();
+      if(this.size)return;
+      if(catalogue){
+        // A context lost during the bake will request Canvas layers next.
+        if(this.backend(d))d.catalogue=catalogue;
+      }else d.slow=renderFallback(tiles);
+    }
+    draw(ctx,f){
+      if(!(f.w>0&&f.h>0))return;
+      const state=frameState(f,this.voices),d=this.acquire();
+      const gpu=this.backend(d);
+      if(gpu){
+        try{
+          const ready=gpu.draw(ctx,state,d.catalogue);
+          if(ready===null)return false;
+          if(ready){
+            d.catalogue=null;
+            d.ready=true;
+            return;
+          }
+        }catch(error){console.warn('Using the software galaxy',error);}
+        gpu.dispose();
+        d.gpu=null;
+        d.ready=false;
+        d.catalogue=null;
+      }
+      d.slow??=renderFallback();
+      d.slow(ctx,state);
     }
     dispose(){
       if(!this.device)return;
       if(!--this.device.users){
         this.device.gpu?.dispose();
+        this.device.slow?.dispose();
         common=undefined;
       }
       this.device=undefined;
     }
-  };
+  }
+  root.OrbitaGalaxy=Galaxy;
+  return Galaxy;
 })(globalThis);

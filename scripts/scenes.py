@@ -49,6 +49,19 @@ CREATE = r"""async () => {
       if(!blob)throw new Error('Empty image');
       save(blob,name+(thumb?'.webp':'.png'));
     };
+    window.wallpaper=async name=>{
+      // Frame the orbit along the long axis of a phone, preserving
+      // space for a clock above the sky and a home indicator below.
+      const scene=name==='atlas'?'galaxy':name;
+      const time={aurora:10.5,galaxy:14.25,atlas:55.5}[name];
+      const view=await OrbitaMovie.create({...options,seconds:60,camera:{scene,planet:4},canvas:canvas(1206,2622)});
+      try{
+        view.draw(time);
+        const blob=await new Promise(ok=>view.canvas.toBlob(ok,'image/png'));
+        if(!blob)throw new Error('Empty wallpaper');
+        save(blob,name+'.png');
+      }finally{view.dispose();}
+    };
     window.film=async()=>{
       const movie=await OrbitaMovie.create({...options,canvas:canvas(1280,720),tour:true});
       const wav=await new OrbitaAudio().render(events,seconds,piece.space/100);
@@ -116,6 +129,21 @@ def globe(browser, folder):
         print(dest,dest.stat().st_size)
 
 
+def nebula(browser, folder):
+    """Render the uncoloured emission sky from its procedural fallback."""
+    page=browser.new_page(offline=True)
+    page.add_script_tag(path=str(ROOT/'src/sun.js'))
+    code=(ROOT/'src/nebula.js').read_text()
+    marker='  const listeners=new Set();'
+    page.add_script_tag(content=code.replace(marker,
+        '  window.nebulaLayers={cloud,fullWidth,fullHeight};return;'))
+    with page.expect_download() as job:
+        page.evaluate((ROOT/'scripts/nebula.js').read_text())
+    dest=folder/'nebula.webp'
+    job.value.save_as(dest)
+    print(dest,dest.stat().st_size)
+
+
 def materials(browser, folder):
     """Make the live miniature sheet directly from the full-size renderer."""
     page=browser.new_page(offline=True)
@@ -160,12 +188,14 @@ def backdrop(browser, folder):
     print(dest,result)
 
 
-def generate(folder, video, screen=False, limb=False, sheet=False, covers=False, sky=False):
+def generate(folder, video, screen=False, limb=False, sheet=False, covers=False, sky=False, wallpaper=False, clouds=False):
     folder.mkdir(exist_ok=True,parents=True)
     flags=['--mute-audio']
     if sys.platform=='darwin':
         flags.extend(['--use-angle=metal','--enable-gpu'])
     with sync_playwright() as pw, pw.chromium.launch(args=flags) as browser:
+        if clouds:
+            return nebula(browser, folder)
         if sky:
             return backdrop(browser, folder)
         if covers:
@@ -183,12 +213,18 @@ def generate(folder, video, screen=False, limb=False, sheet=False, covers=False,
         p.on('pageerror', lambda e: errors.append(str(e)))
         p.goto((ROOT/'index.html').as_uri()+'#studio')
         print(p.evaluate(CREATE), flush=True)
-        names = ['horizon'] if video else p.evaluate('[...OrbitaScene.names,"scenes"]')
-        if not video:
+        if video:
+            names=['horizon']
+        elif wallpaper:
+            names=['aurora','galaxy','atlas']
+        else:
+            names=p.evaluate('[...OrbitaScene.names,"scenes"]')
             p.evaluate('stills()')
         for name in names:
             with p.expect_download(timeout=300000) as download:
-                p.evaluate('film()') if video else p.evaluate('name=>capture(name)',name)
+                if video:p.evaluate('film()')
+                elif wallpaper:p.evaluate('name=>wallpaper(name)',name)
+                else:p.evaluate('name=>capture(name)',name)
             file = download.value
             out=folder/file.suggested_filename
             file.save_as(out)
@@ -206,5 +242,8 @@ if __name__ == '__main__':
     kind.add_argument('--materials', action='store_true')
     kind.add_argument('--sleeves', action='store_true')
     kind.add_argument('--backdrop', action='store_true')
+    kind.add_argument('--wallpapers', action='store_true')
+    kind.add_argument('--nebula', action='store_true')
     args=parser.parse_args()
-    generate(args.folder,args.video,args.screen,args.limb,args.materials,args.sleeves,args.backdrop)
+    generate(args.folder,args.video,screen=args.screen,limb=args.limb,sheet=args.materials,
+             covers=args.sleeves,sky=args.backdrop,wallpaper=args.wallpapers,clouds=args.nebula)

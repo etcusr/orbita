@@ -38,8 +38,8 @@ async () => {
       PlanetArt.draw(c,id,52+102*i,816+96*id,id===4?22:34,Math.cos(angle),Math.sin(angle),0);
     }
   }
-  c.fillStyle='#000';
-  c.fillRect(0,336,432,432);
+  // The live stage is transparent. Opaque black adds alpha too, hiding
+  // the stars behind the four corners of the glow.
   c.drawImage(sunLayers.corona(),0,336,432,432);
   const surface=sunLayers.plasma();
   for(let i=0;i<3;i++)c.drawImage(sunLayers.rotate(surface,192,i*18),440+i*192,336);

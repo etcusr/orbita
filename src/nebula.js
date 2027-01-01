@@ -1,5 +1,5 @@
-/* A translucent emission nebula. A shared density field is prepared in short slices.
-   Changing the key only requires a new color pass over the shared density. */
+/* Shared uncoloured emission maps. The same generator builds the WebP
+   and supplies a procedural fallback when the image is unavailable. */
 (function(root) {
   'use strict';
   const fullWidth=928, fullHeight=496;
@@ -92,20 +92,81 @@
     };
   }
   const listeners=new Set();
+  // The atlas stores uncoloured samples from cloud(), shared by every
+  // palette. Its upper strip holds the slowly varying hue mix, then
+  // come the bright knots and the full-resolution density.
+  let atlas,brush;
+  const masks=[];
+  function paint(w,h,read=false) {
+    const canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    return canvas.getContext('2d',{willReadFrequently:read});
+  }
+  function announce() {
+    pending=previewDensity=null;
+    for(const listener of listeners)listener();
+    listeners.clear();
+  }
+  function maskFor(x) {
+    const w=fullWidth,h=fullHeight;
+    const mask=paint(w,h*1.5,true);
+    mask.drawImage(atlas,x,0,w,h/2,0,0,w,h/2);
+    mask.drawImage(atlas,x,1.5*h,w,h,0,h/2,w,h);
+    // Shift red into alpha in one native copy. Destination-in ignores
+    // the other channels, and no per-texel loop is needed at startup.
+    const frame=mask.getImageData(0,0,w,h*1.5);
+    frame.data.copyWithin(3,0);
+    mask.putImageData(frame,0,0);
+    return mask.canvas;
+  }
+  function tint(key,orbits) {
+    const w=fullWidth,h=fullHeight,side=orbits?0:1,x=side*w;
+    const alpha=masks[side]??=maskFor(x);
+    const [main,edge]=orbits&&key===6?['#fb6f8e','#5795ff']:palettes[key];
+    const c=paint(w,h),b=brush??=paint(w,h);
+    b.globalCompositeOperation='copy';
+    b.drawImage(alpha,0,0,w,h/2,0,0,w,h);
+    b.globalCompositeOperation='source-in';
+    b.fillStyle=edge;b.fillRect(0,0,w,h);
+    c.fillStyle=main;c.fillRect(0,0,w,h);
+    c.drawImage(b.canvas,0,0);
+    // Reproduce the original brightness ramp on the full-resolution
+    // density. The last additive pass lets bright knots exceed unity.
+    b.globalCompositeOperation='copy';
+    b.drawImage(c.canvas,0,0);
+    b.globalCompositeOperation='multiply';
+    b.drawImage(atlas,x,1.5*h,w,h,0,0,w,h);
+    c.globalCompositeOperation='source-over';
+    c.globalAlpha=orbits?.47:.43;
+    c.drawImage(b.canvas,0,0);
+    c.globalCompositeOperation='lighter';
+    if(orbits){c.globalAlpha=.11;c.drawImage(b.canvas,0,0);}
+    c.globalAlpha=1;
+    c.drawImage(atlas,x,h/2,w,h,0,0,w,h);
+    c.globalCompositeOperation='destination-in';
+    c.globalAlpha=(orbits?151:99)/255;
+    c.drawImage(alpha,0,h/2,w,h,0,0,w,h);
+    return c.canvas;
+  }
+  const layers='/* nebula layers */';
+  if(root.document&&root.Image&&layers.startsWith('data:')){
+    atlas=new Image();
+    atlas.onload=announce;
+    atlas.onerror=()=>{atlas=null;warm();};
+    atlas.src=layers;
+  }
+  function ready() {return !!(density||atlas?.naturalWidth);}
+
   function develop(until) {
     pending??=cloud();
     density=pending(until);
-    if(density){
-      pending=previewDensity=null;
-      for(const listener of listeners)listener();
-      listeners.clear();
-    }
+    if(density)announce();
   }
   // Direct links to other scenes can leave the entire density field to be
   // calculated on the first camera switch. Work a few rows at a time while
   // the page is idle. A draw at any point completes the identical field.
   function warm(deadline){
-    if(density)return;
+    if(ready())return;
     if(root.document.hidden){
       root.document.addEventListener?.('visibilitychange',()=>warm(),{once:true});
       return;
@@ -116,18 +177,19 @@
       root.setTimeout(warm,5);
     }
   }
-  if(root.document&&root.setTimeout)root.setTimeout(()=>{
+  if(!atlas&&root.document&&root.setTimeout)root.setTimeout(()=>{
     if(!density&&root.requestIdleCallback) root.requestIdleCallback(warm,{timeout:160});
     else warm();
   },160);
   function sheet(key,orbits,live) {
     // When the page opens directly on a moving camera the full turbulence
     // field may still be under construction. Cover those first few frames
-    // with the same cloud at an eighth the resolution in each direction.
-    const quick=live&&!density;
+    // with a small procedural preview until the atlas resolves.
+    const quick=(live||!!atlas)&&!ready();
     const id=key+(orbits?palettes.length:0)+(quick?2*palettes.length:0);
     if(cache.has(id))return cache.get(id);
-    const width=quick?fullWidth/8:fullWidth,height=quick?fullHeight/8:fullHeight;
+    if(atlas?.naturalWidth)return remember(id,tint(key,orbits));
+    const width=quick?fullWidth/16:fullWidth,height=quick?fullHeight/16:fullHeight;
     if(!density&&!quick)develop();
     const field=quick?(previewDensity??=cloud(width,height)()):density;
     const layer=document.createElement('canvas');
@@ -150,6 +212,9 @@
       pixels[j+3]=d*(orbits?151:99);
     }
     c.putImageData(image,0,0);
+    return remember(id,layer);
+  }
+  function remember(id,layer) {
     if(cache.size>=3) cache.delete(cache.keys().next().value);
     cache.set(id,layer);
     return layer;
@@ -209,6 +274,6 @@
     stars(ctx,w,h,key,orbits);
     ctx.restore();
   }
-  root.OrbitaNebula={draw,palette,ready:()=>!!density,
+  root.OrbitaNebula={draw,palette,ready,
     notify(fn){listeners.add(fn);return ()=>listeners.delete(fn);}};
 })(globalThis);

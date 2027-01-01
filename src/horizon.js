@@ -2,7 +2,7 @@
    musical instrument: one radius per part, with knots of light carried
    along by differential rotation. Distances are in Schwarzschild radii.
    Colour, beaming and the optical depth are artistic choices. */
-(function(root){
+(function lens(root){
   'use strict';
   const TAU=Math.PI*2, CRIT=Math.sqrt(27)/2;
   const COLS=1537, ROWS=481;
@@ -11,6 +11,7 @@
     return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   }
   function layer(w,h){
+    if(typeof document==='undefined')return new OffscreenCanvas(w,h);
     const c=document.createElement('canvas');
     c.width=w;c.height=h;
     return c;
@@ -76,7 +77,7 @@
       }
     }
     return {w,h,t,scale,roll,tilt:clamp(tilt,.049,.68),cx,cy,x,y,warm:clamp(warm*.5),cold:clamp(cold*.5),
-      tracks,dpr:f.dpr||1,fixed:f.fixed};
+      tracks,dpr:f.dpr||1,fixed:f.fixed,detail:f.detail};
   }
 
   // A seamless, band-limited noise field. The different scales share a
@@ -314,25 +315,37 @@
       const shader=gl.createShader(type);
       gl.shaderSource(shader,source);
       gl.compileShader(shader);
-      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
       gl.attachShader(p,shader);
       gl.deleteShader(shader);
     }
     attach(gl.VERTEX_SHADER,vs);
     attach(gl.FRAGMENT_SHADER,fragment);
     gl.linkProgram(p);
-    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
-    const loc={p};
-    for(const n of names)loc[n]=gl.getUniformLocation(p,n);
-    return loc;
+    return {p,names};
   }
-  function gpu(data){
+  function bindProgram(gl,loc){
+    if(!gl.getProgramParameter(loc.p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(loc.p));
+    for(const n of loc.names)loc[n]=gl.getUniformLocation(loc.p,n);
+  }
+  function screenDevice(){
     const screen=layer(1,1);
     const gl=screen.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,
       failIfMajorPerformanceCaveat:true});
-    if(!gl)return;
+    if(!gl)return null;
+    // Start both links while the worker is integrating the ray table.
+    const parallel=gl.getExtension('KHR_parallel_shader_compile');
     const scene=program(gl,render,['route','exits','field','stars','viewport','eye','sound','part']);
     const post=program(gl,finish,['picture','span']);
+    gl.flush();
+    const start=performance.now();
+    const waiting=()=>parallel&&performance.now()-start<1800&&
+      (!gl.getProgramParameter(scene.p,parallel.COMPLETION_STATUS_KHR)||
+       !gl.getProgramParameter(post.p,parallel.COMPLETION_STATUS_KHR));
+    return {gl,screen,scene,post,waiting};
+  }
+  function gpu(data,{gl,screen,scene,post}){
+    bindProgram(gl,scene);
+    bindProgram(gl,post);
     gl.disable(gl.DITHER);
     gl.useProgram(scene.p);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
@@ -353,15 +366,16 @@
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,COLS,1,0,gl.RGBA,gl.UNSIGNED_BYTE,data.sky);
     gl.uniform1i(scene.exits,1);
     texture(2,true,true);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,grain());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,data.grain||grain());
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1i(scene.field,2);
     texture(3,true,true);
-    const sphere=heavens();
+    const sphere=data.sphere||heavens();
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,sphere);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.uniform1i(scene.stars,3);
-    sphere.width=sphere.height=1;
+    if(!data.sphere)sphere.width=sphere.height=1;
+    data.grain=data.sphere=null;
     const fb=gl.createFramebuffer(),color=texture(4,true);
     gl.useProgram(post.p);
     gl.uniform1i(post.picture,4);
@@ -610,38 +624,251 @@
     };
   }
 
+
+  // Invert the same optical table once for a set of rings. In the 2D
+  // player we project their boundaries, instead of tracing a separate
+  // light path for every pixel of every film frame.
+  const bands=128;
+  const radius=i=>2.79+13.22*(i/bands)**2.12;
+  function paths(data) {
+    const u=data.table;
+    const ring=new Float32Array((bands+1)*ROWS);
+    for(let i=0;i<=bands;i++){
+      const target=65025/radius(i);
+      for(let j=1;j<ROWS;j++){
+        let lo=0,hi=COLS-1;
+        const row=2*j*COLS;
+        while(hi-lo>1){
+          const m=lo+hi>>1,k=row+m*2;
+          if(u[k]*255+u[k+1]>target)lo=m;
+          else hi=m;
+        }
+        const index=row+lo*2;
+        const v=u[index]*255+u[index+1],w=u[index+2]*255+u[index+3];
+        const s=(lo+clamp((v-target)/(v-w||1)))/256-1;
+        ring[i*ROWS+j]=1+s*Math.abs(s);
+      }
+    }
+    return ring;
+  }
+  function ribbons(data) {
+    const map=data.curves||paths(data);
+    const rng=random(0xec1eb);
+    const bg=layer(1136,1136);
+    const sky=bg.getContext('2d',{alpha:false});
+    const space=sky.createRadialGradient(568,568,57,568,568,557);
+    space.addColorStop(0,'#000002');space.addColorStop(.31,'#151326');
+    space.addColorStop(.7,'#060815');space.addColorStop(1,'#03050b');
+    sky.fillStyle=space;sky.fillRect(0,0,1136,1136);
+    for(let i=0;i<6100;i++){
+      const angle=rng()*TAU,d=108+Math.sqrt(rng())*546;
+      const light=rng(),k=.56+light*light*1.05;
+      sky.fillStyle=i%4?'#d2daff':'#ffb078';
+      sky.globalAlpha=.036+.76*light**5;
+      const x=568+d*Math.cos(angle),y=568+d*Math.sin(angle);
+      sky.fillRect(x,y,k,k);
+      if(light>.99){sky.globalAlpha=.18;sky.fillRect(x-2,y+.5,6,1);sky.fillRect(x+.5,y-2,1,6);}
+    }
+    const plate=layer(1,1),p=plate.getContext('2d',{alpha:false});
+    const bloom=layer(58,36),l=bloom.getContext('2d');
+    const material=[];
+    let streak=0;
+    for(let i=1;i<=bands;i++) {
+      const r=radius(i);
+      const inner=clamp((r-2.79)*4.25);
+      const edge=clamp((15.5-r)*.25);
+      const hot=Math.exp(-Math.abs(r-3.18)*7);
+      streak=.86*streak+.14*rng();
+      const flux=(.46+.47*streak+.55*rng())*edge*inner*((3/r)**2.1+.59*hot);
+      const chase=1.36*(3/r)**1.5;
+      material.push({r,flux,chase,phase:rng()*TAU,swirl:4.7*Math.log(r)+rng()*.52});
+    }
+    const N=96,rows=new Uint16Array(N),weights=new Float32Array(N);
+    const cs=new Float32Array(N),sn=new Float32Array(N),azimuth=new Float32Array(N);
+    for(let i=0;i<N;i++) {
+      const u=i*TAU/N,theta=u-.35*Math.sin(2*u);
+      cs[i]=Math.cos(theta);
+      sn[i]=Math.sin(theta);
+    }
+    const xs=new Float32Array(N),ys=new Float32Array(N);
+    const beam=p.createLinearGradient(-1.75,0,1.75,0);
+    beam.addColorStop(0,'#628bff');beam.addColorStop(.21,'#8dc6ff');
+    beam.addColorStop(.4,'#aca8fa');beam.addColorStop(.55,'#ffb886');
+    beam.addColorStop(.78,'#f97429');beam.addColorStop(1,'#b1451f');
+    function lap(f,order,end,step){
+      const si=Math.cos(f.tilt),ci=Math.sin(f.tilt);
+      const n=end+1;
+      for(let j=0;j<N;j+=step){
+        const arg=Math.atan2(ci,-si*sn[j])*160/Math.PI+order*160;
+        rows[j]=arg;weights[j]=arg-rows[j];
+        azimuth[j]=Math.atan2(sn[j],cs[j]*ci)+order*Math.PI;
+      }
+      const stride=order?6:(f.w<720||f.detail<.85?2:1);
+      for(let i=0;i<n;i+=stride){
+        const k=i*ROWS;
+        const old=i>0;
+        if(old){
+          p.beginPath();
+          p.moveTo(xs[0],ys[0]);
+          for(let j=N-step;j>0;j-=step)p.lineTo(xs[j],ys[j]);
+          p.lineTo(xs[0],ys[0]);
+        }
+        for(let j=0;j<N;j+=step){
+          const at=rows[j]+k;
+          const d=map[at]+weights[j]*(map[at+1]-map[at]);
+          xs[j]=cs[j]*d;ys[j]=-sn[j]*d;
+          if(old)p.lineTo(xs[j],ys[j]);
+        }
+        if(!old)continue;
+        p.lineTo(xs[0],ys[0]);
+        const {flux,r,chase,phase,swirl}=material[i-1];
+        const twist=chase*f.t;
+        const shape=1+.14*Math.sin(twist+phase)+.12*Math.sin(2.5*twist+swirl);
+        let hit=0;
+        for(let j=0;j<32;j+=4){
+          if(!f.tracks[j])continue;
+          const d=r-3.085-j*.1485-f.tracks[j+1]*.85;
+          hit+=.75*f.tracks[j]/(1+80*d*d);
+        }
+        const intensity=clamp((flux*shape+hit)*(order?.65:1));
+        p.globalAlpha=intensity;
+        p.fillStyle=beam;
+        p.fill();
+        p.strokeStyle=beam;
+        if(order||i%(2*stride)===0)continue;
+        p.beginPath();
+        let start=false;
+        for(let j=0;j<N;j+=step){
+          const a=azimuth[j]-twist;
+          const u=Math.sin(3*a+swirl)+.55*Math.cos(8*a+phase);
+          if(u<.28){start=false;continue;}
+          if(!start)p.moveTo(xs[j],ys[j]);else p.lineTo(xs[j],ys[j]);
+          start=true;
+        }
+        p.globalAlpha=clamp(intensity*.35);
+        p.lineWidth=.014;
+        p.stroke();
+      }
+    }
+    return {
+      draw(c,f) {
+        const {cx,cy,w,h,scale,roll,t}=f;
+        const raw=f.detail||1;
+        const k=Math.round(Math.min(w<720?100:148,Math.min(w,h)*.198*(f.dpr||1))*Math.sqrt(raw));
+        const size=Math.max(32,k);
+        if(plate.width!==size*10){plate.width=size*10;plate.height=size*6;}
+        p.setTransform(size,0,0,size,5*size,3*size);
+        p.globalAlpha=1;
+        p.globalCompositeOperation='source-over';
+        p.fillStyle='#000';p.fillRect(-5,-3,10,6);
+        p.globalCompositeOperation='lighter';
+        lap(f,1,108,2);
+        lap(f,0,bands,raw<.64?2:1);
+        p.setTransform(1,0,0,1,0,0);
+        l.drawImage(plate,0,0,bloom.width,bloom.height);
+        p.globalAlpha=.22;
+        p.drawImage(bloom,0,0,plate.width,plate.height);
+        c.save();
+        c.fillStyle='#03050b';c.fillRect(0,0,w,h);
+        c.translate(cx,cy);
+        c.save();
+        c.rotate(-roll*.65+.009*t);
+        c.drawImage(bg,-scale*5.25,-scale*5.25,scale*10.5,scale*10.5);
+        c.restore();
+        c.rotate(-roll);
+        c.fillStyle='#010106';c.beginPath();c.arc(0,0,scale*1.013,0,TAU);c.fill();
+        c.globalAlpha=.88;c.strokeStyle='#ffdeb8';c.lineWidth=Math.max(.75,scale*.005);
+        c.beginPath();c.arc(0,0,scale,0,TAU);c.stroke();
+        c.globalAlpha=1;
+        c.globalCompositeOperation='lighter';
+        c.drawImage(plate,-5*scale,-3*scale,10*scale,6*scale);
+        c.restore();
+      },
+      dispose(){ for(const c of [plate,bloom,bg]) c.width=c.height=1; }
+    };
+  }
+
+
   let shared;
-  root.OrbitaHorizon=class {
+  const stamp=[1,1,1];
+  class Horizon {
+    static factory=lens;
+    static staticSize=true;
     constructor(){
       this.tracks=new Float32Array(32);
+    }
+    get size() {return this.ready||shared?stamp:null;}
+    bakeArgs(size) {
+      if(this.device===undefined)this.device=screenDevice();
+      return [...size,!!this.device];
+    }
+    build(w,h,dpr,webgl=true) {
+      const data=this.ready=rays();
+      if(webgl){
+        data.grain=grain();
+        const field=heavens();
+        data.sphere=field.getContext('2d').getImageData(0,0,field.width,field.height);
+      }else {
+        data.curves=paths(data);
+      }
+    }
+    tiles(transfer) {
+      const data=this.ready;
+      transfer.push(data.table.buffer,data.sky.buffer);
+      if(data.grain)transfer.push(data.grain.buffer,data.sphere.data.buffer);
+      if(data.curves)transfer.push(data.curves.buffer);
+      return data;
+    }
+    install(data) {
+      if(!shared)this.ready=data;
     }
     draw(c,f){
       if(!(f.w>0&&f.h>0))return;
       if(!this.dev){
-        this.dev=shared??={users:0,rays:rays()};
+        this.dev=shared??={users:0,rays:this.ready||rays()};
         this.dev.users++;
+        this.ready=null;
       }
       const dev=this.dev;
       const frame=state(f,this.tracks);
       try {
-        if(dev.gpu===undefined)dev.gpu=gpu(dev.rays)||null;
+        if(dev.gpu===undefined){
+          const device=this.device===undefined?screenDevice():this.device;
+          if(f.entering&&!f.fixed&&device?.waiting()){
+            this.device=device;
+            return false;
+          }
+          this.device=null;
+          dev.gpu=device?gpu(dev.rays,device):null;
+        }
         if(dev.gpu?.draw(c,frame))return;
       } catch(error) {
         console.warn('Using the software horizon',error);
         dev.gpu?.dispose();
         dev.gpu=null;
       }
+      if(!f.fixed&&!f.precise) {
+        dev.light??=ribbons(dev.rays);
+        dev.light.draw(c,frame);
+        return;
+      }
       dev.cpu??=fallback(dev.rays);
       dev.cpu.draw(c,frame);
     }
     dispose(){
+      this.ready=null;
+      this.device?.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      this.device=undefined;
       if(!this.dev)return;
       if(!--this.dev.users) {
         this.dev.gpu?.dispose();
         this.dev.cpu?.dispose();
+        this.dev.light?.dispose();
         shared=undefined;
       }
       this.dev=undefined;
     }
-  };
+  }
+  root.OrbitaHorizon=Horizon;
+  return Horizon;
 })(globalThis);

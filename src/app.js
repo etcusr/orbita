@@ -326,7 +326,12 @@
     player.tick(false,time);
     // The full-size roll hides the entire scene. Keep following the audio
     // and flashing the playable keys without drawing behind the editor.
-    if (!roll.zoomed) sky.draw(beat,time,now);
+    if (!roll.zoomed) {
+      // Keep the outgoing shot visible. Give the media element time to
+      // deliver its first samples before drawing a new scene.
+      if(clock.pending&&clock.media&&sky.fade)sky.blend(now,true);
+      else sky.draw(beat,time,now);
+    }
     roll.tick(beat);
     if (clock.metronome) $('metro').classList.toggle('beat',clock.playing && beat%1<.15);
     const p=sky.selected!=null&&selected();
