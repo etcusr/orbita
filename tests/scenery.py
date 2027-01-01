@@ -1,7 +1,8 @@
 """Asynchronous landscape builds and synchronous fallback, offline."""
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 from browser import ROOT, ERRORS
 from touch_audio import until
+from worlds import painted
 
 PROBE = r"""()=>{
     const report=window.report={installs:[],sync:[],closed:[],opened:[]};
@@ -84,8 +85,101 @@ def travel(browser, failure):
         print('Landscape fallback' if failure else 'Worker frames, ownership and cancellation',summary[key])
 
 
+def cold_nursery(browser):
+    # Hold the real atlas after its decoder has run. The gallery poster
+    # can appear, but neither a film nor a PNG may capture that preview.
+    with browser.new_context(offline=True,reduced_motion='reduce',viewport=dict(width=940,height=626)) as ctx:
+        ctx.add_init_script("""(()=>{
+          const gate=window.gate={requests:0},decode=HTMLImageElement.prototype.decode;
+          const hold=new Promise(ok=>gate.release=ok);
+          HTMLImageElement.prototype.decode=async function(...args){
+            await decode.apply(this,args);
+            if(this.naturalWidth===1728&&this.naturalHeight===1856){
+              gate.requests++;
+              await hold;
+            }
+          };
+        })()""")
+        p=ctx.new_page()
+        p.on('pageerror',lambda e: ERRORS.append(str(e)))
+        p.goto((ROOT/'index.html').as_uri()+'?auto=off&scene=nursery#studio')
+        until(p,'gate.requests===1')
+        expect(p.locator('#field')).to_have_attribute('aria-busy','true')
+        p.evaluate("""()=>{
+          const draw=OrbitaNursery.prototype.draw;
+          OrbitaNursery.prototype.draw=function(c,f){
+            const result=draw.call(this,c,f);
+            if(!f.fixed&&result!==false)gate.live=true;
+            return result;
+          };
+          const canvas=Object.assign(document.createElement('canvas'),{width:320,height:180});
+          gate.film=OrbitaMovie.create({piece:OrbitaNight[0].score,events:[],canvas,seconds:15,
+            titled:false,camera:{scene:'nursery'}}).then(view=>{
+              gate.early=!OrbitaNursery.loaded;
+              return view;
+            });
+          const exposure=OrbitaMovie.exposure;
+          OrbitaMovie.exposure=(...args)=>{
+            const render=exposure(...args);
+            return (...params)=>{gate.shot=true;return render(...params);};
+          };
+        }""")
+        p.keyboard.press('u')
+        until(p,'gate.shot')
+        expect(p.locator('#photo-download')).to_be_disabled()
+        assert p.evaluate('!OrbitaNursery.loaded && gate.early===undefined')
+        p.evaluate('gate.release()')
+        assert p.evaluate("""async()=>{
+          const film=await gate.film;
+          try {
+            film.draw(0);
+            const c=film.canvas.getContext('2d');
+            return gate.requests===1 && !gate.early && new Set(c.getImageData(0,0,320,180).data).size>30;
+          }finally{film.dispose();}
+        }""")
+        expect(p.locator('#photo-download')).to_be_enabled()
+        assert p.locator('#photo-preview').evaluate("""img=>{
+          const c=document.createElement('canvas').getContext('2d');
+          c.drawImage(img,0,0,96,60);
+          return img.naturalWidth===1920 && new Set(c.getImageData(0,0,96,60).data).size>30;
+        }""")
+        p.keyboard.press('Escape')
+        painted(p,'nursery')
+        assert p.evaluate('gate.requests===1 && gate.live')
+        print('One cold decode for a stationary nursery, first movie frame and photograph')
+        flashes(p)
+
+
+def flashes(p):
+    # Freeze time so only a live strike can change the scene. The silent
+    # baseline and all eight individual responses should be different.
+    for name in ['nursery','ocean']:
+        result=p.evaluate("""async name=>{
+          await OrbitaScene.preload(name);
+          const view=OrbitaScene.renderer(name),w=280,h=180;
+          const canvas=Object.assign(document.createElement('canvas'),{width:w,height:h});
+          const c=canvas.getContext('2d',{willReadFrequently:true});
+          function draw(id,opts={}){
+            const hits=id==null?[]:[{id,voice:0,velocity:.9,midi:64,live:true,age:.05}];
+            c.clearRect(0,0,w,h);
+            view.draw(c,{w,h,time:2,fixed:true,dpr:1,mode:'constellation',hits,...opts});
+            return canvas.toDataURL();
+          }
+          try {
+            const versions=new Set([draw()]);
+            for(let id=0;id<8;id++)versions.add(draw(id));
+            const off={mode:'off'};
+            return [versions.size,draw(4,off)===draw(null,off),
+              draw(4,{reduce:true})===draw(null,{reduce:true,time:7})];
+          }finally{view.dispose();}
+        }""",name)
+        assert result==[9,True,True],(name,result)
+    print('Distinct responses to all eight keys, disabled effects and motion reduction without WebGL')
+
+
 if __name__=='__main__':
     with sync_playwright() as pw,pw.chromium.launch(args=['--mute-audio','--disable-webgl']) as browser:
         travel(browser,False)
         travel(browser,True)
+        cold_nursery(browser)
     assert not ERRORS,ERRORS

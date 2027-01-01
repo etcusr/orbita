@@ -60,10 +60,16 @@ def check(b,errors,size,display,ratio,pixels,scene,lang,hold=False):
         file=save.value
         assert struct.unpack('>II',file.path().read_bytes()[16:24])==pixels
         assert '×' in file.suggested_filename
+        assert p.locator('#photo-preview').evaluate("""(img,[w,h])=>{
+            if(!img.complete||img.naturalWidth!==w||img.naturalHeight!==h)return false;
+            const c=document.createElement('canvas').getContext('2d');
+            c.drawImage(img,0,0,96,60);
+            return new Set(c.getImageData(0,0,96,60).data).size>30;
+        }""",pixels),scene
         p.keyboard.press('Escape')
         if hold:assert p.evaluate('!workers.size')
         assert not errors,errors
-        print('Screen photo, viewport, display, DPR, PNG',size,display,ratio,pixels,flush=True)
+        print('Screen photo, viewport, display, DPR, PNG',scene,size,display,ratio,pixels,flush=True)
 
 if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=user-gesture-required']
@@ -73,3 +79,5 @@ if __name__=='__main__':
         check(browser,errors,(402,637),(402,874),3,(1206,2622),'aurora','',True)
         check(browser,errors,(320,530),(320,568),2,(640,1136),'galaxy','en')
         check(browser,errors,(1060,640),(5120,2880),1,(2505,1409),'horizon','en')
+        check(browser,errors,(390,760),(390,844),3,(1170,2532),'nursery','en')
+        check(browser,errors,(844,320),(844,390),2,(1688,780),'ocean','')

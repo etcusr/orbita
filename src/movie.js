@@ -111,6 +111,7 @@
     const {width:w,height:h}=canvas;
     const vertical=h>w;
     const shots=tour?itinerary(seconds,piece):[{at:0,scene:OrbitaScene.valid(camera?.scene)?camera.scene:'orbits'}];
+    await Promise.all(shots.map(shot=>OrbitaScene.preload(shot.scene)));
     const background=shots.some(s=>s.scene==='orbits')?backdrop(w,h,await artwork()):null;
     if(background)await OrbitaDebris.ready();
     const c=canvas.getContext('2d',{alpha:false});
@@ -164,6 +165,14 @@
         } else if (scene==='aurora') {
           sky.aimAt.x=.67*Math.sin(.28*dt-1);
           sky.aimAt.zoom=1+.09*Math.sin(.29*dt-.68);
+        } else if (scene==='nursery') {
+          sky.aimAt.x=.52*Math.sin(dt*.33-1.11);
+          sky.aimAt.y=.32*Math.cos(dt*.5);
+          sky.aimAt.zoom=1.02+.13*Math.sin(.28*dt-.32);
+        } else if (scene==='ocean') {
+          sky.aimAt.x=.59*Math.sin(.29*dt-.96);
+          sky.aimAt.y=.23*Math.cos(.38*dt+.71);
+          sky.aimAt.zoom=1.06+.08*Math.sin(.41*dt-1.41);
         } else if (scene==='horizon') {
           sky.aimAt.x=.57*Math.cos(.42*dt);
           sky.aimAt.y=.2+.23*Math.sin(.41*dt-.87);
@@ -264,6 +273,7 @@
             for(const image of [target,sky.space])image.width=image.height=1;
           }
         } else {
+          await OrbitaScene.preload(scene);
           const renderer=OrbitaScene.renderer(scene);
           try {
             await window.OrbitaScenery?.warm(renderer,w,h,signal);

@@ -8,7 +8,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 ap=argparse.ArgumentParser()
 ap.add_argument('paths',nargs='*',default=['index.html'])
-ap.add_argument('-s','--scenes',default='orbits,galaxy,planet,aurora,horizon,rise',help='Comma-separated scene names')
+ap.add_argument('-s','--scenes',default='orbits,galaxy,planet,aurora,nursery,ocean,horizon,rise',help='Comma-separated scene names')
 ap.add_argument('-t','--seconds',type=float,default=6)
 ap.add_argument('-w','--width',type=int,default=390)
 ap.add_argument('-H','--height',type=int,default=844)

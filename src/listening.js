@@ -167,6 +167,7 @@
         $('repeat').setAttribute('aria-pressed',r.repeat);
         labels($('repeat'),r.repeat?'Слушать по очереди':'Повторять текущую пьесу');
       }
+      OrbitaCovers.warm?.(active&&!r.repeat?r.items[r.upcoming()].score:null);
       labels($('next'),active?'Далее · '+r.items[r.upcoming()].score.name:'Следующая система');
       labels($('prev'),active?'Назад · '+r.items[r.upcoming(-1)].score.name:'Предыдущая система');
       document.title=active?track.score.name+' · Орбита':'Орбита · Музыка сфер';
@@ -192,13 +193,14 @@
         this.position();
       }
     }
-    // A broadcast has no printed thumbnail. Let the existing cover cache
-    // paint the next one between cuts, well after the first audio gesture.
+    // If worker painting is unavailable, keep the old idle fallback
+    // away from the initial audio gesture and the end of the piece.
     warmCover() {
       const r=this.radio;
       if(this.warming||r.repeat||!this.clock.media||!this.clock.playing)return;
       const next=r.items[r.upcoming()];
       if(!Number.isInteger(next.score.seed)||next.score.seed===this.warmed)return;
+      if(OrbitaCovers.warm?.(next.score))return;
       this.warming=true;
       const paint=()=>{
         this.warming=false;

@@ -25,13 +25,13 @@ CREATE = r"""async () => {
     const seconds=38;
     const options={piece,events,seconds,titled:false};
     window.stills=async()=>{
-      const wall=canvas(1940,730),target=wall.getContext('2d');
+      const wall=canvas(2590,730),target=wall.getContext('2d');
       target.fillStyle='#070a10';target.fillRect(0,0,wall.width,wall.height);
       const scenes=OrbitaScene.names;
       for(const [i,scene] of scenes.entries()){
         const view=await OrbitaMovie.create({...options,camera:{scene,planet:4},canvas:canvas(1280,720)});
-        view.draw([3.74,14.4,4.8,10.5,1.77,9.3][i]);
-        const x=i%3*650, y=Math.floor(i/3)*370;
+        view.draw({orbits:3.74,galaxy:14.4,planet:4.8,aurora:10.5,nursery:0,ocean:6.4,horizon:1.77,rise:9.3}[scene]);
+        const x=i%4*650, y=Math.floor(i/4)*370;
         target.drawImage(view.canvas,x,y,640,360);
         const thumb=canvas(510,300);
         const c=thumb.getContext('2d',{alpha:false});
@@ -53,7 +53,7 @@ CREATE = r"""async () => {
       // Frame the orbit along the long axis of a phone, preserving
       // space for a clock above the sky and a home indicator below.
       const scene=name==='atlas'?'galaxy':name;
-      const time={aurora:10.5,galaxy:14.25,atlas:55.5}[name];
+      const time={aurora:10.5,galaxy:14.25,atlas:55.5,nursery:0,ocean:6.4}[name];
       const view=await OrbitaMovie.create({...options,seconds:60,camera:{scene,planet:4},canvas:canvas(1206,2622)});
       try{
         view.draw(time);
@@ -70,7 +70,7 @@ CREATE = r"""async () => {
         if(t>=last+.1){last=t;console.log(Math.round(t*100)+'%');}
       }});
       movie.dispose();
-      save(blob,'horizon.'+blob.type.split('/')[1]);
+      save(blob,'passage.'+blob.type.split('/')[1]);
     };
     return [events.length,await OrbitaFilm.support(1280,720)];
 }"""
@@ -115,23 +115,26 @@ def screens(browser, folder, cinema=False):
         p.close()
 
 
-def globe(browser, folder):
-    """Encode the procedural night hemisphere as a transparent WebP."""
+def atlas(browser, folder, name, width, height, quality):
+    """Encode a procedural RGBA atlas as a transparent WebP."""
     with tempfile.TemporaryDirectory() as temp:
-        raw=Path(temp)/'limb.rgba'
-        subprocess.run(['node',str(ROOT/'scripts/limb.mjs'),str(raw)],check=True)
+        raw=Path(temp)/(name+'.rgba')
+        subprocess.run(['node',str(ROOT/'scripts'/(name+'.mjs')),str(raw)],check=True)
+        if raw.stat().st_size!=width*height*4:
+            raise ValueError('Unexpected dimensions for '+name)
         p=browser.new_page(offline=True)
-        p.set_content('<input type=file><canvas width=2688 height=960></canvas>')
+        p.set_content(f'<input type=file><canvas width={width} height={height}></canvas>')
         p.set_input_files('input',str(raw))
         with p.expect_download() as download:
-            p.evaluate("""async()=>{
+            p.evaluate("""async([name,quality])=>{
                 const bytes=await document.querySelector('input').files[0].arrayBuffer();
                 const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
                 c.putImageData(new ImageData(new Uint8ClampedArray(bytes),canvas.width),0,0);
-                const webp=await new Promise(ok=>canvas.toBlob(ok,'image/webp',.94));
-                Object.assign(document.createElement('a'),{href:URL.createObjectURL(webp),download:'limb.webp'}).click();
-            }""")
-        dest=folder/'limb.webp'
+                const webp=await new Promise(ok=>canvas.toBlob(ok,'image/webp',quality));
+                if(webp?.type!=='image/webp')throw Error('Missing WebP encoder');
+                Object.assign(document.createElement('a'),{href:URL.createObjectURL(webp),download:name+'.webp'}).click();
+            }""",[name,quality])
+        dest=folder/(name+'.webp')
         download.value.save_as(dest)
         print(dest,dest.stat().st_size)
 
@@ -195,7 +198,7 @@ def backdrop(browser, folder):
     print(dest,result)
 
 
-def generate(folder, video, screen=False, limb=False, sheet=False, covers=False, sky=False, wallpaper=False, clouds=False, cinema=False):
+def generate(folder, video, screen=False, limb=False, sheet=False, covers=False, sky=False, wallpaper=False, clouds=False, cinema=False, nursery=False):
     folder.mkdir(exist_ok=True,parents=True)
     flags=['--mute-audio']
     if sys.platform=='darwin':
@@ -210,7 +213,9 @@ def generate(folder, video, screen=False, limb=False, sheet=False, covers=False,
         if sheet:
             return materials(browser, folder)
         if limb:
-            return globe(browser, folder)
+            return atlas(browser, folder, 'limb', 2688, 960, .94)
+        if nursery:
+            return atlas(browser, folder, 'nursery', 1728, 1856, .81)
         if screen or cinema:
             return screens(browser, folder, cinema)
         p = browser.new_page(offline=True)
@@ -221,9 +226,9 @@ def generate(folder, video, screen=False, limb=False, sheet=False, covers=False,
         p.goto((ROOT/'index.html').as_uri()+'#studio')
         print(p.evaluate(CREATE), flush=True)
         if video:
-            names=['horizon']
+            names=['passage']
         elif wallpaper:
-            names=['aurora','galaxy','atlas']
+            names=['aurora','galaxy','atlas','nursery','ocean']
         else:
             names=p.evaluate('[...OrbitaScene.names,"scenes"]')
             p.evaluate('stills()')
@@ -247,6 +252,7 @@ if __name__ == '__main__':
     kind.add_argument('--screen', action='store_true')
     kind.add_argument('--cinema', action='store_true')
     kind.add_argument('--limb', action='store_true')
+    kind.add_argument('--nursery', action='store_true')
     kind.add_argument('--materials', action='store_true')
     kind.add_argument('--sleeves', action='store_true')
     kind.add_argument('--backdrop', action='store_true')
@@ -254,4 +260,4 @@ if __name__ == '__main__':
     kind.add_argument('--nebula', action='store_true')
     args=parser.parse_args()
     generate(args.folder,args.video,screen=args.screen,limb=args.limb,sheet=args.materials,
-             covers=args.sleeves,sky=args.backdrop,wallpaper=args.wallpapers,clouds=args.nebula,cinema=args.cinema)
+             covers=args.sleeves,sky=args.backdrop,wallpaper=args.wallpapers,clouds=args.nebula,cinema=args.cinema,nursery=args.nursery)

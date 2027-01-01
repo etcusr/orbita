@@ -15,7 +15,7 @@ def near_end(p, remaining=.32):
     seek(p, float(p.get_attribute('#seek', 'max')) - remaining)
 
 
-def lock_controls(ctx):
+def lock_setup(ctx):
     seen=files(ctx)
     ctx.add_init_script("""(() => {
         window.actions={};
@@ -34,6 +34,18 @@ def lock_controls(ctx):
             Object.defineProperty(window,name,{value:undefined});
         localStorage.setItem('orbita.v1.mediaPlayer','false');
     })()""")
+    return seen
+
+
+def hide(p):
+    p.evaluate("""()=>{
+        Object.defineProperty(document,'hidden',{value:true,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+
+
+def lock_controls(ctx):
+    seen=lock_setup(ctx)
     p=page(ctx,RU+'?audio=live#night')
     p.tap('#listen-start')
     started(p)
@@ -191,8 +203,90 @@ def interruption(ctx):
     print('Pause during launch, foreground resume and late failure stayed in sync')
 
 
-def network(ctx,initial):
-    files(ctx)
+def hidden_boundary(ctx):
+    lock_setup(ctx)
+    p=page(ctx,RU+'?auto=off#night')
+    p.tap('#listen-start')
+    started(p)
+    hide(p)
+    # The audio clock runs between timeupdate events. Deliver a system
+    # pause in that gap, with the actual decoder already in chapter two.
+    p.evaluate("""()=>{
+        const el=document.getElementById('orbita-media'),play=el.play.bind(el);
+        window.player=el;window.restarts=0;
+        el.play=()=>{restarts++;return play();};
+        window.hold=e=>e.stopImmediatePropagation();
+        el.addEventListener('timeupdate',hold,true);
+        window.edge=chapter.duration;
+        actions.seekto({seekTime:edge-.35});
+    }""")
+    until(p,'player.currentTime>edge+.08')
+    position=p.evaluate("""()=>{
+        actions.pause();
+        player.removeEventListener('timeupdate',hold,true);
+        return player.currentTime-edge;
+    }""")
+    playback(p,False)
+    saved=queue(p)
+    assert saved['paused'] and saved['index']==1 and saved['position']>0,saved
+    rate=p.evaluate("OrbitaRadio.find('citrus').score.bpm/60")
+    assert abs(saved['position']/rate-position)<.03,saved
+    assert p.evaluate("""t=>restarts===0 && player.paused &&
+        navigator.mediaSession.metadata.title==='Сицилийский дворик' &&
+        Math.abs(chapter.position-t)<.03""",position)
+
+    # Replay the seam without any network. The next chapter is already
+    # buffered on the same decoder, so do not swap to a local recording.
+    p.evaluate("()=>{actions.previoustrack();actions.play();}")
+    until(p,'player.currentTime<5 && !player.paused && navigator.mediaSession.playbackState==="playing"')
+    p.evaluate('actions.seekto({seekTime:edge-6})')
+    until(p,'player.buffered.length && player.buffered.end(player.buffered.length-1)>edge+3')
+    ctx.set_offline(True)
+    p.evaluate("()=>{window.restarts=0;actions.seekto({seekTime:edge-.35});}")
+    until(p,'navigator.mediaSession.metadata.title==="Сицилийский дворик"')
+    until(p,'player.currentTime>edge+.25 && navigator.mediaSession.playbackState==="playing"')
+    assert p.evaluate(f'''document.hidden && !navigator.onLine && restarts===0 && player==={MEDIA}
+        && !player.paused && player.currentSrc.endsWith("night.m4a")''')
+    assert queue(p)['index']==1 and not queue(p)['paused']
+    print('System pause before timeupdate saved the new chapter. Buffered playback continued offline.')
+
+
+def lost_album(ctx):
+    # The next chapter belongs to a different file. A reachable interface
+    # doesn't guarantee a connection to the server hosting that album.
+    lock_setup(ctx)
+    failed=[]
+    def disconnect(route):
+        failed.append(route.request.url)
+        route.abort('connectionclosed')
+    ctx.route('**/windows.m4a',disconnect)
+    p=page(ctx,RU+'?auto=off#mix=transit,windows')
+    p.tap('#listen-start')
+    started(p)
+    assert p.evaluate(f'{MEDIA}.currentSrc.endsWith("night.m4a")')
+    hide(p)
+    p.evaluate('actions.seekto({seekTime:chapter.duration-.35})')
+    until(p,'navigator.mediaSession.metadata.title==="Синие окна"')
+    until(p,f'{MEDIA}.currentSrc.startsWith("blob:")')
+    started(p)
+    assert failed and queue(p)['index']==1 and not queue(p)['paused']
+    assert p.evaluate('document.hidden && navigator.onLine && navigator.mediaSession.playbackState==="playing"')
+    ctx.set_offline(True)
+    p.evaluate('actions.pause()')
+    playback(p,False)
+    assert queue(p)['paused']
+    url,at=p.evaluate(f'[{MEDIA}.currentSrc,{MEDIA}.currentTime]')
+    p.evaluate('actions.play()')
+    until(p,f'{MEDIA}.currentTime>{at+.2}')
+    started(p)
+    assert p.evaluate(f'url=>document.hidden && !navigator.onLine && {MEDIA}.currentSrc===url',url)
+    assert queue(p)['index']==1 and not queue(p)['paused']
+    print('Hidden album change recovered locally and resumed offline on the same player')
+
+
+def network(ctx,initial,hidden=False):
+    if hidden:lock_setup(ctx)
+    else:files(ctx)
     pending=[]
     def interrupt(route):
         # Keep the first chapters playable, then leave one real M4A range
@@ -203,7 +297,7 @@ def network(ctx,initial):
         else:
             route.fallback()
     ctx.route('**/night.m4a',interrupt)
-    p=page(ctx,RU+'#night',True)
+    p=page(ctx,RU+'#night',not hidden)
     try:
         p.tap('#listen-start')
         position=0
@@ -219,24 +313,33 @@ def network(ctx,initial):
             p.tap('#play')
         else:
             started(p)
+            if hidden:hide(p)
             for index in (1,2):
-                near_end(p)
+                if hidden:p.evaluate('actions.seekto({seekTime:chapter.duration-.35})')
+                else:near_end(p)
                 until(p,'JSON.parse(localStorage.getItem("orbita.v1.queue")).index==='+str(index))
             position=float(p.get_attribute('#seek','max'))-15
-            seek(p,position)
+            if hidden:p.evaluate('t=>actions.seekto({seekTime:t})',position)
+            else:seek(p,position)
             until(p,f'{MEDIA}.readyState<3 && !{MEDIA}.paused')
         deadline=monotonic()+15
         while not p.evaluate(f'{MEDIA}.currentSrc.startsWith("blob:")'):
             assert monotonic()<deadline, 'Stuck native audio after an unanswered range'
             p.wait_for_timeout(80)
         started(p)
-        assert pending and p.evaluate('webaudio')==0
+        assert pending
+        if hidden:
+            assert p.evaluate('document.hidden && !OrbitaAudio.supported && navigator.mediaSession.playbackState==="playing"')
+            assert p.evaluate('navigator.mediaSession.metadata.title==="Магнитный след"')
+            assert not queue(p)['paused']
+        else:
+            assert p.evaluate('webaudio')==0
         assert queue(p)['index']==(0 if initial else 2)
         assert abs(p.evaluate(f'{MEDIA}.currentTime')-position)<2
     finally:
         for route in pending:
             route.abort()
-    print('Local WAV recovered the same position after a stalled', 'start' if initial else 'seek')
+    print('Local WAV recovered the same position after a stalled', 'start' if initial else 'hidden seek' if hidden else 'seek')
 
 
 def radio_editor(ctx):
@@ -291,7 +394,8 @@ if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=user-gesture-required']
     with sync_playwright() as pw,pw.chromium.launch(args=args) as browser:
         for run in (lock_controls,manual_chapters,tap_guard,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
-                    lambda c:network(c,True),lambda c:network(c,False),radio_editor):
+                    lambda c:network(c,True),lambda c:network(c,False),hidden_boundary,lost_album,
+                    lambda c:network(c,False,hidden=True),radio_editor):
             with browser.new_context(offline=run is radio_editor,user_agent=IPHONE,
                     has_touch=True,is_mobile=True,viewport=dict(width=390,height=844)) as ctx:
                 # The local test host is fulfilled from disk by files(ctx).

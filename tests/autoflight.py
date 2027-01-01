@@ -1,13 +1,13 @@
-"""One real minute of Night Line per audio path, with automatic camera cuts."""
+"""A real-time tour of Night Line per audio path, with automatic camera cuts."""
 import argparse
 from time import monotonic
 
 from playwright.sync_api import sync_playwright
 from playthrough import PUBLIC, ROOT
 
-# Include the chord on the minute mark and allow the last notes to sound.
-SECONDS = 60.2
-VIEWS = {'orbits', 'galaxy', 'planet', 'aurora', 'horizon', 'rise'}
+# The last cut is at 73 s. Leave room for the incoming shot to settle.
+SECONDS = 77.2
+VIEWS = {'orbits', 'galaxy', 'planet', 'aurora', 'nursery', 'ocean', 'horizon', 'rise'}
 
 # Observe sounds and scene changes on the same clock. Never seek, advance a
 # virtual timer or call the transport. Start both paths with a real user gesture.
@@ -90,7 +90,7 @@ PROBE = """() => {
 
 
 def verify_scenes(scenes):
-    assert len(scenes)>=6 and {name for _,name in scenes}==VIEWS, scenes
+    assert len(scenes)>=len(VIEWS) and {name for _,name in scenes}==VIEWS, scenes
     for (start,_),(end,_) in zip(scenes,scenes[1:]):
         assert 6<=end-start<=28, (end-start,scenes)
     assert SECONDS-scenes[-1][0]<=28, scenes
@@ -112,7 +112,7 @@ def verify_notes(notes,starts):
 def flight(browser,audio,english=False,public=False,cinema=False):
     edition='en/' if english else ''
     file=ROOT/edition/'index.html'
-    # In quick mode all six shots fit inside the first uninterrupted minute.
+    # In quick mode all eight shots fit inside the opening track.
     uri=(PUBLIC+edition if public else file.as_uri())+'?auto=quick'
     if audio=='player':
         uri+='&audio=player'

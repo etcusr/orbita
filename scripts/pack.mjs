@@ -21,7 +21,7 @@ const scripts = async names => (await Promise.all(names.map(name=>read(name+'.js
 let [shell,styles,icon,samples,engine,controls,manrope,prata] = await Promise.all([
   read('src/shell.html'), read('src/style.css'), readData('assets/orbita.svg','image/svg+xml'),
   read('assets/samples.js'),
-  scripts(['src/icons','src/score','src/sun','src/nebula','src/miniatures','src/planets','src/quality','src/trajectory','src/belt','src/debris','src/constellation','src/scene','src/galaxy','src/fjord','src/ice','src/boreal','src/aurora','src/portrait','src/horizon','src/rise','src/worlds','src/keys','src/synth','src/audio','src/transport']),
+  scripts(['src/icons','src/score','src/sun','src/nebula','src/miniatures','src/planets','src/quality','src/trajectory','src/belt','src/debris','src/constellation','src/scene','src/galaxy','src/fjord','src/ice','src/boreal','src/aurora','src/portrait','src/horizon','src/rise','src/nursery','src/ocean','src/worlds','src/keys','src/synth','src/audio','src/transport']),
   scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/arrange','src/night','src/standard','src/album','src/composer','src/radio','src/taste','src/covers','src/listening','src/sounds','src/air','src/answer','src/guest','src/comet','src/meter','src/camera','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
 ]);
 const print=(await read('assets/sleeves.txt')).trim().split(/\s+/);
@@ -32,6 +32,9 @@ const materials=await readData('assets/materials.webp','image/webp');
 engine=engine.replace('/* miniature materials */',()=>materials);
 const cloud=await readData('assets/nebula.webp','image/webp');
 engine=engine.replace('/* nebula layers */',()=>cloud);
+const nursery=await readData('assets/nursery.webp','image/webp');
+const ocean=await readData('assets/ocean.webp','image/webp');
+engine=engine.replace('/* nursery layers */',()=>nursery).replace('/* ocean sheet */',()=>ocean);
 const limb=await readData('assets/limb.webp','image/webp');
 engine=engine.replace('/* planet limb */',()=>limb);
 styles+='\n'+await read('src/performance.css');
@@ -43,8 +46,8 @@ styles+='\n'+await read('src/camera.css');
 styles+='\n'+await read('src/player.css');
 styles+='\n'+await read('src/comet.css');
 styles+='\n'+await read('src/flight.css');
-controls=(await scripts(['src/media','src/director','src/scenery','src/awake','src/flight']))+'\n'+controls;
-const scenes=['orbits','galaxy','planet','aurora','horizon','rise'];
+controls=(await scripts(['src/media','src/preview','src/director','src/scenery','src/awake','src/flight']))+'\n'+controls;
+const scenes=['orbits','galaxy','planet','aurora','nursery','ocean','horizon','rise'];
 const previews=Object.fromEntries(await Promise.all(scenes.map(async name=>
   [name,await readData('assets/scenes/'+name+'.webp','image/webp')])));
 controls=controls.replace('/* scene previews */{}',()=>JSON.stringify(previews));

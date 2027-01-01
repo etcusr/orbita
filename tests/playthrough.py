@@ -132,7 +132,7 @@ def instrument(browser, english=False, public=False, program='night', cinema=Fal
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--english',action='store_true')
-    parser.add_argument('--cinema',action='store_true',help='Measure all six scenes in a phone-sized window')
+    parser.add_argument('--cinema',action='store_true',help='Measure all eight scenes in a phone-sized window')
     parser.add_argument('--jitless',action='store_true',help='Disable runtime compilation of JavaScript')
     parser.add_argument('--public',action='store_true',help='Check the current release on GitHub Pages')
     parser.add_argument('--program',choices=['night','all','album','windows','classic','sketches'],default='night')

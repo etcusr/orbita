@@ -68,6 +68,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
       p.play=function(...args) {
         this.defaultMuted=this.muted=true;
         if(!this.muted || this.src && !this.src.startsWith('blob:'))throw Error('Expected silent local media');
+        if(this.id!=='orbita-media')probe.preview=this;
         probe.plays++;
         return play.apply(this,args);
       };
@@ -174,15 +175,50 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     actions.play();
     await until(()=>!busy()&&!audio.paused&&audio.currentTime>3.3,'Resume stalled');
     check(audio.currentSrc===current&&session.playbackState==='playing'&&probe.plays===4,'Resume same item');
+
+    // Strike the actual keyboard pad during radio playback. Even an off-DOM
+    // audio element ending can set WebKit's shared session state to paused.
+    const tracks=files.size, before=audio.currentTime, title=session.metadata.title;
+    const handlers=Object.entries(actions);
+    let interrupted=false;
+    audio.addEventListener('pause',()=>interrupted=true,{once:true});
+    const sameRadio=()=>check(!interrupted&&!busy()&&!audio.paused&&audio===$('orbita-media')&&
+      audio.currentSrc===current&&station().index===2&&!station().paused&&
+      session.playbackState==='playing'&&session.metadata?.title===title&&
+      Math.abs(probe.position.duration-audio.duration)<.1&&handlers.every(([k,f])=>actions[k]===f),
+      'Key interrupted radio or replaced its MediaSession');
+    const pad=document.querySelector('#pads .pad:not(.quiet)');
+    check(tracks===2&&pad,'Expected an audible keyboard pad');
+    pad.click();
+    const note=probe.preview;
+    check(note?.muted&&note!==audio&&probe.plays===5,'Separate muted key player in the gesture');
+    await until(()=>!note.paused&&note.currentTime>.05,'Key preview stalled');
+    const noteURL=note.currentSrc, clip=files.get(noteURL), revoke=URL.revokeObjectURL;
+    check(clip?.type==='audio/mp4'&&note.duration<audio.duration,'AAC key preview');
+    let released=false;
+    URL.revokeObjectURL=url=>{
+      revoke.call(URL,url);
+      if(url===noteURL)released=true;
+    };
+    sameRadio();
+    // WebKit can retain currentSrc after load(). Check the actual resource.
+    await until(()=>note.paused&&released&&!note.firstElementChild,'Key player did not release its source');
+    URL.revokeObjectURL=revoke;
+    sameRadio();
+    check(audio.currentTime>before+.5&&probe.plays===5,'Radio stalled or restarted after the key');
     $('play').click();
     // FileReader is absent in this profile. Use bounded chunks to avoid
     // exceeding the call stack with a long recording.
-    const bytes=new Uint8Array(await first.arrayBuffer());
-    let binary='';
-    for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-    check(audio.paused&&files.size===2,'Final pause');
-    const summary=JSON.stringify({profile:'restricted',tracks:files.size,plays:probe.plays,aborts,bytes:first.size});
-    return {summary,data:btoa(binary)};
+    const base64=async blob=>{
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      return btoa(binary);
+    };
+    const data=await base64(first), preview=await base64(clip);
+    check(audio.paused&&files.size===tracks+1,'Final pause');
+    const summary=JSON.stringify({profile:'restricted',tracks,plays:probe.plays,aborts,bytes:first.size});
+    return {summary,data,preview};
     """
 
     private static let transition = """
@@ -435,20 +471,34 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert(heading.parentElement.tagName==='MAIN' && heading.contains($('play')) &&
       JSON.stringify(station())===savedStation, 'Same controls and position after cinema');
     $('scenes').click();
-    await until(()=>document.querySelectorAll('#gallery img.loaded').length===6, 'Offline scene gallery');
+    const cameras=['orbits','galaxy','planet','aurora','nursery','ocean','horizon','rise'];
+    await until(()=>document.querySelectorAll('#gallery img.loaded').length===cameras.length, 'Offline scene gallery');
+    assert([...$('scene-list').children].every((b,i)=>b.id==='scene-'+cameras[i] &&
+      b.querySelector('img').naturalWidth===510), 'Ordered offline previews');
     $('scene-calm').click();
     $('scene-galaxy').click();
     assert($('field').dataset.scene==='galaxy' && $('bodies').hidden, 'Galaxy flight');
     await new Promise(resolve=>setTimeout(resolve,130));
-    for (const name of ['planet','aurora','horizon','rise','orbits']) {
+    for (const name of [...cameras.slice(2),'orbits']) {
       $('compact-scenes').click();
       assert($('field').dataset.scene===name, 'Next camera '+name);
+      let frozen;
       if(name==='planet'){
         const label=$('world-name').textContent;
         $('world-next').click();
         assert($('world-name').textContent!==label, 'Change planet');
       }
+      if(name==='nursery'||name==='ocean'){
+        await until(()=>$('field').getAttribute('aria-busy')==='false', 'Full scene '+name);
+        if(name==='nursery')assert(OrbitaNursery.loaded && await OrbitaNursery.ready, 'Decoded nursery');
+        const c=document.createElement('canvas').getContext('2d');
+        c.drawImage($('sky'),0,0,96,60);
+        assert(new Set(c.getImageData(0,0,96,60).data).size>30, 'Visible '+name);
+        frozen=$('sky').toDataURL();
+      }
       await new Promise(resolve=>setTimeout(resolve,210));
+      if(frozen)assert(frozen===$('sky').toDataURL() && JSON.stringify(station())===savedStation,
+        'Stationary camera and paused radio in '+name);
     }
     assert(!$('bodies').hidden && JSON.stringify(station())===savedStation, 'Preserved paused station');
     checkOutput();
@@ -473,7 +523,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · Night Line, earlier albums, radio, ratings, cinema, six scenes, seek, cover, twenty voices, eight ensembles, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · Night Line, earlier albums, radio, ratings, cinema, eight scenes, seek, cover, twenty voices, eight ensembles, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     // Decode the exact M4A used by the DOM player without opening an output device.
@@ -569,13 +619,16 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
             switch result {
             case .success(let value):
                 if self.restricted {
-                    guard let result = value as? [String:String], let summary = result["summary"], let data = result["data"] else {
+                    guard let result = value as? [String:String], let summary = result["summary"],
+                          let data = result["data"], let preview = result["preview"] else {
                         self.finish("Missing radio AAC result")
                     }
                     do {
                         let peak = try self.decodedPeak(data)
                         guard peak.isFinite, peak > 0.01 else { self.finish("Silent radio AAC") }
-                        self.finish("WebKit · \(summary) · decoded AAC peak \(peak)", status: 0)
+                        let key = try self.decodedPeak(preview)
+                        guard key.isFinite, key > 0.001 else { self.finish("Silent key AAC") }
+                        self.finish("WebKit · \(summary) · decoded AAC peaks · radio \(peak) · key \(key)", status: 0)
                     } catch { self.fail(error) }
                 }
                 guard let text = value as? String, !text.isEmpty else {

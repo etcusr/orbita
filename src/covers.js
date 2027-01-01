@@ -1,6 +1,6 @@
 /* Painted on demand, in a 512-unit square. The same score produces the same
    composition in the queue and in system player artwork. */
-(function(root) {
+(function covers(root,print) {
   'use strict';
   const SIZE = 512, PI = Math.PI, TAU = 2 * PI;
   const clamp = x => Math.min(1, Math.max(0, x));
@@ -2773,8 +2773,7 @@
   function finishStation(p) {
     if(!p.c.drawImage) return p.finish();
     if(!grainPlate) {
-      grainPlate=document.createElement('canvas');
-      grainPlate.width=grainPlate.height=256;
+      grainPlate=square(256);
       const c=grainPlate.getContext('2d',{willReadFrequently:true});
       const img=c.createImageData(256,256);
       for(let y=0,i=0;y<256;y++)for(let x=0;x<256;x++,i++) {
@@ -2838,8 +2837,7 @@
     let far=p;
     const detail=p.n>224?176:128;
     if(p.n>detail&&c.drawImage) {
-      const buffer=document.createElement('canvas');
-      buffer.width=buffer.height=detail;
+      const buffer=square(detail);
       far=new Painting(buffer,0);
       far.rand=rand;
       far.salt=p.salt;
@@ -2990,17 +2988,46 @@
     }
   }
 
+  const small=224;
+  function square(size) {
+    if(!print)return new OffscreenCanvas(size,size);
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=size;
+    return canvas;
+  }
+
+  function paint(score,size) {
+    const buffer=square(size),name=title(score);
+    const cover=hasSeed(score)?{paint:broadcast,seed:seedOf(name)}:catalog.get(name);
+    const p=new Painting(buffer,cover?.seed??seedOf(name));
+    const draw=arranged(score,name)?cover.arranged:cover?.paint;
+    (draw || generated)(p,score);
+    if(hasSeed(score)) finishStation(p);
+    else p.finish();
+    return {buffer,mirror:p.mirror};
+  }
+
+  // The worker needs only the radio seed. The printed album sheet stays
+  // outside the function copied to the worker, as does the listener's score.
+  if(!print){
+    root.onmessage=({data:seed})=>{
+      const {buffer,mirror}=paint({seed},small);
+      const image=buffer.getContext('2d').getImageData(0,0,small,small);
+      root.postMessage({image,mirror},[image.data.buffer]);
+    };
+    return;
+  }
 
   // Print the original covers once at build time for lists and the compact
   // player. Work out the slots by stable track ID, not by translated name.
   // Large artwork, the PNG download and all broadcasts are still painted.
   const cards=new Map(),pending=new WeakMap();
-  const ids=/* print order */[];
+  const {ids}=print;
   let sheet;
   if(ids.length) {
     for(const [i,id] of ids.entries())cards.set(key(root.OrbitaRadio.find(id).score),i);
     sheet=new Image();
-    sheet.src='/* small print */';
+    sheet.src=print.sheet;
   }
   function thumbnail(canvas,score,updated) {
     const i=cards.get(key(score));
@@ -3033,33 +3060,74 @@
   // surfaces. Selection changes and player refreshes then cost one blit.
   const cache=new Map();
   let pixels=0;
-  function draw(canvas,score,compact=canvas.width<=224,updated) {
+  function remember(slot,entry) {
+    if(cache.has(slot))cache.delete(slot);
+    else pixels+=entry.buffer.width**2;
+    cache.set(slot,entry);
+    while(pixels>3*1024*1024) {
+      const oldest=cache.keys().next().value;
+      pixels-=cache.get(oldest).buffer.width**2;
+      cache.delete(oldest);
+    }
+  }
+
+  // Keep one speculative job at most. A normal draw always wins, even
+  // when the user skips twice before the worker sends the first result.
+  let job,unavailable=false;
+  function cancel() {
+    if(!job)return;
+    const {worker,timer,url}=job;
+    job=null;
+    clearTimeout(timer);
+    if(worker){
+      worker.onmessage=worker.onerror=worker.onmessageerror=null;
+      worker.terminate();
+    }
+    if(url)URL.revokeObjectURL(url);
+  }
+  function warm(score) {
+    const slot=hasSeed(score)?small+'_'+key(score):null;
+    if(job?.slot===slot)return true;
+    cancel();
+    if(!slot)return false;
+    if(cache.has(slot))return true;
+    if(unavailable||typeof Worker!=='function'||typeof OffscreenCanvas!=='function')return false;
+    const task=job={slot};
+    const fail=event=>{
+      event?.preventDefault?.();
+      if(job!==task)return;
+      unavailable=true;
+      cancel();
+    };
+    try {
+      const source='('+covers+')(self);';
+      task.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+      const worker=task.worker=new Worker(task.url);
+      worker.onerror=worker.onmessageerror=fail;
+      worker.onmessage=({data})=>{
+        if(job!==task)return;
+        try {
+          if(data?.image?.width!==small||data.image.height!==small)return fail();
+          const buffer=square(small);
+          buffer.getContext('2d',{willReadFrequently:true}).putImageData(data.image,0,0);
+          remember(slot,{buffer,mirror:data.mirror});
+          cancel();
+        } catch {fail();}
+      };
+      task.timer=setTimeout(fail,6000);
+      worker.postMessage(score.seed);
+      return true;
+    } catch {fail();return false;}
+  }
+
+  function draw(canvas,score,compact=canvas.width<=small,updated) {
     pending.delete(canvas);
     if(compact&&sheet&&thumbnail(canvas,score,updated))return canvas;
-    const name=title(score);
-    const size=canvas.width<=96?128:compact?224:512;
+    const size=canvas.width<=96?128:compact?small:512;
     const slot=size+'_'+key(score);
-    let entry=cache.get(slot);
-    if(entry) {
-      cache.delete(slot);
-    } else {
-      const buffer=document.createElement('canvas');
-      buffer.width=buffer.height=size;
-      const cover=hasSeed(score)?{paint:broadcast,seed:seedOf(name)}:catalog.get(name);
-      const p=new Painting(buffer,cover?.seed??seedOf(name));
-      const paint=arranged(score,name)?cover.arranged:cover?.paint;
-      (paint || generated)(p,score);
-      if(hasSeed(score)) finishStation(p);
-      else p.finish();
-      entry={buffer,mirror:p.mirror};
-      pixels+=size*size;
-      while(pixels>3*1024*1024) {
-        const oldest=cache.keys().next().value;
-        pixels-=cache.get(oldest).buffer.width**2;
-        cache.delete(oldest);
-      }
-    }
-    cache.set(slot,entry);
+    if(job?.slot===slot)cancel();
+    const entry=cache.get(slot)||paint(score,size);
+    remember(slot,entry);
     const c=canvas.getContext('2d');
     c.save();
     c.setTransform(entry.mirror?-1:1,0,0,1,entry.mirror?canvas.width:0,0);
@@ -3072,5 +3140,5 @@
     return canvas;
   }
 
-  root.OrbitaCovers={draw,key};
-})(window);
+  root.OrbitaCovers={draw,key,warm};
+})(window,{ids:/* print order */[],sheet:'/* small print */'});

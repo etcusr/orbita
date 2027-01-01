@@ -4,12 +4,14 @@
   const $=id=>document.getElementById(id);
   const names=OrbitaScene.names;
   const titles={orbits:'Орбиты',galaxy:'Полёт сквозь галактику',planet:'Крупный план',aurora:'Полярное сияние',
-    horizon:'Горизонт событий',rise:'Обсерватория'};
+    nursery:'Звёздные ясли',ocean:'Океан двух лун',horizon:'Горизонт событий',rise:'Обсерватория'};
   const captions={
     orbits:'Меняйте ритм на орбитах и двигайте планеты.',
     galaxy:'Направляйте полёт мышью или пальцем. Нажмите на звёзды, чтобы сыграть ноту.',
     planet:'Поверните планету пальцем. Клавиши 1–8 выбирают другие планеты.',
     aurora:'Ведите пальцем по небу. Каждая партия подсвечивает свою часть сияния.',
+    nursery:'Направляйте полёт между столпами пыли. Каждая клавиша зажигает свою группу молодых звёзд.',
+    ocean:'Ведите пальцем над волнами. От каждой ноты по воде расходятся световые круги.',
     horizon:'Наклоняйте диск чёрной дыры движением вверх и вниз. Каждая клавиша зажигает своё кольцо.',
     rise:'Проведите пальцем над ледником. Играйте на клавишах, чтобы направлять лучи обсерватории к звёздам.'
   };
@@ -72,7 +74,8 @@
       if (!this.link(true)) this.update();
     }
     link(instant) {
-      const match=/^#(orbits|galaxy|planet|aurora|horizon|rise)(?:=([1-8]))?$/.exec(location.hash);
+      const route=/^#([a-z]+)(?:=([1-8]))?$/.exec(location.hash);
+      const match=route&&OrbitaScene.valid(route[1])?route:null;
       const url=new URL(location.href);
       const key=url.searchParams.get('scene');
       const mode=url.searchParams.get('auto');

@@ -192,6 +192,7 @@
     if (echo.active) echo.replay();
     else play();
   });
+  const preview=OrbitaAudio.supported?null:new OrbitaPreview(()=>player.state());
   const keys=new OrbitaKeys($('pads'),{
     layout:read('keyboard',0), hit:perform, release:()=>roll.commitStep(),
     point(id) {
@@ -374,6 +375,7 @@
     invalidate();
   }
   function play() {
+    preview?.stop();
     if (roll.entering) roll.stepMode(false);
     const pause=clock.pending||clock.playing;
     if (!pause&&!$('sound-recovery').hidden) {audio.reset();hideSoundError();}
@@ -427,6 +429,7 @@
   }
   function listen(i,autostart) {
     if (!radio.items[i]) return;
+    preview?.stop();
     hideSoundError();
     if (sounds.active) {sounds.discard();dialog.close();}
     stopRecording();
@@ -460,15 +463,22 @@
     if (!p || (!force && (p.muted||!p.volume))) return;
     const ev=S.note(score,p,n?.beat??clock.beat,undefined,n);
     try {
-      await audio.unlock();
-      audio.play(ev);
+      if(preview) {
+        if(!await preview.play(ev,score.space/100,volume/100))return;
+      } else {
+        await audio.unlock();
+        audio.play(ev);
+      }
       if (!roll.zoomed) sky.flash(p.id,live,performance.now(),ev);
       keys.flash(p.id,live);
       if (dialog.open && $('mapped')) {
         const row=$('mapped').children[score.planets.indexOf(p)]?.firstChild;
         if (row && !sky.motion.matches) row.animate([{background:'#f3ca8d40'},{background:'transparent'}],{duration:280});
       }
-    } catch(err) { soundError(err); }
+    } catch(err) {
+      if(preview)notify('Не удалось воспроизвести ноту');
+      else soundError(err);
+    }
   }
   function perform(p) {
     if (!p) return;
@@ -572,6 +582,7 @@
     label($('echo-volume'),$('mute').getAttribute('aria-label'),$('mute').title);
     audio.volume(v/100);
     clock.setVolume(v/100);
+    preview?.setVolume(v/100);
     write('volume',v);
     if (echo.active) paintEcho();
   }
@@ -1419,6 +1430,7 @@
     }
   });
   window.addEventListener('pagehide',()=>{
+    preview?.stop();
     if (echo.active) echo.stop(false);
     if (sounds.active) {sounds.finish();dialog.close();}
     clock.pause();
@@ -1428,6 +1440,7 @@
     // Audio continues on the media clock. A hidden scene has no frames
     // to catch up on, even when a track changes while the phone is locked.
     if (document.hidden) {
+      preview?.stop();
       if(raf)cancelAnimationFrame(raf);
       raf=0;
       camera.stats?.pause();

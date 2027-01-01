@@ -3,7 +3,7 @@ import struct
 import sys
 from playwright.sync_api import sync_playwright, expect
 from browser import ROOT, ERRORS, NETWORK
-from worlds import scene
+from worlds import gallery, painted, scene
 from touch_audio import until
 
 SIZES = dict(wide=(1920,1080), tall=(1080,1920), square=(1440,1440))
@@ -120,7 +120,7 @@ def shutter(p,kind):
 
 def rapid(p):
     p.keyboard.press('c')
-    expect(p.locator('#gallery img.loaded')).to_have_count(6)
+    gallery(p)
     check_bounds(p,'#gallery button')
     p.click('#scene-photo')
     p.evaluate("""()=>{
@@ -158,10 +158,12 @@ if __name__=='__main__':
     gpu=['--use-angle=metal','--enable-gpu'] if sys.platform=='darwin' else []
     with sync_playwright() as pw:
         with pw.chromium.launch(args=args+gpu) as b:
-            for name in ['horizon','rise','planet','orbits','galaxy','aurora']:
-                en=name in ['rise','galaxy','orbits']
+            for name in ['horizon','rise','planet','orbits','galaxy','aurora','nursery','ocean']:
+                en=name in ['rise','galaxy','orbits','nursery']
                 size=(390,844) if en else (1280,720)
                 p=visit(b,name,size,en)
+                if name in ['nursery','ocean']:
+                    painted(p,name)
                 shutter(p,'tall' if en else 'wide')
                 scene(p,name)
                 p.context.close()

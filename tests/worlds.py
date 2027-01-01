@@ -9,6 +9,19 @@ import radio_transition as radio
 
 RU=(ROOT/'index.html').as_uri()
 EN=(ROOT/'en'/'index.html').as_uri()
+SCENES=['orbits','galaxy','planet','aurora','nursery','ocean','horizon','rise']
+
+
+def gallery(p):
+    expect(p.locator('#gallery img.loaded')).to_have_count(len(SCENES))
+    assert p.evaluate("OrbitaScene.names")==SCENES
+    assert p.locator('#scene-list button').evaluate_all("bs=>bs.map(b=>b.id.slice(6))")==SCENES
+    assert p.locator('#gallery img').evaluate_all("""images=>
+        new Set(images.map(i=>i.src)).size===images.length &&
+        images.every(i=>i.naturalWidth===510&&i.naturalHeight===300&&i.src.startsWith('data:image/'))""")
+    en=p.evaluate("document.documentElement.lang==='en'")
+    expect(p.locator('#scene-nursery span')).to_have_text('Stellar Nursery' if en else 'Звёздные ясли')
+    expect(p.locator('#scene-ocean span')).to_have_text('Sea of Two Moons' if en else 'Океан двух лун')
 
 
 def camera(p):
@@ -25,6 +38,19 @@ def scene(p,name):
         expect(p.locator('#world-zoom')).to_be_visible()
 
 
+def painted(p,name):
+    # A gallery poster can already be visible during the first decode.
+    expect(p.locator('#field')).to_have_attribute('data-scene',name)
+    expect(p.locator('#field')).to_have_attribute('aria-busy','false')
+    if name=='nursery':
+        assert p.evaluate('OrbitaNursery.loaded && OrbitaNursery.ready')
+    assert p.locator('#sky').evaluate("""sky=>{
+        const c=document.createElement('canvas').getContext('2d');
+        c.drawImage(sky,0,0,96,60);
+        return new Set(c.getImageData(0,0,96,60).data).size>30;
+    }"""),name
+
+
 def listen(p):
     playback(p,True)
     p.click('#play')
@@ -33,12 +59,17 @@ def listen(p):
     before=queue(p)
     p.keyboard.press('c')
     expect(p.locator('#scene-orbits')).to_be_focused()
-    expect(p.locator('#gallery img.loaded')).to_have_count(6)
-    assert p.evaluate("[...document.querySelectorAll('#gallery img')].every(i=>i.naturalWidth===510&&i.src.startsWith('data:image/'))")
+    gallery(p)
     p.keyboard.press('ArrowRight')
     expect(p.locator('#scene-galaxy')).to_be_focused()
     p.keyboard.press('ArrowDown')
+    expect(p.locator('#scene-ocean')).to_be_focused()
+    p.keyboard.press('ArrowLeft')
+    expect(p.locator('#scene-nursery')).to_be_focused()
+    p.keyboard.press('ArrowRight')
+    p.keyboard.press('ArrowRight')
     expect(p.locator('#scene-horizon')).to_be_focused()
+    p.keyboard.press('ArrowLeft')
     p.keyboard.press('ArrowUp')
     expect(p.locator('#scene-galaxy')).to_be_focused()
     p.select_option('#scene-speed','1.5')
@@ -79,12 +110,16 @@ def listen(p):
     p.keyboard.press('ArrowRight')
     scene(p,'aurora')
     playback(p,False)
-    for name in ['horizon','rise','orbits']:
+    paused=queue(p)
+    for name in ['nursery','ocean','horizon','rise','orbits']:
         p.keyboard.press('x')
         scene(p,name)
-    for name in ['rise','horizon','aurora']:
+        playback(p,False)
+    for name in ['rise','horizon','ocean','nursery','aurora']:
         p.keyboard.press('Shift+x')
         scene(p,name)
+        playback(p,False)
+    assert queue(p)==paused
     p.click('#scenes')
     p.check('#scene-calm')
     expect(p.locator('#scene-auto')).to_be_disabled()
@@ -109,29 +144,44 @@ def listen(p):
 def movie(p):
     # Rendering must be independent of the order in which the user sought
     # to the samples, including the frame following a dissolve.
-    result=p.evaluate("""async()=>{
+    result=p.evaluate("""async names=>{
       const make=()=>Object.assign(document.createElement('canvas'),{width:1280,height:720});
       const piece=OrbitaNight[0].score,seconds=15;
       const events=OrbitaScore.events(piece,0,seconds*piece.bpm/60).map(e=>({...e,time:e.beat*60/piece.bpm}));
       const output=[];
-      for(const scene of ['galaxy','planet','aurora','horizon','rise','tour']){
+      for(const scene of [...names.slice(1),'tour']){
         const canvas=make();
-        if(['aurora','horizon'].includes(scene)){canvas.width=720;canvas.height=1280;}
+        if(['aurora','nursery','horizon'].includes(scene)){canvas.width=720;canvas.height=1280;}
         const view=await OrbitaMovie.create({piece,canvas,events,seconds,titled:false,tour:scene==='tour',
           camera:{scene,planet:4}});
         const c=canvas.getContext('2d');
         const read=t=>{view.draw(t);return c.getImageData(0,0,canvas.width,canvas.height).data};
         const diff=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=40) n+=Math.abs(a[i]-b[i])>3;return n};
-        const a=read(2.2),b=read(5),d=read(8),e=read(12.5);
-        const again=read(5);
-        output.push([scene,diff(a,b),diff(b,d),diff(d,e),diff(b,again)]);
-        view.dispose();
+        const visited=new Set(),draw=OrbitaScene.prototype.draw;
+        OrbitaScene.prototype.draw=function(...args){
+          if(this.actions.renderSize)visited.add(this.scene);
+          return draw.apply(this,args);
+        };
+        try {
+          const a=read(2.2),b=read(5),d=read(8),e=read(12.5);
+          const again=read(5);
+          output.push([scene,diff(a,b),diff(b,d),diff(d,e),diff(b,again)]);
+          if(scene==='tour') {
+            visited.clear();
+            for(let i=0;i<names.length;i++)view.draw((i+.5)*seconds/names.length);
+          }
+          const expected=scene==='tour'?names:[scene];
+          if([...visited].join()!==expected.join())throw Error('Unexpected '+scene+' itinerary: '+[...visited]);
+        } finally {
+          OrbitaScene.prototype.draw=draw;
+          view.dispose();
+        }
       }
       return output;
-    }""")
+    }""",SCENES)
     for item in result:
         assert min(item[1:-1])>250 and item[-1]<10,item
-    print('Reversible wide, vertical and six-scene movie rendering passed',result,flush=True)
+    print('Reversible wide, vertical and eight-scene movie rendering passed',result,flush=True)
     p.click('#export')
     p.click('[data-type=video]')
     if p.locator('#film-poster').is_visible():
@@ -142,6 +192,25 @@ def movie(p):
         expect(p.locator('#download')).to_be_enabled(timeout=12000)
         assert p.locator('#film-preview').evaluate('c=>[c.width,c.height]')==[720,1280]
     p.keyboard.press('Escape')
+
+
+def postcard(p,folder,name,draft):
+    detail=camera(p)
+    letter=export(p,'html',folder,'Astra')
+    with p.context.new_page() as card:
+        card.on('pageerror',lambda e:ERRORS.append(str(e)))
+        card.on('request',lambda r:NETWORK.append(r.url) if r.url.startswith(('http:', 'https:')) else None)
+        card.goto(letter.as_uri())
+        obj=card.evaluate('JSON.parse(document.getElementById("letter").textContent)')
+        assert obj['effect']=='trails' and obj['score']==draft['score']
+        assert obj['view']==dict(overhead=False,nebula=True,**{k:v for k,v in detail.items() if k!='automatic'})
+        expect(card.locator('#bodies')).to_be_hidden()
+        painted(card,name)
+        card.click('#listen-card')
+        expect(card.locator('#play-label')).to_have_text('Пауза')
+        card.keyboard.press('2')
+        card.click('#listen-card')
+    assert state(p)==draft
 
 
 def studio(b,folder):
@@ -161,25 +230,15 @@ def studio(b,folder):
         p.click('#lights')
         p.click('[data-effect=trails]')
         p.keyboard.press('Escape')
-        detail=camera(p)
-        letter=export(p,'html',folder,'Astra')
-        card=ctx.new_page()
-        card.on('pageerror',lambda e:ERRORS.append(str(e)))
-        card.goto(letter.as_uri())
-        obj=card.evaluate('JSON.parse(document.getElementById("letter").textContent)')
-        assert obj['effect']=='trails' and obj['score']==draft['score']
-        assert obj['view']==dict(overhead=False,nebula=True,**{k:v for k,v in detail.items() if k!='automatic'})
-        expect(card.locator('#field')).to_have_attribute('data-scene','planet')
-        expect(card.locator('#bodies')).to_be_hidden()
-        card.click('#listen-card')
-        expect(card.locator('#play-label')).to_have_text('Пауза')
-        card.keyboard.press('2')
-        card.click('#listen-card')
-        card.close()
-        assert state(p)==draft
-        print('Rotation, wheel, private draft and playable postcard with the exact camera passed',flush=True)
+        postcard(p,folder,'planet',draft)
         movie(p)
         assert state(p)==draft
+        for name in ['nursery','ocean']:
+            p.keyboard.press('c')
+            p.click('#scene-'+name)
+            scene(p,name)
+            postcard(p,folder,name,draft)
+        print('Rotation, wheel, private draft and three playable postcards with the exact camera passed',flush=True)
 
 
 def touch(b):
@@ -191,6 +250,7 @@ def touch(b):
         scene(p,'galaxy')
         assert queue(p)['source']=='wave'
         p.tap('#scenes')
+        gallery(p)
         expect(p.locator('#scene-calm')).to_be_disabled()
         expect(p.locator('#scene-calm')).to_be_checked()
         expect(p.locator('#scene-auto')).to_be_disabled()
@@ -199,14 +259,15 @@ def touch(b):
         scene(p,'aurora')
         frame(p)
         # With reduced motion on, even a running radio has a still landscape.
-        for name in ['aurora','rise','horizon']:
+        for name in ['aurora','nursery','ocean','rise','horizon']:
             if name!='aurora':
                 p.goto(EN+'#'+name)
                 scene(p,name)
                 frame(p)
             # Compare the completed landscape, after the one-time handoff
             # from the small gallery image supplied at a direct link.
-            expect(p.locator('#field')).to_have_attribute('aria-busy','false')
+            painted(p,name)
+            expect(p.locator('#play')).to_have_attribute('aria-label','Pause')
             pixels=p.evaluate("document.getElementById('sky').toDataURL()")
             p.wait_for_timeout(240)
             assert p.evaluate("document.getElementById('sky').toDataURL()")==pixels

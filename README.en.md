@@ -1,6 +1,6 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.10
+# Orbita 4.11
 
 Eight planets play as they cross bright points on their orbits. Play along on the keys beneath the sky or press **1–8**. There are 20 instruments and 22 original pieces. Rate a piece and the radio will write new music influenced by your choices.
 
@@ -14,7 +14,8 @@ Eight planets play as they cross bright points on their orbits. Play along on th
 | **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** | [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches) |
 | **[Start Radio](https://etcusr.github.io/orbita/en/#radio)** | [Ratings and recommendations](#radio) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) |
 | **[Catch a comet](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&comet=1#night)** | [Watch the flight with sound · 17 s](https://etcusr.github.io/orbita/examples/comet.mp4) |
-| **[Start at the black hole](https://etcusr.github.io/orbita/en/?scene=horizon&auto=music#classic)** | [Sunrise at the observatory](https://etcusr.github.io/orbita/en/#rise) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all six scenes with sound · 38 s](https://etcusr.github.io/orbita/examples/horizon.mp4) |
+| **[Sea of Two Moons with Rising Tide](https://etcusr.github.io/orbita/en/?scene=ocean&auto=off&flight=1#track=tides)** | [Fly through the Stellar Nursery with Radio](https://etcusr.github.io/orbita/en/?scene=nursery&auto=off&flight=1#radio) · [Watch all eight scenes with sound · 38 s](https://etcusr.github.io/orbita/examples/passage.mp4) |
+| **[Start at the black hole](https://etcusr.github.io/orbita/en/?scene=horizon&auto=music#classic)** | [Sunrise at the observatory](https://etcusr.github.io/orbita/en/#rise) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) |
 
 On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If playback doesn’t start automatically, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
 
@@ -23,6 +24,8 @@ The controls next to the cover let you skip, pause, scrub, adjust the volume and
 **On iPhone**, open the [album](https://etcusr.github.io/orbita/en/?audio=player#night) or [radio](https://etcusr.github.io/orbita/en/?audio=player#radio) in Safari and tap **Unmute**. Once the music starts, you can switch apps or lock your screen. Leave the tab open. The iOS lock screen shows the track title and controls for pause, resume, previous and next. Orbita stops drawing the sky while the tab is hidden. Use your phone’s volume buttons. No microphone access is needed.
 
 **Background play** in the queue (**Q**) is on by default in Safari. The browser streams albums as M4A. For radio and personal pieces, Orbita creates a WAV on your device. If Safari can’t play WAV but has an AAC encoder, Orbita creates an M4A instead. The first piece can take a few seconds. The player prepares the next one in advance. If playback fails, tap **▶** on the browser controls that appear or open the recording separately.
+
+In browsers without Web Audio, the keys play one short note at a time. The note takes a fraction of a second to prepare. The main piece keeps playing.
 
 Tap **▶** once to play consecutive chapters of the same album. If a stalled download leaves the playhead stuck for about nine seconds while the tab is visible, Orbita tries to resume from the same position using audio made on your device.
 
@@ -38,9 +41,9 @@ Choose **Scenes → Cinema**, press **V** or tap the four corners to fill the wi
 
 When supported, **Keep screen on** in the expanded player lasts for one cinema session. Pausing or hiding the tab releases the screen. A device running low on battery may decline the request.
 
-### The six views
+### Eight views of the sky
 
-[![Orbits, a flight through the galaxy, the rings of Atlas, northern lights, a black hole and the observatory](examples/scenes.png)](https://etcusr.github.io/orbita/examples/horizon.mp4)
+[![Orbits, a flight through the galaxy, the rings of Atlas, northern lights, the Stellar Nursery, the Sea of Two Moons, a black hole and the observatory](examples/scenes.png)](https://etcusr.github.io/orbita/examples/passage.mp4)
 
 During playback the camera follows the musical phrases. [Fly through the galaxy with Radio](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music#radio). A gold line on the **Scenes** button tracks progress to the next view. **X** changes the view immediately and **V** hides the controls.
 
@@ -50,6 +53,8 @@ Press **C** or open **Scenes** above the keys. The default setting, **To music**
 - In the [galaxy](https://etcusr.github.io/orbita/en/#galaxy), steer with a mouse or finger and fly between clouds of glowing gas. The nearest filaments sweep past the camera while the spiral arms stay in the distance. Tap the sky to play. From left to right, the sky follows the keys below it.
 - In the [planet close-up](https://etcusr.github.io/orbita/en/#planet=5), a moon of Atlas briefly eclipses the star. Drag sideways to spin the globe or vertically to move the light. Look for cities on the night side of [Mira](https://etcusr.github.io/orbita/en/#planet=4). Keys **1–8** switch planets and play their notes. Use **[** and **]** to switch silently.
 - In [Northern Lights](https://etcusr.github.io/orbita/en/?scene=aurora&auto=off#track=rime), four curtains of light fold over a fjord. Individual notes send green and violet rays through the sky and across the rippling water. Drag along the shore or pinch to zoom in on the village.
+- In the [Stellar Nursery](https://etcusr.github.io/orbita/en/#nursery), steer between pillars of dust. Sweep across the keys from left to right to light up eight clusters of young stars.
+- On the [Sea of Two Moons](https://etcusr.github.io/orbita/en/#ocean), watch the sailboat and the twin paths of moonlight. Tap the water to play a note. Each sends a ring of light across the waves.
 - At the [event horizon](https://etcusr.github.io/orbita/en/#horizon), light from the far side of the disc bends around the black hole. Drag vertically to tilt the disc. Play a chord and watch several rings light up together.
 - At the [observatory](https://etcusr.github.io/orbita/en/#rise) the sun rises over a glacier. Each key aims a beam at a different star. Drag along the mountains to change the view.
 
@@ -63,9 +68,9 @@ On phones, **Auto** uses a single GPU pass for the light and spin of all eight p
 
 Press **U** or choose **Scenes → Snapshot** to capture the view without controls or labels. The music keeps playing as you reframe the same instant for a [1920 × 1080 desktop](https://etcusr.github.io/orbita/examples/horizon.png), a [1080 × 1920 phone](https://etcusr.github.io/orbita/examples/observatory.png) or a 1440 × 1440 square. **Screen** uses the proportions of your display, including the space behind the browser controls. Large displays are capped at 3.53 megapixels and 3200 pixels on the long side. Download the PNG or touch and hold the picture on your phone.
 
-Three 1206 × 2622 phone wallpapers show [the aurora over the fjord](https://etcusr.github.io/orbita/examples/aurora.png), [the flight to Mira](https://etcusr.github.io/orbita/examples/galaxy.png) and [the rings of Atlas](https://etcusr.github.io/orbita/examples/atlas.png).
+Five 1206 × 2622 phone wallpapers show [the Stellar Nursery](https://etcusr.github.io/orbita/examples/nursery.png), [the Sea of Two Moons](https://etcusr.github.io/orbita/examples/ocean.png), [the aurora over the fjord](https://etcusr.github.io/orbita/examples/aurora.png), [the flight to Mira](https://etcusr.github.io/orbita/examples/galaxy.png) and [the rings of Atlas](https://etcusr.github.io/orbita/examples/atlas.png).
 
-Postcards and videos keep the selected view. Choose **Export → Video → All scenes** for a short film with transitions on the beat. The [new film](https://etcusr.github.io/orbita/examples/horizon.mp4) uses the final twelve bars of Cassiopeia. In the [earlier film](https://etcusr.github.io/orbita/examples/voyage.mp4), four scenes follow the closing bars of Night Line.
+Postcards and videos keep the selected view. Choose **Export → Video → All scenes** for a short film with transitions on the beat. The [eight-scene film](https://etcusr.github.io/orbita/examples/passage.mp4) and the [six-scene version](https://etcusr.github.io/orbita/examples/horizon.mp4) use the final twelve bars of Cassiopeia. In the [earlier film](https://etcusr.github.io/orbita/examples/voyage.mp4), four scenes follow the closing bars of Night Line.
 
 ### The comet
 
@@ -357,19 +362,19 @@ python3 -B scripts/scenes.py --video
 - **Browser tests** use Python Playwright and Chromium in fresh offline profiles. They check autoplay, the queue, language switching, draft recovery, keyboard and touch input, the editor, Echo, file transfers and video decoding where the codecs are available. `tests/expression.py` checks individual note edits. Run `npm run check` for the build, Node tests and Chromium tests together.
 - **Full playback** is a separate real-time test in `tests/playthrough.py`. It compares every scheduled Web Audio onset in Night Line against the score through the return to track one. Pass `--program classic` for Classics, `--program all` for Archive, `--program album` for Before Dawn or `--program windows` for Blue Windows. Add `--english` for the English edition or `--public` to compare the published build with the local file.
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
-- `npm run test:webkit -- --restricted` tests radio in an isolated WebKit view without Web Audio or WAV on a Mac with AAC support. It switches tracks via Media Session, pauses immediately after a seek and checks the decoded M4A for a signal. Append `en/index.html` to test the English build. This leaves system settings unchanged.
+- `npm run test:webkit -- --restricted` tests radio in an isolated WebKit view without Web Audio or WAV on a Mac with AAC support. It switches tracks via Media Session, pauses immediately after a seek and plays a note over the radio. It decodes both M4A files and checks them for a signal. Append `en/index.html` to test the English build. This leaves system settings unchanged.
 - Run `npm run test:webkit -- --frames` to play Night Line from a local WAV file in a muted WebKit view on a Mac. The 402 × 637 viewport reports a pixel ratio of 3. The test measures intervals between draws during the 8.1 seconds leading up to Orbits and the first 1.9 seconds from the cut. Timings are in milliseconds, playback position in seconds. Pass a local HTML path after `--frames` to compare builds. Performance and playback policies on a physical iPhone can differ.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
-- Use `--cinema` with `tests/autoflight.py` for one minute through all six views with touch input. The same option in `tests/frames.py` measures the sky with the controls folded away.
+- Use `--cinema` with `tests/autoflight.py` for 77 seconds through all eight views with touch input. The same option in `tests/frames.py` measures the sky with the controls folded away.
 - `tests/flight.py` checks the same controls in the sky and the studio at 16 window sizes. It simulates an optional screen wake lock. `tests/awake.test.js` checks that closing cinema or pausing releases even a late reply.
 - `tests/frames.py` measures frame intervals and JavaScript time on the same passage of Night Line. Pass several HTML paths to compare builds. Use `--audio player` for the native player with a locally generated recording or `--audio live` for live synthesis. Sampling starts after the scene loads and the preview fades away. The default viewport is 390 × 844. Timings reflect the machine running the test.
 - Run `python3 -B tests/frames.py --jitless --profile -s orbits -w 402 -H 637 -d 3` to test Chromium on the host without just-in-time compilation. Add `--cpu` to disable hardware graphics acceleration as well.
 - Run `python3 -B tests/frames.py --transition --cinema -s rise -t 2` to measure the automatic cut from Observatory to Orbits. The `cut` field reports the longest frame intervals before and after the switch in milliseconds. The second measurement includes the switch itself and the next two seconds. Add `--desktop -w 1512 -H 930 -d 2` for a desktop window with mouse input.
-- Run `python3 -B tests/playthrough.py --cinema --program classic --jitless` to play all 10 minutes and 38 seconds of Classics in cinema mode. It checks the notes through the return to the opening chord, verifies all six views and reports frame intervals longer than 35 ms by scene and transition.
+- Run `python3 -B tests/playthrough.py --cinema --program classic --jitless` to play all 10 minutes and 38 seconds of Classics in cinema mode. It checks the notes through the return to the opening chord, verifies all eight views and reports frame intervals longer than 35 ms by scene and transition.
 - `python3 -B scripts/scenes.py --materials assets` generates the small planets, sun and asteroids. Run the same script with `--sleeves assets` for album covers or `--backdrop assets` for the WebP copy of the star field. Run `npm run build` after refreshing the assets.
-- Run `python3 -B scripts/scenes.py --wallpapers` to create the three phone wallpapers. Run `python3 -B scripts/scenes.py --nebula assets` to rebuild the density map for the emission nebula.
-- `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Use `--video` for the 38-second film, `--screen` for both player screenshots and `--cinema` to capture the opening credits. Run `python3 -B scripts/scenes.py --limb assets` to regenerate the planetary night side from `scripts/limb.mjs`. The default destination is `.scratch/scenes`.
+- Run `python3 -B scripts/scenes.py --wallpapers` to create the five phone wallpapers. Run `python3 -B scripts/scenes.py --nebula assets` to rebuild the density map for the emission nebula.
+- `scripts/scenes.py` renders eight WebP previews for `assets/scenes` and an illustration for the README. Use `--video` for the 38-second film, `--screen` for both player screenshots and `--cinema` to capture the opening credits. Run `python3 -B scripts/scenes.py --limb assets` to regenerate the planetary night side from `scripts/limb.mjs`. The default destination is `.scratch/scenes`.
 
 ### Render the albums
 
@@ -389,11 +394,12 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/radio.js` manages track order and duration. `src/listening.js` connects the queue to the player and system media controls. `src/covers.js` draws the cover art.
 - `src/score.js` turns orbits and recorded notes into events. For an initial offset **s**, period **p** and elapsed beats **b**, a planet’s position in turns is `((s + b) mod p) / p`. Musical timing determines the scale and periods.
 - `src/transport.js` schedules notes against the Web Audio clock. The canvas reads the same clock, so a dropped frame leaves the tempo intact.
-- `src/media.js` keeps animation in sync with Safari’s media player. `tests/audio_worker.py` checks playback and track changes while the player prepares audio. `tests/media.py` checks album chapters, radio without Web Audio, network failure and recovery after a system pause. `tests/player_edges.py` checks chapter changes after a manual start, preservation of mute and a stalled download after seeking.
-- `src/director.js` picks phrase boundaries from tempo, metre, accents and instruments entering and leaving the arrangement. `tests/autoflight.py` checks one continuous minute in each player. Add `--public` to test the published website.
+- `src/media.js` keeps animation in sync with Safari’s media player. `tests/audio_worker.py` checks playback and track changes while the player prepares audio. `tests/media.py` checks album chapters, radio without Web Audio, network failure and recovery after a system pause. `tests/player_edges.py` checks chapter changes after a manual start, mute, a pause at a chapter boundary and a stalled background download after seeking.
+- `src/director.js` picks phrase boundaries from tempo, metre, accents and instruments entering and leaving the arrangement. `tests/autoflight.py` checks 77 seconds of continuous playback in each player. Add `--public` to test the published website.
 - `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates eight instruments including the eight-piece drum kit. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and eight ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
 - `src/worlds.js` handles camera motion and transitions. `src/scene.js`, `src/galaxy.js`, `src/portrait.js`, `src/aurora.js` and `src/rise.js` draw the orbits, galaxy, planets, northern lights and observatory. WebGL views have a Canvas 2D fallback.
+- `src/nursery.js` and `src/ocean.js` draw the dust pillars, young stars and moonlit ocean. To rebuild their textures, run `python3 -B scripts/scenes.py --nursery assets` and `python3 -B scripts/ocean.py`, then `npm run build`.
 - `src/comet.js` cues the flight. `src/answer.js` writes the reply and `src/guest.js` draws the tail and constellation. See `tests/answer.test.js` and `tests/comet.py`. Run `python3 -B scripts/comet.py` to make the vertical film, or add `--review` to check the frames and soundtrack.
 - `src/fjord.js` draws the mountains and shore. `src/boreal.js` and `src/ice.js` render the aurora and the water. `src/scenery.js` prepares the next view in a worker. `tests/polar.py` and `tests/screen.py` check cold starts, motion, note response and wallpapers.
 - `src/horizon.js` calculates light paths near a non-spinning black hole. Colour and brightness respond to the music. `tests/horizon.test.js` checks the paths and the response of the rings to each note. `tests/snapshots.py` compares downloaded PNGs after changing formats during playback.

@@ -218,7 +218,7 @@
       this.job=entry;
       try {
         const {track}=entry, {score,beats}=track, speed=score.bpm/60;
-        const notes=S.events(score,0,beats);
+        const notes=track.preview?[track.preview]:S.events(score,0,beats);
         const events=(this.live?OrbitaAudio.missing(notes):notes).map(n=>({...n,time:n.beat/speed}));
         const rooms=this.live&&OrbitaAudio.cold;
         if(this.live&&!rooms){
@@ -271,7 +271,10 @@
 
   class Player extends OrbitaTransport {
     static apple=apple;
+    static Queue=AudioQueue;
     static recording=recording;
+    static localFile=localFile;
+    static needsAAC=needsAAC;
     constructor(engine,onState,onError,options) {
       super(engine,onState,onError);
       this.options=options;
@@ -307,22 +310,44 @@
           // Pause notifications from an earlier src can arrive after play().
           const m=this.media;
           if(!m||!el.paused||el.ended||el.error)return;
-          if(this.playing&&this.seconds>=m.seconds-.001)this.advance();
-          else {
-            // A pause during load can reject play() with AbortError. Retire
-            // this attempt before its rejection can restart another player.
-            const early=this.interruptedAtStart;
-            this.pending=false;
-            this.pause();
-            this.options.paused?.();
-            if(early)this.onError({player:true,early});
-          }
+          // A pause during load can reject play() with AbortError. Retire
+          // this attempt before its rejection can restart another player.
+          const early=this.interruptedAtStart;
+          this.pending=false;
+          this.pause();
+          this.options.paused?.();
+          if(early)this.onError({player:true,early});
         };
         el.onended=()=>{if(this.media&&el.ended)this.advance();};
         el.ontimeupdate=()=>this.media&&this.advance();
         el.onloadedmetadata=()=>this.position();
+        el.onwaiting=el.onstalled=()=>this.watchRange();
+        el.addEventListener('playing',()=>this.unwatchRange());
+        document.addEventListener('visibilitychange',()=>{
+          if(document.hidden)this.watchRange();
+          else this.unwatchRange();
+        });
       }
       return this.element;
+    }
+    // Hidden tabs do not draw frames. Only arm a timeout on evidence of
+    // a buffering stall. Normal album playback needs no background timer.
+    watchRange() {
+      const m=this.media,el=this.element;
+      if(!m||m.stall||!this.playing||!document.hidden||m.local||
+          m.url?.startsWith('blob:')||el.paused||el.readyState>=3)return;
+      const at=el.currentTime;
+      m.stall=setTimeout(()=>{
+        m.stall=null;
+        if(this.media!==m||!this.playing||el.paused||!document.hidden||el.readyState>=3)return;
+        if(el.currentTime!==at)this.watchRange();
+        else m.timeout();
+      },waitLimit);
+    }
+    unwatchRange() {
+      if(!this.media?.stall)return;
+      clearTimeout(this.media.stall);
+      this.media.stall=null;
     }
     // Let Safari's own controls issue a trusted play action when both
     // scripted paths were refused. On success the same element drives the
@@ -503,12 +528,12 @@
       }
       return this.start();
     }
-    async start(direct=null){
+    async start(direct=null,continuation=null){
       const el=this.device();
       const track=this.options.current(),score=this.score;
       const seconds=track.beats/this.rate;
       const events=S.events(score,0,track.beats).map(n=>({...n,time:n.beat/this.rate}));
-      const m=this.media={track,seconds,events,index:0,offset:0};
+      const m=this.media={track,seconds,events,index:0,offset:0,sought:!!continuation};
       this.pending=true;
       const fail=err=>{
         if(this.media!==m)return;
@@ -517,8 +542,9 @@
         const format=local&&this.cached?.type!=='audio/mp4'?'WAV':'M4A';
         this.failures.push(format+' '+(code?'E'+code:err?.name||'Error'));
         if(this.failures.length>2)this.failures.shift();
+        const recover=(!direct||this.playing)&&!local&&m.url&&err?.name!=='NotAllowedError';
         this.halt();
-        if(!direct&&!local&&err?.name!=='NotAllowedError'&&m.url&&!document.hidden) {
+        if(recover) {
           this.localOnly=true;
           return this.start();
         }
@@ -530,7 +556,7 @@
         try {
           if(navigator.audioSession) navigator.audioSession.type='playback';
         } catch {}
-        const source=direct||this.file(track,events,seconds);
+        const source=direct||continuation||this.file(track,events,seconds);
         m.url=source.url;
         m.offset=source.offset;
         if(!this.cached?.url||m.url!==this.cached.url)this.drop();
@@ -582,6 +608,7 @@
         if(el.paused&&!el.ended)return el.onpause();
         this.pending=false;
         this.playing=true;
+        if(document.hidden)this.watchRange();
         this.failures=[];
         this.engine.onReady?.();
         this.onState();
@@ -590,6 +617,7 @@
     halt(continuous=false) {
       const m=this.media;
       if(!m)return;
+      this.unwatchRange();
       this.baseSeconds=this.seconds;
       this.baseBeat=this.baseSeconds*this.rate;
       this.cursor=this.baseBeat;
@@ -605,22 +633,25 @@
       if(this.buffering)this.startTime=Math.max(this.startTime,this.engine.now());
       this.buffering=null;
       if(!this.media)return super.pause();
-      this.halt();
+      // The OS may pause just after a chapter boundary, before timeupdate.
+      // Preserve the actual new chapter without issuing another play().
+      if(!this.advance(undefined,true))this.halt();
       this.onState();
     }
-    advance(now) {
+    advance(now,pausing=false) {
       if(this.buffering)return false;
       const m=this.media;
       if(!m)return super.advance(now);
       if(!this.playing||this.advancing||!this.plan)return false;
       const el=this.element;
+      if(!pausing&&el.paused&&!el.ended)return false;
       if(!el.ended&&this.seconds<m.seconds-.0005)return false;
       const plan=this.plan;
       const next=this.options.file?.(plan.next);
       const end=m.offset+m.seconds;
       const continuous=next&&next.url===m.url&&Math.abs(next.offset-end)<.01&&!el.ended;
       const drift=continuous?Math.max(0,el.currentTime-end):0;
-      this.halt(continuous);
+      this.halt(!pausing&&continuous);
       this.plan=null;
       this.advancing=true;
       this.score=plan.score;
@@ -630,7 +661,11 @@
       this.engine.space(this.score.space/100);
       try {plan.onAdvance?.(plan.next);}
       finally {this.advancing=false;}
-      this.play();
+      if(!pausing) {
+        // The next chapter can be buffered even after the phone goes offline.
+        if(continuous)this.start(null,next);
+        else this.play();
+      }
       return true;
     }
     sync(score,restart=false) {
@@ -657,7 +692,10 @@
       if(transfer)this.halt();
       super.sequence(beats,next,onAdvance);
       this.prepare();
-      if(transfer)super.play();
+      if(transfer){
+        if(OrbitaAudio.supported)super.play();
+        else this.onState();
+      }
     }
     seek(beat) {
       if(!Number.isFinite(beat))return;
@@ -666,11 +704,13 @@
         const wait=(this.pending||this.playing)&&this.waitFor(beat/this.rate);
         return this.retime(()=>super.seek(beat),wait);
       }
+      this.unwatchRange();
       this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
       this.media.sought=true;
       this.media.index=0;
       this.media.positioned=false;
       this.position();
+      this.watchRange();
     }
     pump() {if(!this.media&&!this.buffering)super.pump();}
     reserve() {if(!this.media)super.reserve();}

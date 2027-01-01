@@ -4,7 +4,7 @@
   'use strict';
   const {clamp}=OrbitaScore;
   const types={galaxy:OrbitaGalaxy,planet:OrbitaPortrait,aurora:OrbitaAurora,
-    horizon:OrbitaHorizon,rise:OrbitaRise};
+    nursery:OrbitaNursery,ocean:OrbitaOcean,horizon:OrbitaHorizon,rise:OrbitaRise};
   const names=['orbits',...Object.keys(types)];
   const base=()=>({x:0,y:0,spin:0,zoom:1});
   const valid=(n,lo,hi,fallback=0)=>Number.isFinite(n)?clamp(n,lo,hi):fallback;
@@ -15,6 +15,7 @@
     static names=names;
     static valid=name=>names.includes(name);
     static renderer=name=>new types[name]();
+    static preload=name=>types[name]?.ready;
     constructor(container,actions) {
       super(container,actions);
       this.scene='orbits';
@@ -68,7 +69,7 @@
       return this.renderers.get(name);
     }
     density(name,w,h) {
-      const cap=name==='rise'?1480000:['aurora','horizon'].includes(name)?1850000:2820000;
+      const cap=name==='rise'?1480000:['aurora','nursery','ocean','horizon'].includes(name)?1850000:2820000;
       return this.actions.renderSize?1:Math.min(2,window.devicePixelRatio||1,Math.sqrt(cap/(w*h)));
     }
     prepareOrbits() {
@@ -93,6 +94,20 @@
       this.orbitsPrimed=true;
     }
     prepare(name) {
+      // Reuse a single decoder for live views, postcards and stills.
+      // Keep the previous frame visible during a cold load, even on pause.
+      const View=types[name];
+      if(View?.loaded===false) {
+        if(this.decoding!==View) {
+          this.decoding=View;
+          View.ready.then(()=>{
+            if(this.decoding!==View)return;
+            this.decoding=null;
+            if(this.scene===name){this.still=null;this.actions.invalidate();}
+          });
+        }
+        return true;
+      }
       if(!this.scenery||!this.w||!this.h)return false;
       if(name!==this.scene&&this.scenery.job&&this.scenery.job.view===this.renderers.get(this.scene))return false;
       if(name==='orbits'&&this.alternate)this.prepareOrbits();
@@ -107,7 +122,7 @@
       // The gallery shows Atlas. Avoid briefly showing rings when a
       // direct link selects a different world.
       if(this.scene==='planet'&&this.planet!==4)return null;
-      return this.scenery.poster(this.scene);
+      return this.scenery?.poster(this.scene);
     }
     graphics(mode) {
       this.quality.choose(mode);
@@ -120,7 +135,7 @@
     }
     layout() {
       this.cold=true;
-      this.busy(!!types[this.scene]?.factory);
+      this.busy(!!types[this.scene]?.factory||types[this.scene]?.loaded===false);
       this.tier=this.actions.renderSize?0:this.quality.level(this.scene);
       this.detail=[1,.72,.44][this.tier];
       this.quality.restart();
@@ -347,6 +362,7 @@
           entering:!!this.fade||opening,...this.viewpoint()});
         if(ready===false) {
           c.restore();
+          this.still=null;
           if(this.fade)this.blend(now,true);
           else this.actions.invalidate();
           return;
@@ -510,6 +526,7 @@
       });
     }
     dispose() {
+      this.decoding=null;
       this.scenery?.cancel();
       this.debris.dispose();
       this.ready?.();

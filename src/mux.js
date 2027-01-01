@@ -22,6 +22,20 @@
   const box = (type, ...parts) => join(u32(8 + size(parts)), text(type), ...parts);
   const full = (type, flags, ...parts) => box(type, u32(flags), ...parts);
   const table = (type, ...rows) => full(type, 0, u32(rows.length), ...rows);
+  // A radio piece has thousands of AAC packets. Write both index columns
+  // in place, without a separate allocation and spread for every packet.
+  function sampleIndex(samples, offsets, base) {
+    const sizes = new DataView(new ArrayBuffer(samples.length * 4));
+    const starts = new DataView(new ArrayBuffer(samples.length * 4));
+    for (let i = 0; i < samples.length; i++) {
+      sizes.setUint32(4 * i, samples[i].data.length);
+      starts.setUint32(4 * i, offsets[i] + base);
+    }
+    return [
+      full('stsz', 0, u32(0), u32(samples.length), new Uint8Array(sizes.buffer)),
+      full('stco', 0, u32(samples.length), new Uint8Array(starts.buffer))
+    ];
+  }
   const matrix = join(u32(65536), zeros(12), u32(65536), zeros(12), u32(1 << 30));
   const movieScale = 90000;
   const sampleHeader = join(zeros(6), u16(1));
@@ -82,8 +96,7 @@
       table('stts', ...times),
       ...extras,
       table('stsc', join(u32(1), u32(1), u32(1))),
-      full('stsz', 0, u32(0), u32(count), ...samples.map(x => u32(x.data.length))),
-      table('stco', ...offsets.map(offset => u32(base + offset))));
+      ...sampleIndex(samples, offsets, base));
     return box('trak', tkhd, edts, box('mdia', mdhd, hdlr, box('minf', mediaHeader, dinf, stbl)));
   }
 
@@ -98,11 +111,11 @@
     }
     tracks.push({ id: 2, description: mp4a(rate, bitrate), samples: audio, offsets: [],
       scale: rate, step: 1024, trim: priming });
-    const order = tracks.flatMap(t => t.samples.map(({ data }, i) => ({
+    const order = video ? tracks.flatMap(t => t.samples.map(({ data }, i) => ({
       data, track: t, time: (i * t.step - t.trim) / t.scale
-    }))).sort((a, b) => a.time - b.time);
+    }))).sort((a, b) => a.time - b.time) : audio;
     let offset = 0;
-    for (const { data, track } of order) {
+    for (const { data, track = tracks[0] } of order) {
       track.offsets.push(offset);
       offset += data.length;
     }
