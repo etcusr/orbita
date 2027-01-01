@@ -4,21 +4,23 @@
 (function(root){
   'use strict';
   const tile=160, tau=2*Math.PI;
-  // Decoding an HTML image when it first lands on the canvas can block
-  // a transition. A Blob lets the decoder do its work asynchronously.
+  // Let the browser use its asynchronous image decoder before retaining
+  // a resident surface for reuse across visits.
   async function texture(src){
-    if(root.createImageBitmap&&Uint8Array.fromBase64){
-      try {
-        const bytes=Uint8Array.fromBase64(src.slice(src.indexOf(',')+1));
-        return await root.createImageBitmap(new Blob([bytes],{type:'image/webp'}));
-      } catch { /* The regular image path also works in older WebKit. */ }
-    }
-    return new Promise(resolve=>{
-      const img=new Image();
+    const img=new Image();
+    img.decoding='async';
+    const loaded=new Promise(resolve=>{
       img.onload=()=>resolve(img);
       img.onerror=()=>resolve(null);
-      img.src=src;
     });
+    img.src=src;
+    if(root.createImageBitmap&&img.decode){
+      try {
+        await img.decode();
+        return await root.createImageBitmap(img);
+      } catch { /* Older engines can still draw the image. */ }
+    }
+    return loaded;
   }
   // An absent sheet is still loading. Only a failed load uses the full
   // software renderer on small displays.
@@ -140,7 +142,7 @@
       if(gl.isContextLost())return null;
       if(!location){
         if(parallel&&!gl.getProgramParameter(p,parallel.COMPLETION_STATUS_KHR)&&performance.now()<until){
-          if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;refresh();});}
+          if(refresh&&!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;refresh();});}
           return null;
         }
         if(!gl.getProgramParameter(p,gl.LINK_STATUS)){
@@ -162,6 +164,7 @@
           [1,3,5].map(i=>parseInt(b.accent.slice(i,i+2),16)/255)));
         location=gl.getUniformLocation(p,'sunlight[0]');
       }
+      if(!lights)return null;
       gl.uniform3fv(location,lights);
       gl.drawArrays(gl.TRIANGLES,0,3);
       return canvas;
@@ -169,10 +172,14 @@
   }
 
   let gpu,copy,bodies;
+  // Start compiling first. A later preparation frame can upload the map
+  // without drawing planets or requesting a repaint of the current scene.
   function warm(){
-    if(gpu!==undefined||!bodies)return;
-    try {gpu=renderer(bodies);}
-    catch(error){gpu=null;console.warn('Using the miniature sheet',error);}
+    if(!bodies)return;
+    try {
+      if(gpu===undefined)gpu=renderer(bodies);
+      else if(gpu&&image)gpu(null);
+    } catch (error){gpu=null;console.warn('Using the miniature sheet',error);}
   }
   const lights=new Float32Array(24);
   const close=()=>root.matchMedia?.('(pointer:coarse)').matches||root.innerWidth<=830;

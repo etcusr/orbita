@@ -82,6 +82,7 @@
         this.debris.prepare(this);
         if(performance.now()>=until)return;
         OrbitaNebula.prime(true);
+        if(performance.now()>=until)return;
       }
       if(small)OrbitaMiniatures.warm();
       if(!OrbitaSun.prime(small,until))return;

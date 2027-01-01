@@ -22,7 +22,7 @@ PROBE=r"""async fallback => {
     ctx.drawImage=draw;
     assert(rim?.width===2688 && rim.height===960,'missing horizon');
     assert(M.image.width===1024 && M.image.height===1536,'missing miniature sheet');
-    if(fallback||!window.createImageBitmap||!Uint8Array.fromBase64)
+    if(fallback||!window.createImageBitmap||!HTMLImageElement.prototype.decode)
         assert(rim instanceof Image && M.image instanceof Image,'image fallback');
     else
         assert(rim instanceof ImageBitmap && M.image instanceof ImageBitmap,'decoded textures');
@@ -150,16 +150,66 @@ RELIEF = r"""async () => {
     return {worlds:seen.size,installs,uploads,targets};
 }"""
 
+def preflight(browser):
+    """Warm the two map rows before any orbit can put them on screen."""
+    with browser.new_context(offline=True,has_touch=True,is_mobile=True,device_scale_factor=3,
+                             viewport=dict(width=402,height=637)) as c:
+        p=c.new_page()
+        p.on('pageerror',lambda e:ERRORS.append(str(e)))
+        p.goto((ROOT/'index.html').as_uri()+'?scene=rise&auto=off&audio=player#night')
+        result=p.evaluate("""async ()=>{
+          if(document.querySelector('#field').dataset.scene!=='rise')throw Error('unexpected scene');
+          const M=OrbitaMiniatures;
+          if(!await M.ready)throw Error('missing material sheet');
+          let gl,requested=false,uploads=0,draws=0;
+          const proto=HTMLCanvasElement.prototype,original=proto.getContext;
+          proto.getContext=function(...args){
+            const ctx=original.apply(this,args);
+            if(args[0]==='webgl2'&&this.width===640&&this.height===320){
+              requested=true;
+              if(!ctx)return ctx;
+              gl=ctx;
+              const upload=gl.texImage2D,draw=gl.drawArrays;
+              gl.texImage2D=function(...v){
+                const src=v.at(-1);
+                if(src.width!==1024||src.height!==256)throw Error('unexpected upload');
+                uploads++;
+                return upload.apply(this,v);
+              };
+              gl.drawArrays=function(...v){draws++;return draw.apply(this,v)};
+            }
+            return ctx;
+          };
+          try {
+            M.warm();
+            if(!requested)throw Error('missing preflight');
+            if(!gl||gl.isContextLost())return 'software';
+            const deadline=performance.now()+2400;
+            while(!uploads&&performance.now()<deadline){
+              await new Promise(resolve=>requestAnimationFrame(resolve));
+              M.warm();
+            }
+            M.warm();
+            if(uploads!==1||draws!==0)throw Error('preflight '+[uploads,draws]);
+            const points=Array.from({length:8},(_,id)=>({p:{id},x:70,y:50}));
+            M.frame({cx:120,cy:50,actions:{invalidate(){}}},points,1.9);
+            M.warm();
+            if(uploads!==1||draws!==1||gl.getError())throw Error('first frame '+[uploads,draws]);
+            return 'one upload before first draw';
+          } finally {proto.getContext=original;}
+        }""")
+        print('Miniature preflight',result,flush=True)
+
 def exercise(browser,lang,mode):
     with browser.new_context(offline=True,has_touch=True,is_mobile=True,device_scale_factor=3,
                              viewport=dict(width=402,height=637)) as c:
         if mode=='fallback':
             if lang:
-                c.add_init_script('Uint8Array.fromBase64=undefined;')
+                c.add_init_script('HTMLImageElement.prototype.decode=undefined;')
             else:
                 c.add_init_script("""{
                     const decode=window.createImageBitmap;
-                    window.createImageBitmap=(image,...args)=>image instanceof Blob
+                    window.createImageBitmap=(image,...args)=>[1024,2688].includes(image.width)
                       ?Promise.reject(Error('No bitmap decoder')):decode(image,...args);
                 }""")
         p=open_test(c,(ROOT/lang/'index.html').as_uri()+'?auto=off&audio=player#night')
@@ -180,6 +230,7 @@ if __name__=='__main__':
     with sync_playwright() as pw:
         for mode,extra in [('accelerated',gpu),('fallback',['--disable-webgl','--js-flags=--jitless'])]:
             with pw.chromium.launch(args=args+extra) as b:
+                if mode=='accelerated':preflight(b)
                 for edition in ['', 'en']:
                     exercise(b,edition,mode)
     assert not ERRORS and not NETWORK,(ERRORS,NETWORK)

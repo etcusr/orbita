@@ -5,6 +5,8 @@ import WebKit
 
 @MainActor
 final class LocalCheck: NSObject, WKNavigationDelegate {
+    // Optional single-file benchmark: --frames [path/to/index.html]
+    private let benchmark = CommandLine.arguments.dropFirst().first == "--frames"
     private var web: WKWebView?
     private var postcard = false
     // A detached WKWebView interrupts a real AudioContext before its first
@@ -49,6 +51,67 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
       };
       probe.silent = AudioNode.prototype.connect === quiet;
     })();
+    """
+
+    // The local phone-sized benchmark uses a real (silenced) WAV player.
+    // WebKit runs on the Mac. The viewport and reported DPR only affect layout.
+    private static let mobileSetup = """
+    (() => {
+      Object.defineProperty(window, 'devicePixelRatio', {configurable:true, get:()=>3});
+      const p=HTMLMediaElement.prototype, play=p.play;
+      const mute=Object.getOwnPropertyDescriptor(p,'muted');
+      Object.defineProperty(p,'muted',{...mute,set(){mute.set.call(this,true)}});
+      probe.plays=0;
+      p.play=function(...args) {
+        this.defaultMuted=this.muted=true;
+        if(!this.muted || this.src && !this.src.startsWith('blob:'))throw Error('Expected silent local media');
+        probe.plays++;
+        return play.apply(this,args);
+      };
+    })();
+    """
+
+    private static let transition = """
+    const $ = id => document.getElementById(id);
+    if(!probe.silent || innerWidth!==402 || innerHeight!==637 || document.hidden)
+      throw Error('Expected a visible phone-sized document with silent output');
+    const scene=OrbitaScene.prototype,draw=scene.draw,frames=[];
+    let previous=0;
+    scene.draw=function(...args) {
+      const now=performance.now(),dt=now-previous;
+      previous=now;
+      const result=draw.apply(this,args);
+      if(dt>0)frames.push({name:this.scene,time:now,gap:dt,work:performance.now()-now});
+      return result;
+    };
+    const deadline=performance.now()+32000;
+    $('listen-start').click();
+    while(($('orbita-media')?.currentTime||0)<12.85) {
+      if(performance.now()>deadline || probe.faults.length || !$('sound-recovery').hidden)
+        throw Error('Playback stopped '+probe.faults.join(' '));
+      await new Promise(resolve=>setTimeout(resolve,21));
+    }
+    const audio=$('orbita-media');
+    if(probe.plays!==1 || audio.paused || !audio.muted || !audio.currentSrc.startsWith('blob:') ||
+       probe.faults.length || $('film-cover').getAttribute('aria-expanded')!=='false')
+      throw Error('Unexpected player or controls '+probe.faults.join(' '));
+    const at=frames.findIndex(x=>x.name==='orbits');
+    if(at<1 || frames[at-1].name!=='rise')throw Error('Missing transition');
+    const cut=frames[at].time;
+    const summarize=rows=>{
+      const gaps=rows.map(x=>x.gap).sort((a,b)=>a-b);
+      return {frames:rows.length,p95:gaps[Math.floor((gaps.length-1)*.95)],worst:gaps.at(-1),
+              longestDraw:Math.max(...rows.map(x=>x.work))};
+    };
+    const before=frames.slice(0,at).filter(x=>x.time>cut-8100);
+    const after=frames.slice(at).filter(x=>x.time<cut+1900);
+    if(!before.length || !after.length || before[0].time>cut-7600 || after.at(-1).time<cut+1600)
+      throw Error('Incomplete frame sample');
+    const data={build:location.pathname.split('/').pop(),seconds:audio.currentTime,plays:probe.plays,
+                sheet:OrbitaMiniatures.image.constructor.name,before:summarize(before),
+                arrival:summarize(after),firstDraw:frames[at].work};
+    $('play').click();
+    return JSON.stringify(data);
     """
 
     private static let common = """
@@ -302,9 +365,13 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     func check(card: String? = nil) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        if benchmark {
+            config.mediaTypesRequiringUserActionForPlayback = []
+            host.setContentSize(NSSize(width:402, height:637))
+        }
         config.userContentController.addUserScript(WKUserScript(
-            source: Self.setup, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let view = WKWebView(frame: NSRect(x:0, y:0, width:1280, height:800), configuration: config)
+            source: Self.setup + (benchmark ? Self.mobileSetup : ""), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let view = WKWebView(frame: NSRect(origin: .zero, size: host.frame.size), configuration: config)
         web?.navigationDelegate = nil
         web = view
         host.contentView = view
@@ -313,6 +380,17 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
         postcard = card != nil
         if let card {
             view.loadHTMLString(card, baseURL: nil)
+        } else if benchmark {
+            let path = CommandLine.arguments.dropFirst(2).first ?? "index.html"
+            let file = URL(fileURLWithPath: path).standardizedFileURL
+            guard file.pathExtension.lowercased() == "html",
+                  var parts = URLComponents(url: file, resolvingAgainstBaseURL: false) else {
+                finish("Expected a local HTML build")
+            }
+            parts.query = "scene=rise&auto=quick&flight=1&audio=player"
+            parts.fragment = "night"
+            view.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
+            view.loadFileURL(parts.url!, allowingReadAccessTo: file)
         } else {
             let file = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("index.html")
             view.loadFileURL(file, allowingReadAccessTo: file)
@@ -340,14 +418,14 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ view: WKWebView) { finish("WebKit process exited") }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        let script = Self.common + "\n" + (postcard ? Self.letter : Self.instrument)
+        let script = benchmark ? Self.transition : Self.common + "\n" + (postcard ? Self.letter : Self.instrument)
         view.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let value):
                 guard let text = value as? String, !text.isEmpty else {
                     self.finish("Missing result")
                 }
-                if self.postcard {
+                if self.benchmark || self.postcard {
                     self.finish(text, status: 0)
                 }
                 self.check(card: text)
