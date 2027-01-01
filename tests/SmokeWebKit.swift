@@ -232,6 +232,28 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     check(note.paused&&audio.currentSrc===current&&station().index===2&&session.playbackState==='playing'&&
       session.metadata?.title===title&&probe.plays===8,'Echo replaced the radio');
     $('play').click();
+
+    // The device can already be playing while the original play promise
+    // is still in flight. OS Pause must hold the actual decoder position.
+    const resumeFrom=audio.currentTime, replay=audio.play.bind(audio);
+    let deliver;
+    audio.play=()=>{
+      delete audio.play;
+      return replay().then(()=>new Promise(done=>deliver=done));
+    };
+    actions.play();
+    await until(()=>deliver&&busy()&&audio.currentTime>resumeFrom+.4,'Delayed resume stalled');
+    actions.pause();
+    const stop=audio.currentTime;
+    deliver();
+    await wait(100);
+    check(audio.paused&&!busy()&&station().paused&&session.playbackState==='paused'&&
+      Math.abs(probe.position.position-stop)<.1,'OS pause lost the playing position');
+    actions.play();
+    await until(()=>!busy()&&!audio.paused&&!audio.seeking,'Late play blocked resume');
+    check(audio.currentTime>stop-.1&&audio.currentTime<stop+1,'Resume rewound the recording');
+    actions.pause();
+
     // FileReader is absent in this profile. Use bounded chunks to avoid
     // exceeding the call stack with a long recording.
     const base64=async blob=>{

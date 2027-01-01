@@ -396,7 +396,6 @@
           // A pause during load can reject play() with AbortError. Retire
           // this attempt before its rejection can restart another player.
           const early=this.interruptedAtStart;
-          this.pending=false;
           this.pause();
           this.options.paused?.();
           if(early)this.onError({player:true,early});
@@ -744,6 +743,10 @@
       if(this.buffering)this.startTime=Math.max(this.startTime,this.engine.now());
       this.buffering=null;
       if(!this.media)return super.pause();
+      // Both an OS action and the element's own pause event can precede
+      // fulfilment of play(). Save a running decoder's position, keeping
+      // the requested anchor while the file is opening or seeking.
+      if(this.media.positioned&&!this.element.seeking)this.pending=false;
       // The OS may pause just after a chapter boundary, before timeupdate.
       // Preserve the actual new chapter without issuing another play().
       if(!this.advance(undefined,true))this.halt();

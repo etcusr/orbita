@@ -89,6 +89,50 @@ def lock_controls(ctx):
     print('System controls, hidden chapter changes, chapter-relative seek and silent graphics passed',flush=True)
 
 
+def locked_return(ctx, late=False):
+    """At the album wrap, let the lock screen pause the new first chapter."""
+    seen=lock_setup(ctx)
+    p=page(ctx,RU+'#track=tides')
+    p.tap('#listen-start')
+    started(p)
+    until(p,f'{MEDIA}.currentTime>314.3')
+    assert queue(p)['index']==4
+    p.evaluate("""late=>{
+        const el=window.player=document.getElementById('orbita-media');
+        if(!late)return;
+        // The media clock is already ticking but the play promise can
+        // still be outstanding when the OS asks the app to pause.
+        const begin=el.play.bind(el);
+        el.play=()=>{
+            delete el.play;
+            return begin().then(()=>new Promise(done=>window.deliver=done));
+        };
+    }""",late)
+    hide(p)
+    near_end(p,.6)
+    until(p,'navigator.mediaSession.metadata.title==="Ночная линия"')
+    until(p,'player.currentTime>.4 && player.currentTime<5 && !player.paused')
+    if late: until(p,'!!window.deliver')
+    stopped=p.evaluate("""()=>{
+        actions.pause();
+        return [player.currentTime,chapter.position];
+    }""")
+    if late: p.evaluate('deliver()')
+    playback(p,False)
+    saved=queue(p)
+    rate=p.evaluate("OrbitaRadio.find('transit').score.bpm/60")
+    assert saved['paused'] and saved['index']==0,saved
+    assert abs(saved['position']/rate-stopped[0])<.04,(saved,stopped)
+    assert abs(stopped[1]-stopped[0])<.04,stopped
+    p.evaluate('actions.play()')
+    started(p)
+    until(p,'!player.seeking && navigator.mediaSession.playbackState==="playing"')
+    assert p.evaluate("t=>player.currentTime>=t-.04 && player.currentTime<t+2",stopped[0])
+    assert p.evaluate(f"document.hidden && player==={MEDIA} && player.currentSrc.endsWith('night.m4a')")
+    assert set(seen)=={'night.m4a'}
+    print('Lock screen retained the first chapter position at album wrap, late play =',late,stopped,flush=True)
+
+
 def manual_chapters(ctx):
     files(ctx)
     ctx.add_init_script("""(() => {
@@ -441,6 +485,7 @@ if __name__=='__main__':
     with sync_playwright() as pw,pw.chromium.launch(args=args) as browser:
         for run in (lock_controls,manual_chapters,tap_guard,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
                     lambda c:network(c,True),lambda c:network(c,False),hidden_boundary,lost_album,
+                    locked_return,lambda c:locked_return(c,True),
                     lambda c:network(c,False,hidden=True),radio_bridge,radio_editor):
             with browser.new_context(offline=run in (radio_bridge,radio_editor),user_agent=IPHONE,
                     has_touch=True,is_mobile=True,viewport=dict(width=390,height=844)) as ctx:
