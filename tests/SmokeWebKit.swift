@@ -1,12 +1,14 @@
 // Run from the project root using swift -swift-version 6 tests/SmokeWebKit.swift
 // Both the packaged app and its exported postcard run in isolated, invisible views.
+import AVFoundation
 import Cocoa
 import WebKit
 
 @MainActor
 final class LocalCheck: NSObject, WKNavigationDelegate {
-    // Optional single-file benchmark: --frames [path/to/index.html]
+    // Phone-sized tests accept --frames or --restricted followed by an optional build path.
     private let benchmark = CommandLine.arguments.dropFirst().first == "--frames"
+    let restricted = CommandLine.arguments.dropFirst().first == "--restricted"
     private var web: WKWebView?
     private var postcard = false
     // A detached WKWebView interrupts a real AudioContext before its first
@@ -30,6 +32,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
       const probe = window.probe = {faults:[], gates:[], starts:[], notes:[]};
       addEventListener('error', event => probe.faults.push(event.message));
       addEventListener('unhandledrejection', event => probe.faults.push(String(event.reason)));
+      if (typeof AudioNode === 'undefined') return;
       const connect = AudioNode.prototype.connect;
       function quiet(target, ...args) {
         if (this.context instanceof AudioContext && target === this.context.destination) {
@@ -69,6 +72,117 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
         return play.apply(this,args);
       };
     })();
+    """
+
+    // Observe the application's registered OS actions while retaining WebKit's session.
+    private static let sessionSetup = """
+    (() => {
+      const session=window.MediaSession?.prototype;
+      if (!session) return;
+      const register=session.setActionHandler, position=session.setPositionState;
+      probe.actions={};
+      session.setActionHandler=function(name,fn) {
+        register.call(this,name,fn);
+        probe.actions[name]=fn;
+      };
+      session.setPositionState=function(state) {
+        position.call(this,state);
+        probe.position=state;
+      };
+    })();
+    """
+
+    private static let restrictedRadio = """
+    const $=id=>document.getElementById(id);
+    const session=navigator.mediaSession, actions=probe.actions;
+    const station=()=>JSON.parse(localStorage.getItem('orbita.v1.queue'));
+    const busy=()=>$('play').getAttribute('aria-busy')==='true';
+    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const check=(ok,message)=>{
+      if(!ok||probe.faults.length||!$('sound-recovery').hidden)
+        throw Error([message, ...probe.faults, $('sound-details').textContent].join(' · '));
+    };
+    const until=async(test,message)=>{
+      const limit=performance.now()+35000;
+      while(!test()) {
+        check(performance.now()<limit,message);
+        await wait(30);
+      }
+      check(true,message);
+    };
+    const formats=document.createElement('audio');
+    check(!OrbitaAudio.supported&&window.AudioData&&window.AudioEncoder&&
+      !formats.canPlayType('audio/wav')&&formats.canPlayType('audio/mp4; codecs="mp4a.40.2"'),
+      'Expected restricted WebKit with AAC and no Web Audio or WAV');
+    check(session&&actions?.play&&actions.pause&&actions.nexttrack&&actions.seekto,'MediaSession actions');
+    check(station().source==='wave'&&station().index===0&&!probe.plays,'Fresh local radio');
+    new MutationObserver(entries=>{
+      if(!$('sound-recovery').hidden||entries.some(entry=>entry.oldValue===null))probe.faults.push('Sound recovery opened');
+    }).observe($('sound-recovery'),{attributes:true,attributeFilter:['hidden'],attributeOldValue:true});
+
+    // Observe the actual encoder and the Blob installed on the actual player.
+    const encode=OrbitaFilm.radio, makeURL=URL.createObjectURL, encoded=new WeakSet(), files=new Map();
+    let aborts=0, begin;
+    const encoding=new Promise(resolve=>begin=resolve);
+    OrbitaFilm.radio=async(bytes,signal)=>{
+      begin(signal);
+      try {
+        const blob=await encode(bytes,signal);
+        encoded.add(blob);
+        return blob;
+      } catch(error) {
+        if(signal?.aborted&&error.name==='AbortError')aborts++;
+        throw error;
+      }
+    };
+    URL.createObjectURL=blob=>{
+      const url=makeURL.call(URL,blob);
+      if(encoded.has(blob))files.set(url,blob);
+      return url;
+    };
+    $('listen-start').click();
+    const audio=$('orbita-media');
+    check(audio?.muted&&busy()&&probe.plays===1,'Muted pending start');
+    const firstSignal=await Promise.race([encoding,wait(35000)]);
+    check(firstSignal,'First AAC encode');
+    actions.nexttrack();
+    check(firstSignal.aborted&&busy()&&station().index===1,'Cancel first encode');
+    const playing=async(index,previous)=>{
+      await until(()=>!busy()&&!audio.paused&&audio.readyState>=2&&audio.currentSrc!==previous&&audio.currentTime>.25,
+        'Waiting for track '+index+' · '+probe.plays+' plays');
+      const file=files.get(audio.currentSrc);
+      check(file?.type==='audio/mp4'&&audio.muted&&audio===$('orbita-media')&&!audio.error,'Same muted AAC player');
+      check(station().index===index&&!station().paused&&$('play').dataset.output==='media','Radio selection');
+      check(session.playbackState==='playing'&&session.metadata?.title===$('title').textContent&&
+        Math.abs(probe.position.duration-audio.duration)<.1,'MediaSession title, duration and state');
+      const at=audio.currentTime;
+      await until(()=>audio.currentTime>at+.25,'Playback stalled');
+      return file;
+    };
+    const first=await playing(1);
+    check(aborts===1&&probe.plays===2,'Cancellable AAC');
+    const previous=audio.currentSrc;
+    actions.nexttrack();
+    await playing(2,previous);
+    actions.seekto({seekTime:3});
+    check(Math.abs(probe.position.position-3)<.1,'MediaSession position');
+    actions.pause();
+    await wait(300);
+    check(audio.paused&&!busy()&&station().paused&&session.playbackState==='paused'&&
+      Math.abs(audio.currentTime-3)<.15&&probe.plays===3,'Pause without a late restart');
+    const current=audio.currentSrc;
+    actions.play();
+    await until(()=>!busy()&&!audio.paused&&audio.currentTime>3.3,'Resume stalled');
+    check(audio.currentSrc===current&&session.playbackState==='playing'&&probe.plays===4,'Resume same item');
+    $('play').click();
+    // FileReader is absent in this profile. Use bounded chunks to avoid
+    // exceeding the call stack with a long recording.
+    const bytes=new Uint8Array(await first.arrayBuffer());
+    let binary='';
+    for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+    check(audio.paused&&files.size===2,'Final pause');
+    const summary=JSON.stringify({profile:'restricted',tracks:files.size,plays:probe.plays,aborts,bytes:first.size});
+    return {summary,data:btoa(binary)};
     """
 
     private static let transition = """
@@ -362,15 +476,46 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     return 'WebKit · Night Line, earlier albums, radio, ratings, cinema, six scenes, seek, cover, twenty voices, eight ensembles, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
+    // Decode the exact M4A used by the DOM player without opening an output device.
+    private func decodedPeak(_ encoded: String) throws -> Float {
+        guard let data = Data(base64Encoded: encoded), !data.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("orbita-\(UUID()).m4a")
+        try data.write(to: url, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let format = file.processingFormat
+        guard file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatMPEG4AAC,
+              format.sampleRate == 22050, format.channelCount == 2,
+              let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 22050 * 12) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try file.read(into: pcm)
+        guard pcm.frameLength >= 22050, let channels = pcm.floatChannelData else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        var peak: Float = 0
+        for channel in 0..<2 {
+            for frame in 0..<Int(pcm.frameLength) {
+                peak = max(peak, abs(channels[channel][frame]))
+            }
+        }
+        return peak
+    }
+
     func check(card: String? = nil) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        if benchmark {
+        if restricted {
+            guard #available(macOS 13, *) else { finish("--restricted requires macOS 13 or later") }
+            config.defaultWebpagePreferences.isLockdownModeEnabled = true
+        }
+        if benchmark || restricted {
             config.mediaTypesRequiringUserActionForPlayback = []
             host.setContentSize(NSSize(width:402, height:637))
         }
+        let setup = Self.setup + (benchmark || restricted ? Self.mobileSetup : "") + (restricted ? Self.sessionSetup : "")
         config.userContentController.addUserScript(WKUserScript(
-            source: Self.setup + (benchmark ? Self.mobileSetup : ""), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let view = WKWebView(frame: NSRect(origin: .zero, size: host.frame.size), configuration: config)
         web?.navigationDelegate = nil
         web = view
@@ -380,15 +525,15 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
         postcard = card != nil
         if let card {
             view.loadHTMLString(card, baseURL: nil)
-        } else if benchmark {
+        } else if benchmark || restricted {
             let path = CommandLine.arguments.dropFirst(2).first ?? "index.html"
             let file = URL(fileURLWithPath: path).standardizedFileURL
             guard file.pathExtension.lowercased() == "html",
                   var parts = URLComponents(url: file, resolvingAgainstBaseURL: false) else {
                 finish("Expected a local HTML build")
             }
-            parts.query = "scene=rise&auto=quick&flight=1&audio=player"
-            parts.fragment = "night"
+            parts.query = restricted ? nil : "scene=rise&auto=quick&flight=1&audio=player"
+            parts.fragment = restricted ? "radio" : "night"
             view.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
             view.loadFileURL(parts.url!, allowingReadAccessTo: file)
         } else {
@@ -418,10 +563,21 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ view: WKWebView) { finish("WebKit process exited") }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
-        let script = benchmark ? Self.transition : Self.common + "\n" + (postcard ? Self.letter : Self.instrument)
+        let script = restricted ? Self.restrictedRadio :
+            benchmark ? Self.transition : Self.common + "\n" + (postcard ? Self.letter : Self.instrument)
         view.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let value):
+                if self.restricted {
+                    guard let result = value as? [String:String], let summary = result["summary"], let data = result["data"] else {
+                        self.finish("Missing radio AAC result")
+                    }
+                    do {
+                        let peak = try self.decodedPeak(data)
+                        guard peak.isFinite, peak > 0.01 else { self.finish("Silent radio AAC") }
+                        self.finish("WebKit · \(summary) · decoded AAC peak \(peak)", status: 0)
+                    } catch { self.fail(error) }
+                }
                 guard let text = value as? String, !text.isEmpty else {
                     self.finish("Missing result")
                 }
@@ -440,7 +596,7 @@ let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
 let test = LocalCheck()
 test.check()
-DispatchQueue.main.asyncAfter(deadline: .now() + 40) {
+DispatchQueue.main.asyncAfter(deadline: .now() + (test.restricted ? 110 : 40)) {
     test.finish("WebKit time limit exceeded")
 }
 app.run()

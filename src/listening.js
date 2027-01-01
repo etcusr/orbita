@@ -259,12 +259,23 @@
       set('play',()=>{if (ready()&&!this.live) this.play();});
       set('pause',()=>this.pause());
       set('stop',()=>{this.pause();if(ready()) this.seek(0);});
-      set('nexttrack',()=>{if(ready()) this.skip(1);});
-      set('previoustrack',()=>{if(ready()) this.skip(-1);});
       set('seekto',e=>{if(ready()) this.seek(e.seekTime*this.clock.rate);});
-      for (const [direction,by] of [['seekbackward',-1],['seekforward',1]]) {
+      if(!OrbitaPlayer.apple)for (const [direction,by] of [['seekbackward',-1],['seekforward',1]]) {
         set(direction,e=>{if(ready()) this.seek(this.clock.beat+by*(e.seekOffset||10)*this.clock.rate);});
       }
+      const tracks=()=>{
+        set('nexttrack',()=>{if(ready()) this.skip(1);});
+        set('previoustrack',()=>{if(ready()) this.skip(-1);});
+      };
+      tracks();
+      // When Safari acquires Now Playing it can replace the two track
+      // buttons with 10 s jumps. Rebind them once playback really starts.
+      // The scrubber remains independent and uses chapter-relative seekto.
+      if(OrbitaPlayer.apple)document.addEventListener('playing',event=>{
+        if(event.target!==this.clock.element||!this.active())return;
+        tracks();
+        this.metadata();
+      },true);
     }
     metadata(){
       if (!this.session) return;
@@ -353,7 +364,7 @@
             <button id="q-add" class="action" hidden>${icon('plus',17)}В очередь</button>
             <button id="q-draft" class="action" hidden>${icon('edit',16)}К черновику</button>
             <label id="q-auto"><input type="checkbox" id="autoplay">Автозапуск</label>
-            <label id="q-route" hidden><input type="checkbox" id="native-player">Плеер браузера</label>
+            <label id="q-route" hidden title="Плеер браузера и управление с экрана блокировки"><input type="checkbox" id="native-player">Слушать в фоне</label>
             <label class="q-timer">${icon('timer',17)}<select id="q-timer" aria-label="Таймер сна">
               <option value="0">Таймер сна</option>
               <option value="10">10 минут</option><option value="20">20 минут</option>
@@ -426,6 +437,7 @@
       $('q-auto').hidden=apple;
       $('q-route').hidden=!apple;
       $('native-player').checked=this.clock.prefer;
+      $('native-player').disabled=!OrbitaAudio.supported;
       $('native-player').onchange=e=>this.clock.options.switch(e.target.checked);
       $('autoplay').onchange=e=>{
         this.radio.autoplay=e.target.checked;

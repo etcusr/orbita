@@ -8235,11 +8235,10 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
   }
 
   // Catalogue order also sets the draw order around the clouds.
-  const core=65000,outer=17400,distant=core+outer;
+  const core=65000,outer=17400,distant=core+outer,flow=9300,group=449;
   function stars(){
     const rand=random(801915);
     const cloud=()=>rand()+rand()+rand()-1.5;
-    const flow=9300,group=449;
     const data=new Float32Array((distant+flow+8*group)*8);
     let at=0;
     const point=(x,y,z,lum,temp,type,id)=>{
@@ -8906,6 +8905,7 @@ void main(){
   }
   function renderFallback(tiles=canvasTiles()){
     const {points}=tiles,light=lightAtlas();
+    const brightness=new Float64Array(8);
     const orbit={cx:0,cy:0,actions:{invalidate(){}}};
     const sky=bitmap(tiles.sky),red=bitmap(tiles.red),blue=bitmap(tiles.blue);
     const surface=layer(2,2),buffer=surface.getContext('2d',{alpha:false});
@@ -8962,41 +8962,66 @@ void main(){
       out.save();
       out.globalCompositeOperation='lighter';
       const gain=clamp(scale/548,.38,1),voices=s.voices;
-      for(let k=0;k<points.length;k+=8){
-        const group=points[k+6]===3;
-        let x=points[k],y=points[k+1],z=points[k+2];
-        if(!group){
-          z-=t*(points[k+7]<.19?.089:.039);
-          z-=Math.floor(z);
-          if(z<.04)continue;
-          x=(x+dx)/z;y=(y+dy)/z;
-        }
-        const px=mx+scale*(ax*x-ay*y),py=my+scale*(ay*x+ax*y);
-        if(px < -32||py < -32||px>w+32||py>h+32)continue;
-        // Only visible stars can respond to a note. Leave the catalogue
-        // in place so the depth and overlap order stay camera-independent.
-        const id=points[k+5],strike=voices[id*4],tone=voices[id*4+2];
-        let fade=1,m=points[k+3];
-        if(group){
-          if(strike){
-            const ring=(voices[id*4+1]*1.78-z)*6.8;
-            const harmonic=.84+.33*Math.sin(25*points[k+7]+voices[id*4+3]*6.28);
-            m*=1+.26*tone+.43*strike*(.3+1.4*Math.exp(-ring*ring)*harmonic);
-          }else m*=1+.26*tone;
-          if(z===0)m*=id===1||id===2?1.73:1.28;
-        }else{
-          fade=clamp((z-.04)*9)*clamp((1-z)*4.3);
-          m*=(.58+.22/z)*(1+.12*tone+.19*strike);
-        }
-        out.globalAlpha=fade*clamp(m*m)*gain;
+      // The moving stars and open clusters have contiguous ranges. Each
+      // cluster shares one voice, one colour and one pulse per frame.
+      const fast=t*.089,slow=t*.039;
+      for(let j=0;j<8;j++){
+        brightness[j]=1+.12*voices[j*4+2]+.19*voices[j*4];
+      }
+      let lastColor;
+      for(let k=0;k<flow*8;k+=8){
+        let z=points[k+2]-(points[k+7]<.19?fast:slow);
+        z-=Math.floor(z);
+        if(z<.04)continue;
+        const x=(points[k]+dx)/z,y=(points[k+1]+dy)/z;
+        const px=mx+scale*(ax*x-ay*y);
+        if(px < -32||px>w+32)continue;
+        const py=my+scale*(ay*x+ax*y);
+        if(py < -32||py>h+32)continue;
+        const m=points[k+3]*((.58+.22/z)*brightness[points[k+5]]);
+        // The near and far fade ramps never overlap in [.04, 1).
+        const fade=Math.min(1,(z-.04)*9,(1-z)*4.3);
+        const power=m*m,temp=points[k+4];
+        out.globalAlpha=fade*(power>1?1:power)*gain;
         if(m>.91){
-          const r=Math.min(m*m*5.55,group?68:34)*unit;
-          const color=group?id:points[k+4]<.34?0:points[k+4]>.77?3:5;
+          const r=Math.min(power*5.55,34)*unit;
+          const color=temp<.34?0:temp>.77?3:5;
           out.drawImage(light,color*128,0,128,128,px-r,py-r,r*2,r*2);
         }else{
           const d=(.54+m)*unit;
-          out.fillStyle=group?lamp[id]:points[k+4]<.34?'#ffbf90':points[k+4]>.77?'#96cbff':'#fff0ea';
+          const color=temp<.34?'#ffbf90':temp>.77?'#96cbff':'#fff0ea';
+          if(color!==lastColor)out.fillStyle=lastColor=color;
           out.fillRect(px,py,d,d);
+        }
+      }
+      for(let id=0;id<8;id++){
+        const strike=.43*voices[id*4],tone=1+.26*voices[id*4+2];
+        const radius=voices[id*4+1]*1.78,note=voices[id*4+3]*6.28;
+        const start=(flow+id*group)*8,end=start+group*8;
+        out.fillStyle=lamp[id];
+        for(let k=start;k<end;k+=8){
+          const x=points[k],y=points[k+1];
+          const px=mx+scale*(ax*x-ay*y);
+          if(px < -32||px>w+32)continue;
+          const py=my+scale*(ay*x+ax*y);
+          if(py < -32||py>h+32)continue;
+          const z=points[k+2];
+          let m=points[k+3];
+          if(strike){
+            const ring=(radius-z)*6.8;
+            const harmonic=.84+.33*Math.sin(25*points[k+7]+note);
+            m*=tone+strike*(.3+1.4*Math.exp(-ring*ring)*harmonic);
+          }else m*=tone;
+          if(z===0)m*=id===1||id===2?1.73:1.28;
+          const power=m*m;
+          out.globalAlpha=(power>1?1:power)*gain;
+          if(m>.91){
+            const r=Math.min(power*5.55,68)*unit;
+            out.drawImage(light,id*128,0,128,128,px-r,py-r,r*2,r*2);
+          }else{
+            const d=(.54+m)*unit;
+            out.fillRect(px,py,d,d);
+          }
         }
       }
       out.restore();
@@ -9008,7 +9033,7 @@ void main(){
         const r=p.r*scale,lx=x/len,ly=y/len;
         out.translate(w/2+p.x*scale,h/2+p.y*scale);
         const kind=[3,4,1][p.id],small=root.OrbitaMiniatures;
-        if(!s.f.fixed&&!s.f.precise&&small?.image.naturalWidth&&(small.close()||s.f.detail<1)){
+        if(!s.f.fixed&&!s.f.precise&&small?.image?.width&&(small.close()||s.f.detail<1)){
           small.frame(orbit,[{p:{id:kind},x:-lx,y:-ly}],t);
           small.paint(out,kind,0,0,r);
         }else root.PlanetArt.draw(out,kind,0,0,r,lx,ly,t);
@@ -16147,7 +16172,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 
   // The same renderer runs on a worker and as a synchronous fallback.
-  function recording(events,seconds,space) {
+  function recording(events,seconds,space,raw=false) {
     if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
     const size=Math.round(seconds*rate);
     const bytes=new ArrayBuffer(44+size*4);
@@ -16248,6 +16273,25 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       }
     }
     finish(left,right,size,space,dv);
+    return raw?bytes:new Blob([bytes],{type:'audio/wav'});
+  }
+
+  // Some Safari configurations can play AAC but expose neither a WAV
+  // decoder nor Web Audio. Keep the original PCM on every other path.
+  function needsAAC(){
+    if(!root.AudioEncoder||!root.AudioData||!root.OrbitaFilm?.radio)return false;
+    const audio=document.createElement('audio');
+    return !audio.canPlayType('audio/wav')&&!!audio.canPlayType('audio/mp4; codecs="mp4a.40.2"');
+  }
+  async function localFile(bytes,signal){
+    if(needsAAC()){
+      try {return await root.OrbitaFilm.radio(bytes,signal);}
+      catch(error){
+        if(signal.aborted)return null;
+        // canPlayType is advisory. Let the decoder try the PCM itself.
+        console.warn('Orbita · AAC',error);
+      }
+    }
     return new Blob([bytes],{type:'audio/wav'});
   }
 
@@ -16258,7 +16302,12 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     self.onmessage=({data})=>{
       if(data.samples){self.ORBIT_SAMPLES=data.samples;return;}
       try {
-        if(!data.live)return self.postMessage(render(data.events,data.seconds,data.space));
+        // Transfer the PCM once. The document owns the media element and
+        // can check which format its decoder accepts.
+        if(!data.live){
+          const bytes=render(data.events,data.seconds,data.space,true);
+          return self.postMessage(bytes,[bytes]);
+        }
         const rooms=data.rooms?OrbitaAudio.rooms():null;
         let first=true, through=data.opening;
         for(const n of data.events){
@@ -16304,6 +16353,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     end(){
       clearTimeout(this.timer);
+      this.job?.encoding?.abort();
       if(this.worker){
         this.worker.onmessage=this.worker.onerror=this.worker.onmessageerror=null;
         this.worker.terminate();
@@ -16353,7 +16403,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         const worker=this.worker;
         worker.onerror=e=>{e.preventDefault();this.fail();};
         worker.onmessageerror=()=>this.fail();
-        worker.onmessage=({data})=>{
+        worker.onmessage=async({data})=>{
           if(this.job!==entry)return;
           if(!data)return this.fail();
           if(data.banks){
@@ -16364,8 +16414,14 @@ window.OrbitaIceLight = function OrbitaIceLight() {
             if(data.ready){entry.open=true;entry.ready();}
             return;
           }
+          if(data instanceof ArrayBuffer){
+            entry.encoding=new AbortController();
+            data=await localFile(data,entry.encoding.signal);
+            if(this.job!==entry)return;
+            entry.encoding=null;
+          }
           entry.data=data;
-          entry.resolve(data);
+          entry.resolve(entry.data);
           this.job=null;
           this.pump();
         };
@@ -16398,7 +16454,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     get available(){return !!this.plan&&!!this.options.current();}
     get native(){return this.prefer&&this.available&&!this.metronome;}
     get interruptedAtStart(){
-      if(!apple||!this.playing||document.hidden)return false;
+      if(!apple||!this.playing||document.hidden||this.media?.sought)return false;
       const elapsed=this.media?this.seconds-this.baseSeconds:this.engine.now()-this.startTime;
       return elapsed<.2;
     }
@@ -16512,7 +16568,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     cachedURL(track,blob){
       this.drop();
-      this.cached={track,url:URL.createObjectURL(blob)};
+      this.cached={track,url:URL.createObjectURL(blob),type:blob.type};
       return this.cached.url;
     }
     file(track,events,seconds) {
@@ -16522,6 +16578,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         this.prepare();
         const entry=this.prepared.get(track);
         if(entry&&!entry.data)return {wait:entry.done,offset:0};
+        // No worker. Keep the gesture's play() pending during AAC encoding.
+        if(!entry&&needsAAC())return {wait:Promise.resolve(null),offset:0};
         this.cachedURL(track,entry?.data||recording(events,seconds,track.score.space/100));
       }
       return {url:this.cached.url,offset:0};
@@ -16618,7 +16676,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         if(this.media!==m)return;
         const local=m.local||m.url?.startsWith('blob:');
         const code=el.error?.code;
-        this.failures.push((local?'WAV':'M4A')+' '+(code?'E'+code:err?.name||'Error'));
+        const format=local&&this.cached?.type!=='audio/mp4'?'WAV':'M4A';
+        this.failures.push(format+' '+(code?'E'+code:err?.name||'Error'));
         if(this.failures.length>2)this.failures.shift();
         this.halt();
         if(!direct&&!local&&err?.name!=='NotAllowedError'&&m.url&&!document.hidden) {
@@ -16652,14 +16711,19 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           first=el.play();
           first?.catch(()=>{});
           this.onState();
-          const blob=await source.wait;
+          let ready=await source.wait;
           if(this.media!==m)return;
-          const ready=blob||recording(events,seconds,track.score.space/100);
+          if(!ready){
+            m.encoding=new AbortController();
+            ready=await localFile(recording(events,seconds,track.score.space/100,true),m.encoding.signal);
+            if(this.media!==m)return;
+            m.encoding=null;
+          }
           m.url=this.cachedURL(track,ready);
           const child=document.createElement('source');
-          child.type='audio/wav';
+          if(el.canPlayType(ready.type))child.type=ready.type;
           child.src=m.url;
-          child.onerror=()=>{if(this.media===m)fail(new DOMException('Bad WAV','NotSupportedError'));};
+          child.onerror=()=>{if(this.media===m)fail(new DOMException('Bad audio','NotSupportedError'));};
           el.append(child);
         } else {
           el.onerror=error;
@@ -16694,6 +16758,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.media=null;
       this.epoch++;
       this.pending=this.playing=false;
+      m.encoding?.abort();
       clearTimeout(m.timer);
       this.element.onerror=null;
       if(!continuous)this.element.pause();
@@ -16764,6 +16829,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         return this.retime(()=>super.seek(beat),wait);
       }
       this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
+      this.media.sought=true;
       this.media.index=0;
       this.media.positioned=false;
       this.position();
@@ -17315,7 +17381,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
 
-/* Two file writers for the constant-rate clips produced by film.js.
+/* Write MP4 / M4A and WebM from constant-rate samples produced by film.js.
    Each input packet is a complete coded access unit. No parsing of user files. */
 (function (root) {
   'use strict';
@@ -17354,7 +17420,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     // All descriptors here are < 128 bytes. Specify AAC-LC stereo ourselves
     // because some encoders return ASC while others return an entire ESDS.
     const desc = (id, ...parts) => join(bytes(id, size(parts)), ...parts);
-    const asc = rate === 44100 ? bytes(0x12, 0x10) : bytes(0x11, 0x90);
+    const asc = rate === 22050 ? bytes(0x13, 0x90) : rate === 44100 ? bytes(0x12, 0x10) : bytes(0x11, 0x90);
     const decoder = desc(4, bytes(0x40, 0x15, 0, 0x18, 0), u32(bitrate), u32(bitrate), desc(5, asc));
     const es = desc(3, u16(2), bytes(0), decoder, desc(6, bytes(2)));
     return box('mp4a', sampleHeader, zeros(8), u16(2), u16(16), zeros(4),
@@ -17406,14 +17472,15 @@ window.OrbitaIceLight = function OrbitaIceLight() {
 
   function mp4({ width, height, fps, seconds, video, audio, config, rate, bitrate, priming }) {
     const duration = Math.round(movieScale * seconds);
-    const step = movieScale / fps;
-    const composition = video.map((v, i) => (v.frame - i) * step);
-    const tracks = [
-      { id: 1, description: avc1(width, height, config), samples: video, offsets: [],
-        scale: movieScale, step, composition, trim: -Math.min(0, ...composition) },
-      { id: 2, description: mp4a(rate, bitrate), samples: audio, offsets: [],
-        scale: rate, step: 1024, trim: priming }
-    ];
+    const tracks = [];
+    if (video) {
+      const step = movieScale / fps;
+      const composition = video.map((v, i) => (v.frame - i) * step);
+      tracks.push({ id: 1, description: avc1(width, height, config), samples: video, offsets: [],
+        scale: movieScale, step, composition, trim: -Math.min(0, ...composition) });
+    }
+    tracks.push({ id: 2, description: mp4a(rate, bitrate), samples: audio, offsets: [],
+      scale: rate, step: 1024, trim: priming });
     const order = tracks.flatMap(t => t.samples.map(({ data }, i) => ({
       data, track: t, time: (i * t.step - t.trim) / t.scale
     }))).sort((a, b) => a.time - b.time);
@@ -17422,14 +17489,15 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       track.offsets.push(offset);
       offset += data.length;
     }
-    const ftyp = box('ftyp', text('isom'), u32(512), text('isomiso2avc1mp41'));
+    const ftyp = video ? box('ftyp', text('isom'), u32(512), text('isomiso2avc1mp41')) :
+      box('ftyp', text('M4A '), u32(512), text('M4A isomiso2mp41'));
     const mvhd = full('mvhd', 0, zeros(8), u32(movieScale), u32(duration),
       u32(65536), u16(256), zeros(10), matrix, zeros(24), u32(3));
     const movie = base => box('moov', mvhd, ...tracks.map(t => track(t, width, height, duration, base)));
     // Put the index first for immediate seeking. stco entries have fixed width.
     const moov = movie(ftyp.length + movie(0).length + 8);
     return new Blob([ftyp, moov, u32(offset + 8), text('mdat'), ...order.map(x => x.data)],
-      { type: 'video/mp4' });
+      { type: video ? 'video/mp4' : 'audio/mp4' });
   }
 
   // WebM • known-length EBML elements. Reserve a size value of all ones.
@@ -17662,7 +17730,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   async function soundtrack(wav, seconds, profile, signal, progress) {
     const { audio: config, ext } = profile;
     const rate = config.sampleRate;
-    const input = await samples(wav, seconds, rate);
+    const input = wav instanceof Int16Array ? wav : await samples(wav, seconds, rate);
     check(signal);
     const mp4 = ext === 'mp4';
     const frames = mp4 ? 1024 : 960;
@@ -17737,7 +17805,20 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     return blob;
   }
 
-  const api = { support, render };
+  // The listening renderer already has interleaved stereo PCM16. Use
+  // its own clock to avoid resampling or running a second audio graph.
+  async function radio(bytes, signal) {
+    check(signal);
+    const sampleRate = 22050;
+    const config = { codec: 'mp4a.40.2', sampleRate, numberOfChannels: 2, bitrate: 96000 };
+    const pcm = new Int16Array(bytes, 44);
+    const seconds = pcm.length / (2 * sampleRate);
+    const sound = await soundtrack(pcm, seconds, { audio: config, ext: 'mp4' }, signal, () => {});
+    check(signal);
+    return root.OrbitaMux.mp4({ ...sound, seconds });
+  }
+
+  const api = { support, render, radio };
   if (typeof module !== 'undefined') module.exports = api;
   else root.OrbitaFilm = api;
 })(globalThis);
@@ -24836,12 +24917,23 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       set('play',()=>{if (ready()&&!this.live) this.play();});
       set('pause',()=>this.pause());
       set('stop',()=>{this.pause();if(ready()) this.seek(0);});
-      set('nexttrack',()=>{if(ready()) this.skip(1);});
-      set('previoustrack',()=>{if(ready()) this.skip(-1);});
       set('seekto',e=>{if(ready()) this.seek(e.seekTime*this.clock.rate);});
-      for (const [direction,by] of [['seekbackward',-1],['seekforward',1]]) {
+      if(!OrbitaPlayer.apple)for (const [direction,by] of [['seekbackward',-1],['seekforward',1]]) {
         set(direction,e=>{if(ready()) this.seek(this.clock.beat+by*(e.seekOffset||10)*this.clock.rate);});
       }
+      const tracks=()=>{
+        set('nexttrack',()=>{if(ready()) this.skip(1);});
+        set('previoustrack',()=>{if(ready()) this.skip(-1);});
+      };
+      tracks();
+      // When Safari acquires Now Playing it can replace the two track
+      // buttons with 10 s jumps. Rebind them once playback really starts.
+      // The scrubber remains independent and uses chapter-relative seekto.
+      if(OrbitaPlayer.apple)document.addEventListener('playing',event=>{
+        if(event.target!==this.clock.element||!this.active())return;
+        tracks();
+        this.metadata();
+      },true);
     }
     metadata(){
       if (!this.session) return;
@@ -24930,7 +25022,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
             <button id="q-add" class="action" hidden>${icon('plus',17)}В очередь</button>
             <button id="q-draft" class="action" hidden>${icon('edit',16)}К черновику</button>
             <label id="q-auto"><input type="checkbox" id="autoplay">Автозапуск</label>
-            <label id="q-route" hidden><input type="checkbox" id="native-player">Плеер браузера</label>
+            <label id="q-route" hidden title="Плеер браузера и управление с экрана блокировки"><input type="checkbox" id="native-player">Слушать в фоне</label>
             <label class="q-timer">${icon('timer',17)}<select id="q-timer" aria-label="Таймер сна">
               <option value="0">Таймер сна</option>
               <option value="10">10 минут</option><option value="20">20 минут</option>
@@ -25003,6 +25095,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       $('q-auto').hidden=apple;
       $('q-route').hidden=!apple;
       $('native-player').checked=this.clock.prefer;
+      $('native-player').disabled=!OrbitaAudio.supported;
       $('native-player').onchange=e=>this.clock.options.switch(e.target.checked);
       $('autoplay').onchange=e=>{
         this.radio.autoplay=e.target.checked;
@@ -27396,7 +27489,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     $('sound-file').hidden=!listening()||!release;
     if (!$('sound-file').hidden) {
       $('sound-file').href=release;
-      $('sound-file').textContent=release===album?'Открыть M4A':'Открыть WAV';
+      $('sound-file').textContent=release===album||clock.cached?.type==='audio/mp4'?'Открыть M4A':'Открыть WAV';
     }
     (dialog.open?dialog:$('app')).append(box);
     box.hidden=false;
@@ -27404,8 +27497,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   const audio=new OrbitaAudio();
   const requested=new URLSearchParams(location.search).get('audio');
   const clock=new OrbitaPlayer(audio,updatePlayer,soundError,{
-    prefer:requested==='live'?false:requested==='player'||!OrbitaAudio.supported||
-      read('mediaPlayer',OrbitaPlayer.apple)===true,
+    prefer:!OrbitaAudio.supported||requested!=='live'&&(requested==='player'||
+      read('mediaPlayer',OrbitaPlayer.apple)===true),
     current:()=>listening()?radio.current:null,
     queued:next=>radio.items[next.index],
     file:track=>OrbitaListening.file(track?.id?track:radio.items[track?.index]),
@@ -27488,11 +27581,12 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     library,score:()=>score,draft:()=>lastWork,studio:openWork,notify,
     pause:()=>{
       wasPlaying=false;
-      const early=listening()&&clock.interruptedAtStart;
-      const native=!!clock.media;
+      // An explicit Now Playing pause on a native track is intentional,
+      // including while scrubbing or just after changing chapters.
+      const early=listening()&&!clock.media&&clock.interruptedAtStart;
       if (clock.playing||clock.pending) play();
       else if (listening()) { radio.paused=true; saveRadio(); }
-      if(early)soundError({early,player:native});
+      if(early)soundError({early});
     }
   });
   roll.onExpand=()=>player.dock();
@@ -27591,7 +27685,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     $('exit-focus').title='Показать интерфейс ('+key+')';
   }
   function invalidate() {
-    if (!raf) raf=requestAnimationFrame(frame);
+    if (!raf&&!document.hidden) raf=requestAnimationFrame(frame);
   }
   function frame(now) {
     raf=0;
@@ -28697,8 +28791,20 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     saveRadio();
   });
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) {camera.stats?.pause();comet.stop();echo.suspend();saveRadio();}
-    else invalidate();
+    // Audio continues on the media clock. A hidden scene has no frames
+    // to catch up on, even when a track changes while the phone is locked.
+    if (document.hidden) {
+      if(raf)cancelAnimationFrame(raf);
+      raf=0;
+      camera.stats?.pause();
+      comet.stop();
+      echo.suspend();
+      saveRadio();
+    } else {
+      if(clock.media)clock.advance();
+      invalidate();
+    }
+    player.position();
   });
   updateNames();
   updateFocusLabel();

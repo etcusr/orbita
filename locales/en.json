@@ -745,6 +745,8 @@
   "Нажмите «Включить звук», чтобы снова запустить плеер.": "Tap Unmute to start the player again.",
   "Включить синтез": "Use live sound",
   "Плеер браузера": "Browser player",
+  "Слушать в фоне": "Background play",
+  "Плеер браузера и управление с экрана блокировки": "Browser player and lock screen controls",
   "Safari прервал звук при запуске. Нажмите «Включить звук» ещё раз или смените плеер.": "Safari interrupted audio during startup. Tap Unmute again or switch players.",
   "Открыть WAV": "Open WAV",
   "Пропустить и реже играть похожие": "Skip and play less like this",

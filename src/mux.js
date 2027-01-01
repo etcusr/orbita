@@ -1,4 +1,4 @@
-/* Two file writers for the constant-rate clips produced by film.js.
+/* Write MP4 / M4A and WebM from constant-rate samples produced by film.js.
    Each input packet is a complete coded access unit. No parsing of user files. */
 (function (root) {
   'use strict';
@@ -37,7 +37,7 @@
     // All descriptors here are < 128 bytes. Specify AAC-LC stereo ourselves
     // because some encoders return ASC while others return an entire ESDS.
     const desc = (id, ...parts) => join(bytes(id, size(parts)), ...parts);
-    const asc = rate === 44100 ? bytes(0x12, 0x10) : bytes(0x11, 0x90);
+    const asc = rate === 22050 ? bytes(0x13, 0x90) : rate === 44100 ? bytes(0x12, 0x10) : bytes(0x11, 0x90);
     const decoder = desc(4, bytes(0x40, 0x15, 0, 0x18, 0), u32(bitrate), u32(bitrate), desc(5, asc));
     const es = desc(3, u16(2), bytes(0), decoder, desc(6, bytes(2)));
     return box('mp4a', sampleHeader, zeros(8), u16(2), u16(16), zeros(4),
@@ -89,14 +89,15 @@
 
   function mp4({ width, height, fps, seconds, video, audio, config, rate, bitrate, priming }) {
     const duration = Math.round(movieScale * seconds);
-    const step = movieScale / fps;
-    const composition = video.map((v, i) => (v.frame - i) * step);
-    const tracks = [
-      { id: 1, description: avc1(width, height, config), samples: video, offsets: [],
-        scale: movieScale, step, composition, trim: -Math.min(0, ...composition) },
-      { id: 2, description: mp4a(rate, bitrate), samples: audio, offsets: [],
-        scale: rate, step: 1024, trim: priming }
-    ];
+    const tracks = [];
+    if (video) {
+      const step = movieScale / fps;
+      const composition = video.map((v, i) => (v.frame - i) * step);
+      tracks.push({ id: 1, description: avc1(width, height, config), samples: video, offsets: [],
+        scale: movieScale, step, composition, trim: -Math.min(0, ...composition) });
+    }
+    tracks.push({ id: 2, description: mp4a(rate, bitrate), samples: audio, offsets: [],
+      scale: rate, step: 1024, trim: priming });
     const order = tracks.flatMap(t => t.samples.map(({ data }, i) => ({
       data, track: t, time: (i * t.step - t.trim) / t.scale
     }))).sort((a, b) => a.time - b.time);
@@ -105,14 +106,15 @@
       track.offsets.push(offset);
       offset += data.length;
     }
-    const ftyp = box('ftyp', text('isom'), u32(512), text('isomiso2avc1mp41'));
+    const ftyp = video ? box('ftyp', text('isom'), u32(512), text('isomiso2avc1mp41')) :
+      box('ftyp', text('M4A '), u32(512), text('M4A isomiso2mp41'));
     const mvhd = full('mvhd', 0, zeros(8), u32(movieScale), u32(duration),
       u32(65536), u16(256), zeros(10), matrix, zeros(24), u32(3));
     const movie = base => box('moov', mvhd, ...tracks.map(t => track(t, width, height, duration, base)));
     // Put the index first for immediate seeking. stco entries have fixed width.
     const moov = movie(ftyp.length + movie(0).length + 8);
     return new Blob([ftyp, moov, u32(offset + 8), text('mdat'), ...order.map(x => x.data)],
-      { type: 'video/mp4' });
+      { type: video ? 'video/mp4' : 'audio/mp4' });
   }
 
   // WebM • known-length EBML elements. Reserve a size value of all ones.

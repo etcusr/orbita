@@ -123,7 +123,7 @@
     $('sound-file').hidden=!listening()||!release;
     if (!$('sound-file').hidden) {
       $('sound-file').href=release;
-      $('sound-file').textContent=release===album?'Открыть M4A':'Открыть WAV';
+      $('sound-file').textContent=release===album||clock.cached?.type==='audio/mp4'?'Открыть M4A':'Открыть WAV';
     }
     (dialog.open?dialog:$('app')).append(box);
     box.hidden=false;
@@ -131,8 +131,8 @@
   const audio=new OrbitaAudio();
   const requested=new URLSearchParams(location.search).get('audio');
   const clock=new OrbitaPlayer(audio,updatePlayer,soundError,{
-    prefer:requested==='live'?false:requested==='player'||!OrbitaAudio.supported||
-      read('mediaPlayer',OrbitaPlayer.apple)===true,
+    prefer:!OrbitaAudio.supported||requested!=='live'&&(requested==='player'||
+      read('mediaPlayer',OrbitaPlayer.apple)===true),
     current:()=>listening()?radio.current:null,
     queued:next=>radio.items[next.index],
     file:track=>OrbitaListening.file(track?.id?track:radio.items[track?.index]),
@@ -215,11 +215,12 @@
     library,score:()=>score,draft:()=>lastWork,studio:openWork,notify,
     pause:()=>{
       wasPlaying=false;
-      const early=listening()&&clock.interruptedAtStart;
-      const native=!!clock.media;
+      // An explicit Now Playing pause on a native track is intentional,
+      // including while scrubbing or just after changing chapters.
+      const early=listening()&&!clock.media&&clock.interruptedAtStart;
       if (clock.playing||clock.pending) play();
       else if (listening()) { radio.paused=true; saveRadio(); }
-      if(early)soundError({early,player:native});
+      if(early)soundError({early});
     }
   });
   roll.onExpand=()=>player.dock();
@@ -318,7 +319,7 @@
     $('exit-focus').title='Показать интерфейс ('+key+')';
   }
   function invalidate() {
-    if (!raf) raf=requestAnimationFrame(frame);
+    if (!raf&&!document.hidden) raf=requestAnimationFrame(frame);
   }
   function frame(now) {
     raf=0;
@@ -1424,8 +1425,20 @@
     saveRadio();
   });
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) {camera.stats?.pause();comet.stop();echo.suspend();saveRadio();}
-    else invalidate();
+    // Audio continues on the media clock. A hidden scene has no frames
+    // to catch up on, even when a track changes while the phone is locked.
+    if (document.hidden) {
+      if(raf)cancelAnimationFrame(raf);
+      raf=0;
+      camera.stats?.pause();
+      comet.stop();
+      echo.suspend();
+      saveRadio();
+    } else {
+      if(clock.media)clock.advance();
+      invalidate();
+    }
+    player.position();
   });
   updateNames();
   updateFocusLabel();

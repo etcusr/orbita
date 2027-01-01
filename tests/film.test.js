@@ -55,6 +55,28 @@ test('MP4 has a seekable index, exact clocks, AAC priming and the right offsets 
   }
 });
 
+test('radio muxes stereo AAC at its original 22050 Hz without a video track', async () => {
+  const rate = 22050, samples = Math.round(96 * 60 / 95 * rate);
+  const frames = Math.ceil((samples + 2112) / 1024);
+  const audio = packets(frames, 0x61), priming = frames * 1024 - samples;
+  const blob = mux.mp4({ seconds: samples / rate, rate, bitrate: 96000, audio, priming });
+  assert.equal(blob.type, 'audio/mp4');
+  const file = Buffer.from(await blob.arrayBuffer());
+  assert.equal(child(file, 'ftyp').toString('ascii', 0, 4), 'M4A ');
+  const movie = child(file, 'moov');
+  assert.equal(boxes(movie).filter(box => box.type === 'trak').length, 1);
+  const track = child(movie, 'trak');
+  assert.equal(child(track, 'mdia', 'hdlr').toString('ascii', 8, 12), 'soun');
+  assert.deepEqual(u32s(child(track, 'mdia', 'mdhd')).slice(3, 5), [rate, samples + priming]);
+  assert.deepEqual(u32s(child(track, 'edts', 'elst')), [0, 1, Math.round(90000 * samples / rate), priming, 65536]);
+  const table = child(track, 'mdia', 'minf', 'stbl');
+  assert.ok(child(table, 'stsd').includes(Buffer.from([5, 2, 0x13, 0x90])));
+  assert.deepEqual(u32s(child(table, 'stts')), [0, 1, frames, 1024]);
+  const offsets = u32s(child(table, 'stco')).slice(2);
+  assert.equal(offsets.length, frames);
+  offsets.forEach((start, i) => assert.deepEqual(file.subarray(start, start + 3), Buffer.from(audio[i].data)));
+});
+
 test('out-of-order H.264 frames map to their original presentation slots', async () => {
   const video = packets(4, 5);
   [video[1], video[2]] = [video[2], video[1]];

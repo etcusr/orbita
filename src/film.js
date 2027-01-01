@@ -151,7 +151,7 @@
   async function soundtrack(wav, seconds, profile, signal, progress) {
     const { audio: config, ext } = profile;
     const rate = config.sampleRate;
-    const input = await samples(wav, seconds, rate);
+    const input = wav instanceof Int16Array ? wav : await samples(wav, seconds, rate);
     check(signal);
     const mp4 = ext === 'mp4';
     const frames = mp4 ? 1024 : 960;
@@ -226,7 +226,20 @@
     return blob;
   }
 
-  const api = { support, render };
+  // The listening renderer already has interleaved stereo PCM16. Use
+  // its own clock to avoid resampling or running a second audio graph.
+  async function radio(bytes, signal) {
+    check(signal);
+    const sampleRate = 22050;
+    const config = { codec: 'mp4a.40.2', sampleRate, numberOfChannels: 2, bitrate: 96000 };
+    const pcm = new Int16Array(bytes, 44);
+    const seconds = pcm.length / (2 * sampleRate);
+    const sound = await soundtrack(pcm, seconds, { audio: config, ext: 'mp4' }, signal, () => {});
+    check(signal);
+    return root.OrbitaMux.mp4({ ...sound, seconds });
+  }
+
+  const api = { support, render, radio };
   if (typeof module !== 'undefined') module.exports = api;
   else root.OrbitaFilm = api;
 })(globalThis);

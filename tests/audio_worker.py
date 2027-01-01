@@ -16,7 +16,7 @@ DELAY="""(()=>{
     constructor(...args) {
       super(...args);
       this.addEventListener('message',e=>{
-        if(!blocked||(!(e.data instanceof Blob)&&!e.data?.banks&&e.data!==true))return;
+        if(!blocked||(!(e.data instanceof ArrayBuffer)&&!e.data?.banks&&e.data!==true))return;
         e.stopImmediatePropagation();
         const listener=this.onmessage;
         waiting.push(()=>listener.call(this,e));

@@ -10,7 +10,7 @@
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 
   // The same renderer runs on a worker and as a synchronous fallback.
-  function recording(events,seconds,space) {
+  function recording(events,seconds,space,raw=false) {
     if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
     const size=Math.round(seconds*rate);
     const bytes=new ArrayBuffer(44+size*4);
@@ -111,6 +111,25 @@
       }
     }
     finish(left,right,size,space,dv);
+    return raw?bytes:new Blob([bytes],{type:'audio/wav'});
+  }
+
+  // Some Safari configurations can play AAC but expose neither a WAV
+  // decoder nor Web Audio. Keep the original PCM on every other path.
+  function needsAAC(){
+    if(!root.AudioEncoder||!root.AudioData||!root.OrbitaFilm?.radio)return false;
+    const audio=document.createElement('audio');
+    return !audio.canPlayType('audio/wav')&&!!audio.canPlayType('audio/mp4; codecs="mp4a.40.2"');
+  }
+  async function localFile(bytes,signal){
+    if(needsAAC()){
+      try {return await root.OrbitaFilm.radio(bytes,signal);}
+      catch(error){
+        if(signal.aborted)return null;
+        // canPlayType is advisory. Let the decoder try the PCM itself.
+        console.warn('Orbita · AAC',error);
+      }
+    }
     return new Blob([bytes],{type:'audio/wav'});
   }
 
@@ -121,7 +140,12 @@
     self.onmessage=({data})=>{
       if(data.samples){self.ORBIT_SAMPLES=data.samples;return;}
       try {
-        if(!data.live)return self.postMessage(render(data.events,data.seconds,data.space));
+        // Transfer the PCM once. The document owns the media element and
+        // can check which format its decoder accepts.
+        if(!data.live){
+          const bytes=render(data.events,data.seconds,data.space,true);
+          return self.postMessage(bytes,[bytes]);
+        }
         const rooms=data.rooms?OrbitaAudio.rooms():null;
         let first=true, through=data.opening;
         for(const n of data.events){
@@ -167,6 +191,7 @@
     }
     end(){
       clearTimeout(this.timer);
+      this.job?.encoding?.abort();
       if(this.worker){
         this.worker.onmessage=this.worker.onerror=this.worker.onmessageerror=null;
         this.worker.terminate();
@@ -216,7 +241,7 @@
         const worker=this.worker;
         worker.onerror=e=>{e.preventDefault();this.fail();};
         worker.onmessageerror=()=>this.fail();
-        worker.onmessage=({data})=>{
+        worker.onmessage=async({data})=>{
           if(this.job!==entry)return;
           if(!data)return this.fail();
           if(data.banks){
@@ -227,8 +252,14 @@
             if(data.ready){entry.open=true;entry.ready();}
             return;
           }
+          if(data instanceof ArrayBuffer){
+            entry.encoding=new AbortController();
+            data=await localFile(data,entry.encoding.signal);
+            if(this.job!==entry)return;
+            entry.encoding=null;
+          }
           entry.data=data;
-          entry.resolve(data);
+          entry.resolve(entry.data);
           this.job=null;
           this.pump();
         };
@@ -261,7 +292,7 @@
     get available(){return !!this.plan&&!!this.options.current();}
     get native(){return this.prefer&&this.available&&!this.metronome;}
     get interruptedAtStart(){
-      if(!apple||!this.playing||document.hidden)return false;
+      if(!apple||!this.playing||document.hidden||this.media?.sought)return false;
       const elapsed=this.media?this.seconds-this.baseSeconds:this.engine.now()-this.startTime;
       return elapsed<.2;
     }
@@ -375,7 +406,7 @@
     }
     cachedURL(track,blob){
       this.drop();
-      this.cached={track,url:URL.createObjectURL(blob)};
+      this.cached={track,url:URL.createObjectURL(blob),type:blob.type};
       return this.cached.url;
     }
     file(track,events,seconds) {
@@ -385,6 +416,8 @@
         this.prepare();
         const entry=this.prepared.get(track);
         if(entry&&!entry.data)return {wait:entry.done,offset:0};
+        // No worker. Keep the gesture's play() pending during AAC encoding.
+        if(!entry&&needsAAC())return {wait:Promise.resolve(null),offset:0};
         this.cachedURL(track,entry?.data||recording(events,seconds,track.score.space/100));
       }
       return {url:this.cached.url,offset:0};
@@ -481,7 +514,8 @@
         if(this.media!==m)return;
         const local=m.local||m.url?.startsWith('blob:');
         const code=el.error?.code;
-        this.failures.push((local?'WAV':'M4A')+' '+(code?'E'+code:err?.name||'Error'));
+        const format=local&&this.cached?.type!=='audio/mp4'?'WAV':'M4A';
+        this.failures.push(format+' '+(code?'E'+code:err?.name||'Error'));
         if(this.failures.length>2)this.failures.shift();
         this.halt();
         if(!direct&&!local&&err?.name!=='NotAllowedError'&&m.url&&!document.hidden) {
@@ -515,14 +549,19 @@
           first=el.play();
           first?.catch(()=>{});
           this.onState();
-          const blob=await source.wait;
+          let ready=await source.wait;
           if(this.media!==m)return;
-          const ready=blob||recording(events,seconds,track.score.space/100);
+          if(!ready){
+            m.encoding=new AbortController();
+            ready=await localFile(recording(events,seconds,track.score.space/100,true),m.encoding.signal);
+            if(this.media!==m)return;
+            m.encoding=null;
+          }
           m.url=this.cachedURL(track,ready);
           const child=document.createElement('source');
-          child.type='audio/wav';
+          if(el.canPlayType(ready.type))child.type=ready.type;
           child.src=m.url;
-          child.onerror=()=>{if(this.media===m)fail(new DOMException('Bad WAV','NotSupportedError'));};
+          child.onerror=()=>{if(this.media===m)fail(new DOMException('Bad audio','NotSupportedError'));};
           el.append(child);
         } else {
           el.onerror=error;
@@ -557,6 +596,7 @@
       this.media=null;
       this.epoch++;
       this.pending=this.playing=false;
+      m.encoding?.abort();
       clearTimeout(m.timer);
       this.element.onerror=null;
       if(!continuous)this.element.pause();
@@ -627,6 +667,7 @@
         return this.retime(()=>super.seek(beat),wait);
       }
       this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
+      this.media.sought=true;
       this.media.index=0;
       this.media.positioned=false;
       this.position();

@@ -78,11 +78,10 @@
   }
 
   // Catalogue order also sets the draw order around the clouds.
-  const core=65000,outer=17400,distant=core+outer;
+  const core=65000,outer=17400,distant=core+outer,flow=9300,group=449;
   function stars(){
     const rand=random(801915);
     const cloud=()=>rand()+rand()+rand()-1.5;
-    const flow=9300,group=449;
     const data=new Float32Array((distant+flow+8*group)*8);
     let at=0;
     const point=(x,y,z,lum,temp,type,id)=>{
@@ -749,6 +748,7 @@ void main(){
   }
   function renderFallback(tiles=canvasTiles()){
     const {points}=tiles,light=lightAtlas();
+    const brightness=new Float64Array(8);
     const orbit={cx:0,cy:0,actions:{invalidate(){}}};
     const sky=bitmap(tiles.sky),red=bitmap(tiles.red),blue=bitmap(tiles.blue);
     const surface=layer(2,2),buffer=surface.getContext('2d',{alpha:false});
@@ -805,41 +805,66 @@ void main(){
       out.save();
       out.globalCompositeOperation='lighter';
       const gain=clamp(scale/548,.38,1),voices=s.voices;
-      for(let k=0;k<points.length;k+=8){
-        const group=points[k+6]===3;
-        let x=points[k],y=points[k+1],z=points[k+2];
-        if(!group){
-          z-=t*(points[k+7]<.19?.089:.039);
-          z-=Math.floor(z);
-          if(z<.04)continue;
-          x=(x+dx)/z;y=(y+dy)/z;
-        }
-        const px=mx+scale*(ax*x-ay*y),py=my+scale*(ay*x+ax*y);
-        if(px < -32||py < -32||px>w+32||py>h+32)continue;
-        // Only visible stars can respond to a note. Leave the catalogue
-        // in place so the depth and overlap order stay camera-independent.
-        const id=points[k+5],strike=voices[id*4],tone=voices[id*4+2];
-        let fade=1,m=points[k+3];
-        if(group){
-          if(strike){
-            const ring=(voices[id*4+1]*1.78-z)*6.8;
-            const harmonic=.84+.33*Math.sin(25*points[k+7]+voices[id*4+3]*6.28);
-            m*=1+.26*tone+.43*strike*(.3+1.4*Math.exp(-ring*ring)*harmonic);
-          }else m*=1+.26*tone;
-          if(z===0)m*=id===1||id===2?1.73:1.28;
-        }else{
-          fade=clamp((z-.04)*9)*clamp((1-z)*4.3);
-          m*=(.58+.22/z)*(1+.12*tone+.19*strike);
-        }
-        out.globalAlpha=fade*clamp(m*m)*gain;
+      // The moving stars and open clusters have contiguous ranges. Each
+      // cluster shares one voice, one colour and one pulse per frame.
+      const fast=t*.089,slow=t*.039;
+      for(let j=0;j<8;j++){
+        brightness[j]=1+.12*voices[j*4+2]+.19*voices[j*4];
+      }
+      let lastColor;
+      for(let k=0;k<flow*8;k+=8){
+        let z=points[k+2]-(points[k+7]<.19?fast:slow);
+        z-=Math.floor(z);
+        if(z<.04)continue;
+        const x=(points[k]+dx)/z,y=(points[k+1]+dy)/z;
+        const px=mx+scale*(ax*x-ay*y);
+        if(px < -32||px>w+32)continue;
+        const py=my+scale*(ay*x+ax*y);
+        if(py < -32||py>h+32)continue;
+        const m=points[k+3]*((.58+.22/z)*brightness[points[k+5]]);
+        // The near and far fade ramps never overlap in [.04, 1).
+        const fade=Math.min(1,(z-.04)*9,(1-z)*4.3);
+        const power=m*m,temp=points[k+4];
+        out.globalAlpha=fade*(power>1?1:power)*gain;
         if(m>.91){
-          const r=Math.min(m*m*5.55,group?68:34)*unit;
-          const color=group?id:points[k+4]<.34?0:points[k+4]>.77?3:5;
+          const r=Math.min(power*5.55,34)*unit;
+          const color=temp<.34?0:temp>.77?3:5;
           out.drawImage(light,color*128,0,128,128,px-r,py-r,r*2,r*2);
         }else{
           const d=(.54+m)*unit;
-          out.fillStyle=group?lamp[id]:points[k+4]<.34?'#ffbf90':points[k+4]>.77?'#96cbff':'#fff0ea';
+          const color=temp<.34?'#ffbf90':temp>.77?'#96cbff':'#fff0ea';
+          if(color!==lastColor)out.fillStyle=lastColor=color;
           out.fillRect(px,py,d,d);
+        }
+      }
+      for(let id=0;id<8;id++){
+        const strike=.43*voices[id*4],tone=1+.26*voices[id*4+2];
+        const radius=voices[id*4+1]*1.78,note=voices[id*4+3]*6.28;
+        const start=(flow+id*group)*8,end=start+group*8;
+        out.fillStyle=lamp[id];
+        for(let k=start;k<end;k+=8){
+          const x=points[k],y=points[k+1];
+          const px=mx+scale*(ax*x-ay*y);
+          if(px < -32||px>w+32)continue;
+          const py=my+scale*(ay*x+ax*y);
+          if(py < -32||py>h+32)continue;
+          const z=points[k+2];
+          let m=points[k+3];
+          if(strike){
+            const ring=(radius-z)*6.8;
+            const harmonic=.84+.33*Math.sin(25*points[k+7]+note);
+            m*=tone+strike*(.3+1.4*Math.exp(-ring*ring)*harmonic);
+          }else m*=tone;
+          if(z===0)m*=id===1||id===2?1.73:1.28;
+          const power=m*m;
+          out.globalAlpha=(power>1?1:power)*gain;
+          if(m>.91){
+            const r=Math.min(power*5.55,68)*unit;
+            out.drawImage(light,id*128,0,128,128,px-r,py-r,r*2,r*2);
+          }else{
+            const d=(.54+m)*unit;
+            out.fillRect(px,py,d,d);
+          }
         }
       }
       out.restore();
@@ -851,7 +876,7 @@ void main(){
         const r=p.r*scale,lx=x/len,ly=y/len;
         out.translate(w/2+p.x*scale,h/2+p.y*scale);
         const kind=[3,4,1][p.id],small=root.OrbitaMiniatures;
-        if(!s.f.fixed&&!s.f.precise&&small?.image.naturalWidth&&(small.close()||s.f.detail<1)){
+        if(!s.f.fixed&&!s.f.precise&&small?.image?.width&&(small.close()||s.f.detail<1)){
           small.frame(orbit,[{p:{id:kind},x:-lx,y:-ly}],t);
           small.paint(out,kind,0,0,r);
         }else root.PlanetArt.draw(out,kind,0,0,r,lx,ly,t);

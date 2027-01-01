@@ -15,6 +15,68 @@ def near_end(p, remaining=.32):
     seek(p, float(p.get_attribute('#seek', 'max')) - remaining)
 
 
+def lock_controls(ctx):
+    seen=files(ctx)
+    ctx.add_init_script("""(() => {
+        window.actions={};
+        const os=navigator.mediaSession, set=os.setActionHandler.bind(os);
+        const position=os.setPositionState.bind(os);
+        os.setActionHandler=(name,action)=>{
+            actions[name]=action;
+            return set(name,action);
+        };
+        os.setPositionState=value=>{window.chapter=value;return position(value)};
+        // Safari reclaims the two side buttons at the start of playback.
+        document.addEventListener('playing',()=>{
+            delete actions.nexttrack;delete actions.previoustrack;
+        },true);
+        for(const name of ['AudioContext','OfflineAudioContext','webkitAudioContext'])
+            Object.defineProperty(window,name,{value:undefined});
+        localStorage.setItem('orbita.v1.mediaPlayer','false');
+    })()""")
+    p=page(ctx,RU+'?audio=live#night')
+    p.tap('#listen-start')
+    started(p)
+    assert p.evaluate("""()=>{
+        const m=navigator.mediaSession;
+        return m.metadata.title==='Ночная линия'&&m.metadata.artist==='Орбита'&&
+            m.playbackState==='playing'&&m.metadata.artwork[0].src.startsWith('data:image/')&&
+            Math.abs(chapter.duration-128*60/92)<.001;
+    }""")
+    p.evaluate("""()=>{
+        const draw=OrbitaScene.prototype.draw;
+        window.draws=0;
+        OrbitaScene.prototype.draw=function(...args){draws++;return draw.apply(this,args)};
+        Object.defineProperty(document,'hidden',{value:true,configurable:true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        actions.nexttrack();
+    }""")
+    until(p,f'{MEDIA}.currentTime>83.65 && navigator.mediaSession.playbackState==="playing"')
+    assert queue(p)['index']==1
+    assert p.evaluate("navigator.mediaSession.metadata.title==='Сицилийский дворик'")
+    p.evaluate('actions.seekto({seekTime:13})')
+    until(p,f'{MEDIA}.currentTime>96.6')
+    assert p.evaluate('Math.abs(chapter.position-13)<.1')
+    p.evaluate('actions.pause()')
+    playback(p,False)
+    assert p.evaluate('navigator.mediaSession.playbackState==="paused"')
+    p.evaluate('actions.play()')
+    started(p)
+    p.evaluate('actions.previoustrack()')
+    until(p,f'{MEDIA}.currentTime<4 && navigator.mediaSession.playbackState==="playing"')
+    assert queue(p)['index']==0 and p.evaluate('draws===0')
+    near_end(p)
+    until(p,'navigator.mediaSession.metadata.title==="Сицилийский дворик"')
+    assert p.evaluate('draws===0')
+    p.evaluate("""()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))}""")
+    until(p,'draws>0')
+    p.evaluate('actions.stop()')
+    playback(p,False)
+    assert queue(p)['paused'] and queue(p)['position']==0
+    assert set(seen)=={'night.m4a'}
+    print('System controls, hidden chapter changes, chapter-relative seek and silent graphics passed',flush=True)
+
+
 def manual_chapters(ctx):
     files(ctx)
     ctx.add_init_script("""(() => {
@@ -228,7 +290,7 @@ def radio_editor(ctx):
 if __name__=='__main__':
     args=['--mute-audio','--autoplay-policy=user-gesture-required']
     with sync_playwright() as pw,pw.chromium.launch(args=args) as browser:
-        for run in (manual_chapters,tap_guard,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
+        for run in (lock_controls,manual_chapters,tap_guard,lambda c:mute(c,True),lambda c:mute(c,False),interruption,
                     lambda c:network(c,True),lambda c:network(c,False),radio_editor):
             with browser.new_context(offline=run is radio_editor,user_agent=IPHONE,
                     has_touch=True,is_mobile=True,viewport=dict(width=390,height=844)) as ctx:
