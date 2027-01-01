@@ -46,7 +46,7 @@
   function layer(width,height,x=0,y=0,opaque=false) {
     const canvas=root.document?document.createElement('canvas'):new OffscreenCanvas(1,1);
     canvas.width=ceil(width);canvas.height=ceil(height);
-    const c=canvas.getContext('2d',{alpha:!opaque});
+    const c=canvas.getContext('2d',{alpha:!opaque,willReadFrequently:!!raster});
     c.translate(-x,-y);
     return {canvas,c,x,y};
   }
@@ -79,6 +79,482 @@
     c.save();c.translate(x,y);c.scale(r,t);glow(c,0,0,1,color);c.restore();
   }
 
+  // Bake the same optical and terrain fields on a worker GPU when
+  // available. The context lives for just this bake. Each result is read
+  // into the same 2D layers as the CPU path, so display and replay never
+  // depend on a worker-owned GPU resource after transfer.
+  let raster;
+  function accelerator() {
+    if(root.document||typeof OffscreenCanvas!=='function')return;
+    let gl,buffer,program;
+    try {
+      gl=new OffscreenCanvas(1,1).getContext('webgl2',{alpha:false,antialias:false,
+        depth:false,stencil:false,failIfMajorPerformanceCaveat:true});
+    } catch {return;}
+    if(!gl)return;
+    const shaders=[],textures=[];
+    function dispose(){
+      if(gl.isContextLost())return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.useProgram(null);
+      if(buffer)gl.deleteFramebuffer(buffer);
+      for(const tex of textures)gl.deleteTexture(tex);
+      if(program)gl.deleteProgram(program);
+      for(const shader of shaders)gl.deleteShader(shader);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    try {
+      const ext=gl.getExtension('WEBGL_debug_renderer_info');
+      if(ext&&/swiftshader|llvmpipe/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))) {
+        dispose();return;
+      }
+      const vertex=`#version 300 es
+        void main(){
+          gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
+        }`;
+      const preamble=`#version 300 es
+        precision highp float;
+        precision highp int;
+        precision highp sampler2D;
+        uniform sampler2D lattice,curve,field;
+        // Resolution, horizon x, aspect-dependent framing.
+        uniform vec4 world,area,params;
+        out vec4 result;
+        float sat(float x){return clamp(x,0.,1.);}
+        float sq(float x){return x*x;}
+        float ease(float x){return x*x*(3.-2.*x);}
+        float ramp(float a,float b,float x){return ease(sat((x-a)/(b-a)));}
+        float sampleAt(int k){return texelFetch(lattice,ivec2(k&255,(k>>8)&255),0).r;}
+        float lane(float x,int j){
+          int i=int(floor(x)),k=i+193*j;
+          return mix(sampleAt(k),sampleAt(k+1),ease(fract(x)));
+        }
+        float mist(float x,float y){
+          ivec2 ij=ivec2(floor(vec2(x,y)));
+          float a=ease(fract(x)),b=ease(fract(y));
+          int k=ij.x+193*ij.y;
+          return mix(mix(sampleAt(k),sampleAt(k+1),a),mix(sampleAt(k+193),sampleAt(k+194),a),b);
+        }
+        float fbm(float x,float y,int n){
+          float a=.52,v=a*mist(x,y);
+          for(int i=1;i<n;i++){
+            float u=x;x=1.87*u-1.02*y-12.;y=1.02*u+1.87*y+39.;a*=.52;
+            v+=a*mist(x,y);
+          }
+          return v;
+        }
+        // Uncorrelated dithering independent of tile order and thread count.
+        float grain(ivec2 p){
+          uint a=uint(p.x)+65537u*uint(p.y);
+          a=(a^(a>>16))*0x7feb352du;
+          a=(a^(a>>15))*0x846ca68bu;
+          return float(a^(a>>16))*(1./4294967296.);
+        }
+        vec4 row(int i){return texelFetch(curve,ivec2(i,0),0);}
+      `;
+      function compile(type,src) {
+        const shader=gl.createShader(type);
+        shaders.push(shader);
+        gl.shaderSource(shader,src);gl.compileShader(shader);
+        return shader;
+      }
+      // Safari can serialize program links in a worker. Uniform dispatch
+      // lets the nine fields share one pipeline and avoids repeated links.
+      const stages={dawn:0,haze:1,rays:2,planet:3,glacier:4,cliff:5,cliffLight:6,folds:7,ridge:8};
+      const vs=compile(gl.VERTEX_SHADER,vertex);
+      const fs=compile(gl.FRAGMENT_SHADER,preamble+`
+        uniform int pass;
+        // Two normalized 16-bit channels keep both relief fields in
+        // ordinary RGBA8. Every pass can reuse the same Metal pipeline.
+        vec4 packField(vec2 f){
+          vec2 n=floor(clamp(f,0.,1.)*65535.+.5);
+          return vec4(floor(n/256.),mod(n,256.))/255.;
+        }
+        vec2 unpackField(ivec2 ij){
+          vec4 n=texelFetch(field,ij,0);
+          return (256.*n.xy+n.zw)*(1./257.);
+        }
+        float band(float x,float y,float a,float b){return 1./(1.+a*x*x+b*y*y);}
+        void paintDawn(){
+          vec2 pos=(area.xy+gl_FragCoord.xy*params.xy/area.zw)/world.xy;
+          float u=pos.x,v=pos.y;
+          float dx=(u-world.z)*world.x/world.y,dy=v-params.z;
+          float veil=ramp(.49,.16,v),stratum=ramp(.12,.34,v)*ramp(.59,.47,v);
+          float galaxy=fbm(4.*u+1.,6.*v,4)+.26*fbm(12.*u+9.,13.*v,4);
+          float nebula=band(u-.79+.52*v+.19*galaxy,0.,42.,0.)*(.55+.78*galaxy)*veil;
+          float air=sat((fbm(6.*u+4.,33.*v+galaxy*1.2,4)+.22)*1.6)*stratum;
+          float dawn=band(dx,dy,24.,98.);
+          vec3 tone=vec3(8,20,36)*nebula+vec3(82,43,12)*dawn
+            +vec3(34,22,8)*band(dx,dy,4.,64.)+vec3(26,22,11)*band(dx,dy,104.,362.)
+            +air*(vec3(22,14,24)+vec3(55,31,14)*dawn)+vec3(0,6,14)*band(dx,dy,4.6,4.5);
+          result=vec4(tone/255.,1.);
+        }
+        void paintHaze(){
+          vec2 uv=(gl_FragCoord.xy-.5)/area.zw;
+          float u=uv.x,v=uv.y,b=fbm(u*6.,v*2.-4.,4);
+          float x=u+.02*b,y=v+.18*b+.04*mist(u*31.,v*7.);
+          float f=sat(1.-sq((y-.5)*2.1));
+          float t=sat(.71+fbm(8.*x,5.*y,4)+.55*mist(17.*u,11.*y)+.17*mist(76.*u,39.*y));
+          result=vec4((vec3(207,168,148)+vec3(44,62,69)*t)/255.,
+            t*f*sat(8.*v*(1.-v))*ramp(0.,.19,u)*ramp(1.,.83,u));
+        }
+        void paintRays(){
+          vec2 p=gl_FragCoord.xy/area.zw-vec2(.5,.33);
+          float x=p.x,y=p.y,d=x*x+.189*y*y,a=atan(x,y*.435);
+          float fan=.61*lane(13.*a,81)+.36*lane(39.*a,18)+.27*lane(86.*a,25);
+          float pressure=exp(-d*9.)*ramp(.3,.06,d);
+          float shafts=ramp(-.18,.063,y)*(.49+.498*fan);
+          float light=.35/(1.+d*565.)+.24*pressure*shafts+.12*fan*exp(-d*27.);
+          result=vec4(1.,(128.+87.*exp(-d*156.))/255.,(55.+109.*exp(-d*272.))/255.,
+            sat(light)*ramp(.661,.418,y)*ramp(-.319,-.093,y));
+        }
+        float clouds(float x,float y){
+          float a=x-.49,b=(y+.041)*1.7;
+          float d=a*a+b*b,g=sq(x+.47)+sq(1.9*y-.46);
+          float theta=d<.144?4.8*exp(-49.*d):g<.075?-3.4*exp(-97.*g):0.;
+          if(abs(theta)>.004) {
+            if(theta<0.){a=x+.47;b=(y-.242)*1.9;}
+            float c=cos(theta),s=sin(theta);
+            x+=a*c+b*s-a;y+=(b*c-a*s-b)*.571;
+          }
+          float p=fbm(4.6*x,11.*y+3.4,3);
+          float q=fbm(12.*x+p,29.*y+p,3);
+          float z=y+.018*p+.019*q+.003*mist(x*72.,y*46.);
+          return lane(z*9.,8)*.87+lane(z*22.,38)*.36+lane(z*51.,27)*.26+
+            lane(z*122.,113)*.14+lane(z*313.,15)*.096+.26*p+.37*q+.055*mist(95.*x,306.*y);
+        }
+        void paintPlanet(){
+          vec2 pos=gl_FragCoord.xy+area.xy;
+          vec2 uv=(pos-params.xy)/params.z;
+          const float opening=.264;
+          float cs=sqrt(1.-sq(opening)),ca=cos(params.w),sa=sin(params.w);
+          mat2 turn=mat2(ca,-sa,sa,ca);
+          vec2 p=turn*uv;
+          vec2 lit=turn*vec2(.633,.47);
+          float sz=-sqrt(1.-dot(lit,lit)),ld=-lit.y*cs+sz*opening;
+          float x=p.x,y=p.y,d=dot(uv,uv),along=y/opening,rs=x*x+along*along;
+          bool bands=rs<5.02&&rs>1.36&&(y>0.||d>1.);
+          if(d>1.08&&!bands){result=vec4(0.);return;}
+          float limb=abs(d-1.),sun=dot(p,lit),arc=sat(.56+.58*sun);
+          vec3 rgb=vec3(0.);
+          float alpha=0.;
+          if(d<1.){
+            float z=sqrt(1.-d),lat=opening*z-cs*y,lon=atan(x,opening*y+cs*z);
+            float light=sun+z*sz;
+            float belt=sat(.51+.69*clouds(lon,lat)),tint=.3+1.15*belt;
+            float direct=ramp(-.134,.31,light)*(.62+.51*max(0.,light));
+            float amber=ramp(-.34,.1,light);
+            if(lat>0.&&light>-.24){
+              float offset=-lat/ld;
+              int k=int(3072.*(sqrt(1.+offset*offset+2.*offset*light)-1.)+.5);
+              float shadow=row(clamp(k,0,4095)).x;
+              direct*=1.-.88*shadow;amber*=1.-.67*shadow;
+            }
+            float azure=5.+29.*(.357+.45*(1.-z)+.12*y)*tint;
+            float milky=.33+.73*belt;
+            rgb=vec3(5,10,24)+azure*vec3(.55,1.,1.52)
+              +direct*(vec3(161,66,26)+milky*vec3(97,131,95))+amber*vec3(48.*tint,18.*tint,6.)
+              +sq(1.-z)*(vec3(22,53,75)+arc*vec3(55,33,20))
+              +vec3(.33,.52,.72)*(grain(ivec2(gl_FragCoord.xy))-.5)*8.;
+            alpha=1.;
+          }
+          if(limb<.08){
+            float edge=(.58*exp(-limb*136.)+.42*exp(-limb*40.))*(.28+.93*arc);
+            rgb+=(d<1.?edge:edge/max(edge,.001))*(vec3(92,160,243)+arc*vec3(158,75,0));
+            if(d>=1.)alpha=edge;
+          }
+          if(bands){
+            float t=sqrt(rs),mu=sun+along*cs*sz;
+            float shade=mu<0.?ramp(.975,1.14,rs-mu*mu):1.;
+            float k=(t-1.)*3072.;
+            int i=int(floor(k));
+            float base=mix(row(i).y,row(i+1).y,fract(k));
+            float density=mix(base,row(i).x,.64*sq(x/t))*(.68+.32*shade);
+            float value=174.+78.*shade+23.*lane(t*46.,961)+10.*lane(t*77.,24);
+            alpha=alpha*(1.-density)+density;
+            rgb=mix(rgb,value*(vec3(.34,.45,.58)+shade*vec3(.66,.37,.1)),density/max(alpha,.00001));
+          }
+          result=vec4(rgb/255.,sat(alpha)*(1.-.78*ramp(.19,.62,pos.y/world.y)));
+        }
+        void paintGlacier(){
+          vec2 pos=gl_FragCoord.xy-.5;
+          float d=.597*pos.y/area.w,v=d+.56;
+          float u=(pos.x*params.x/area.z+area.x)/world.x,ratio=world.x/world.y;
+          float dx=(u-world.z)*ratio;
+          if(abs(dx)>1.35||u<-.06||u>1.06||v>1.09||(v>.914&&abs(u-.5)>.331)){
+            result=vec4(vec3(8,15,36)/255.,ramp(.565,.62,v));return;
+          }
+          float z=1./(d+.063),fog=exp(-d*13.),loss=ramp(.72,1.14,v);
+          float bend=(.285*d*sin(d*14.+1.4)-.12*d+.014*sin(d*29.)+.009*sin(d*61.))*min(1.,ratio*1.35);
+          float x=(dx-bend)*z;
+          float turbulence=mist(dx*z*1.9,z*.82)+mist(dx*z*4.3,z*3.)*.35;
+          float folds=mist(dx*z*7.+turbulence,z*3.+turbulence)+.52*mist(x*15.,z*12.);
+          float grains=mist(49.*x,z*24.)+.42*mist(x*101.,z*59.);
+          float ux=dx*z*(3.26+2.16*world.w)+.39*turbulence+.166*folds;
+          float uy=-log(d+.063)*3.95*1.85+.22*turbulence+.092*folds+.025*grains;
+          int ix=int(floor(ux)),iy=int(floor(uy));
+          float first=8.,next=9.,reflection=0.;
+          for(int l=iy-1;l<=iy+1;l++)for(int n=ix-1;n<=ix+1;n++){
+            int k=l*59+n;
+            float a=ux-float(n)-.5-.46*sampleAt(k),b=uy-float(l)-.5-.46*sampleAt(k+347);
+            float dist=a*a+b*b;
+            if(dist<first){next=first;first=dist;reflection=sampleAt(k+62);}
+            else if(dist<next)next=dist;
+          }
+          float diff=next-first;
+          float crack=sat(1.-diff*31.),edge=sat(1.-abs(diff-.053)*21.);
+          float wind=mist(dx*z*26.,z*3.);
+          float snow=sat(.29+.46*turbulence+.37*folds+.18*grains+.24*wind);
+          float channel=abs(x+turbulence*.071+.024*folds+.006*grains)*(1.+.29*world.w);
+          float hollow=ramp(.132,.061,channel);
+          float rim=ramp(.176,.081,channel)-hollow;
+          float plate=.32+.21*reflection+.43*snow+.22*edge-.29*crack;
+          float shade=plate*(1.-.86*hollow)+.055*grains+.05*folds+.04*wind+.21*rim;
+          float reflected=exp(-sq(dx/(.022+d*.46))-d*3.91);
+          float spark=reflected*sat(.28+.86*reflection+.38*grains+.47*folds+1.62*edge);
+          float wave=.65+.23*mist(x*11.,z*42.)+.22*grains;
+          float river=hollow*wave*exp(-d*4.67)*ramp(.162,.023,abs(dx));
+          float shine=.68*reflected+.67*spark+1.27*river;
+          float heat=.64*exp(-sq(dx)*7.4-d*5.)+.15*fog;
+          float color=(1.-loss*.82)*(.92+.12*grain(ivec2(pos)))*ramp(1.35,.352,abs(dx));
+          vec3 tone=vec3(53,124,154)*shade+vec3(178,56,11)*heat+vec3(204,126,54)*shine
+            +vec3(58,45,49)*fog+vec3(0,47,75)*hollow*wave+vec3(0,37,38)*rim;
+          result=vec4((vec3(5,15,36)+color*tone)/255.,ramp(.563,.619,v));
+        }
+        float facet(float x,float y) {
+          float a=fract(x),b=fract(y);
+          int k=int(floor(x))+193*int(floor(y));
+          return a+b<1.? (1.-a-b)*sampleAt(k)+a*sampleAt(k+1)+b*sampleAt(k+193)
+            :(a+b-1.)*sampleAt(k+194)+(1.-a)*sampleAt(k+193)+(1.-b)*sampleAt(k+1);
+        }
+        // Store the fractured rock height and depth for finite differences.
+        void paintCliff(){
+          result=vec4(0.);
+          int kind=int(params.x);
+          bool mid=kind==0,east=kind==2;
+          vec2 pos=gl_FragCoord.xy-.5;
+          float w=world.x,h=world.y;
+          float y=(pos.y+area.y)/h,u=(pos.x+area.x)/w,s=u<world.z?1.:-1.;
+          float foot=row(int(pos.x)).y;
+          if(mid&&y>foot+.014)return;
+          float a=u*w/h+params.x*11.;
+          float z=mid?s*(y-.65)*.18:east?.036*ramp(.69,.763,y)-.044*ramp(.798,1.036,y):.07*(y-.74);
+          bool lip=east&&u<.72&&y>.678;
+          float x=pos.x-w*z+(lip?h*(.021*facet(13.*a,43.*y)+.007*facet(y*109.,a*117.)):0.);
+          int xi=int(clamp(floor(x),0.,area.z-2.));
+          float d=y-mix(row(xi).x,row(xi+1).x,sat(x-float(xi)));
+          if(d<-.012)return;
+          float shear=mist(19.*a,14.*y)*.005+mist(41.*a,33.*y)*.002;
+          d+=shear;
+          if(d<=0.)return;
+          float o=a+(y-.7)*(.22*s-.067)+shear,q=y+s*a*.137+mist(7.*a,8.*y)*.043;
+          float warp=facet(13.*o,q*4.);
+          float fault=facet(23.*o+warp*.37,7.*q-2.8*o);
+          float ledge=facet(9.*a,31.*q)+.34*facet(24.*a,51.*q);
+          float flutes=facet(o*49.+q*7.,fault*.76+q*12.);
+          float crack=abs(fault-.29*flutes);
+          float grit=facet(97.*o,41.*q)+.55*facet(167.*o-23.*q,129.*q);
+          float shelf=sat(4.*ledge+.5);
+          float value=.093*warp+.054*(1.-abs(fault))+.024*flutes+.0075*grit+
+            .022*sat(crack*8.)+(mid?.004:.006)*shelf+.012*ledge;
+          result=packField(vec2(.5+2.*value,d));
+        }
+        vec2 ledge(ivec2 ij){
+          vec2 f=unpackField(ij);
+          return vec2((f.x-.5)*.5,f.y);
+        }
+        void paintCliffLight(){
+          ivec2 ij=ivec2(gl_FragCoord.xy);
+          vec2 here=ledge(ij);
+          if(here.y<=0.){result=vec4(0.);return;}
+          float value=here.x,d=here.y;
+          vec2 left=ledge(ivec2(max(ij.x-1,0),ij.y));
+          vec2 above=ledge(ivec2(ij.x,max(ij.y-1,0)));
+          bool mid=params.x==0.;
+          float w=world.x,h=world.y;
+          float y=(float(ij.y)+area.y)/h,u=(float(ij.x)+area.x)/w,s=u<world.z?1.:-1.;
+          float dx=left.y>0.?(value-left.x)*h:0.,dy=above.y>0.?(value-above.x)*h:0.;
+          float inv=inversesqrt(1.+dx*dx+dy*dy);
+          float slope=(-dx*s+.37*dy-.42)*inv;
+          float top=sat(.24+(.86*dy+.33)*inv);
+          float edge=sat(1.-d*(mid?39.:45.));
+          float fleck=grain(ij+ivec2(int(params.x)*217,0));
+          float ambient=sat(.32+2.9*value+.121*fleck+.39*edge);
+          // The running shadow equals the largest preceding height minus
+          // distance attenuation. No height in the field can exceed .23.
+          float shade=-1.,attenuation=0.;
+          for(int k=ij.y-1;k>=0;k--){
+            vec2 prior=ledge(ivec2(ij.x,k));
+            if(prior.y<=0.)continue;
+            shade=max(shade,prior.x-attenuation);
+            attenuation+=1.4/h;
+            if(shade+attenuation>=.23)break;
+          }
+          if(shade<-.5)shade=value;
+          float shadow=sat(.31+4.4*(value-shade)+.21*ambient);
+          float face=sat(.52+.51*slope+.29*ambient);
+          float lit=ramp(.15,.83,slope)*(.07+.64*shadow+.42*ambient);
+          float skylight=sat(.12+.46*ambient+.37*top+.21*shadow);
+          float cap=sat(.13+.69*edge+.49*top+.12*fleck);
+          float snow=cap*cap*skylight;
+          float ice=(.46*top+.23*face+.16*inv+.12*fleck)*skylight;
+          float sun=(lit+.54*edge)*ramp(mid?.18:.12,.003,d)*(.47+.53*fleck);
+          float bounce=mid?.47+.65*ice:.39*ice;
+          float tone=(mid?.39:.31)*bounce+snow*(mid?.6:.47)+ice*(mid?.58:.31);
+          float fog=mid?ramp(.42,.73,y)/(1.+sq((u-world.z)*5.5)):0.;
+          float haze=mid?ramp(.048,-.008,row(ij.x).y-y):0.;
+          float dark=mid?1.:.99-.75*ramp(.72,1.01,y);
+          float cool=tone*dark*(.79+.29*fleck),gold=sun*(mid?.83:.99)*dark;
+          vec3 rgb=vec3(3,8,17)+vec3(36,87,151)*cool+vec3(179,108,57)*gold
+            +vec3(105,64,51)*fog+vec3(23,29,32)*haze;
+          result=vec4(rgb/255.,sat(d*h)*(mid?ramp(-.001,.008,row(ij.x).y-y):1.));
+        }
+        // Project the rift, then resolve visible strips front to back.
+        void paintFolds(){
+          float w=world.x,h=world.y;
+          float index=params.x,z=(gl_FragCoord.y-.5)/params.y;
+          bool distant=index<.5;
+          float u=(gl_FragCoord.x-.5+area.x)/w;
+          float advance=1.-.84*pow(z,1.18),cut=sat(z*14.)*(.86+.14*cos(z*12.));
+          float down=.314*z+.05*z*z;
+          vec4 profile=row(int(gl_FragCoord.x));
+          float q=u+profile.z*down+.007*mist(14.*u,z*2.85)*cut;
+          float t=clamp(q*w-area.x,0.,area.z-1.);
+          int k=int(floor(t));
+          vec2 shape=mix(row(k).xy,row(min(k+1,int(area.z-1.))).xy,fract(t));
+          float height=shape.x+(1.-.72*z)*shape.y;
+          float a=(distant?23.:16.)*(w/h)*q+index*14.+.49*mist(11.*u+index,z*3.);
+          float f=mist(a,z*2.6)+.52*mist(a*2.15+30.,z*5.1)+.28*mist(a*5.31,z*14.)+.13*mist(a*11.,z*39.);
+          float cliff=1.-abs(f),fine=.052*mist(a*23.,z*72.);
+          float detail=(cliff-.38+fine)*(distant?.019:.032)*(1.-.23*world.w)*cut;
+          float relief=height*advance-params.w*z+detail;
+          result=packField(vec2(relief+.25,(cliff+fine+1.)/2.1));
+        }
+        vec4 fold(int i,int j){
+          vec2 f=unpackField(ivec2(i,j));
+          float r=f.x-.25;
+          return vec4(r,f.y*2.1-1.,ceil((params.z-r)*world.y)-area.y,row(i).w);
+        }
+        vec3 light(int i,int j,vec4 current,vec4 prior){
+          float w=world.x,h=world.y,u=(float(i)+area.x)/w;
+          bool distant=params.x<.5;
+          float slope=(fold(min(int(area.z)-1,i+1),j).x-fold(max(0,i-1),j).x)*h*.5;
+          float diff=j>0?(prior.x-current.x)*params.y/params.w*.29:.45;
+          float inv=inversesqrt(1.+slope*slope+diff*diff);
+          float facing=((u<world.z?-1.:1.)*slope*.88-.04-.54*diff)*inv;
+          float frost=sat(.42+inv*.68+.27*current.y-abs(slope)*.21-abs(diff)*.15);
+          float edge=sat((current.x-.09)*6.5)*frost;
+          float ice=sat(.27*current.y+frost*.56+edge*.44+inv*.17);
+          float sun=sq(sat(.12+facing*1.75))*(.45+.56*frost)*(.48+.65*ice);
+          float y=(current.z+area.y)/h;
+          float haze=1./(1.+sq(5.*(u-world.z)*max(1.38,w/h))+sq((y-.53)*8.6));
+          float fog=sq(sat(1.-(current.w-y)/(distant?.128:.155)));
+          float cold=ice*(.65+inv*.29+.096*grain(ivec2(i,j)));
+          float warm=(distant?.75:1.19)*sun;
+          vec3 tone=(distant?vec3(86,56,83):vec3(12,27,49))
+            +fog*(distant?vec3(79,36,40):vec3(55,55,48))+cold*vec3(51,80,103)+warm*vec3(162,94,45);
+          tone=mix(tone,vec3(303,159,121),(distant?.81:.71)*haze);
+          return distant?tone-vec3(0,9,23):tone;
+        }
+        void paintRidge(){
+          result=vec4(0.);
+          int i=int(gl_FragCoord.x),rows=int(params.y);
+          float y=gl_FragCoord.y-.5;
+          vec4 lower=fold(i,rows);
+          float bottom=lower.w*world.y+2.-area.y;
+          if(y>bottom)return;
+          for(int j=rows;j>=0;j--){
+            vec4 upper=fold(i,max(0,j-1));
+            if(lower.z>=y&&upper.z<=y){
+              vec3 rgb=light(i,j,lower,upper);
+              if(y<lower.z) {
+                for(int k=j-1;k>=0;k--){
+                  vec4 prior=fold(i,max(0,k-1));
+                  if(upper.z>=0.&&prior.z<=upper.z&&prior.z<=bottom&&prior.z<area.w){
+                    float t=(y-fold(i,j-1).z)/(lower.z-fold(i,j-1).z);
+                    rgb=mix(light(i,k,upper,prior),rgb,t);
+                    break;
+                  }
+                  upper=prior;
+                }
+              }
+              float fog=ramp(lower.w+.002,lower.w-.011,(y+area.y)/world.y);
+              result=vec4((rgb+9.*(grain(ivec2(gl_FragCoord.xy))-.5))/255.,fog);
+              return;
+            }
+            lower=upper;
+          }
+        }
+        void main(){
+          if(pass==0)paintDawn();
+          else if(pass==1)paintHaze();
+          else if(pass==2)paintRays();
+          else if(pass==3)paintPlanet();
+          else if(pass==4)paintGlacier();
+          else if(pass==5)paintCliff();
+          else if(pass==6)paintCliffLight();
+          else if(pass==7)paintFolds();
+          else if(pass==8)paintRidge();
+        }`);
+      program=gl.createProgram();
+      gl.attachShader(program,vs);gl.attachShader(program,fs);
+      gl.linkProgram(program);
+      buffer=gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+      gl.disable(gl.DITHER);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+      for(let i=0;i<4;i++){
+        const tex=gl.createTexture();
+        textures.push(tex);
+        gl.activeTexture(gl.TEXTURE0+i);
+        gl.bindTexture(gl.TEXTURE_2D,tex);
+        for(const tag of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,tag,gl.NEAREST);
+        for(const tag of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,tag,gl.CLAMP_TO_EDGE);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,256,256,0,gl.RED,gl.FLOAT,table.subarray(0,65536));
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
+        throw Error(gl.getShaderInfoLog(fs)||gl.getProgramInfoLog(program));
+      }
+      gl.useProgram(program);
+      const loc={};
+      for(const key of ['lattice','pass','curve','field','world','area','params']){
+        loc[key]=gl.getUniformLocation(program,key);
+      }
+      gl.uniform1i(loc.lattice,0);
+      function draw(name,s,out,x=0,y=0,params=[0,0,0,0],profile) {
+        const {width:w,height:h,data}=out;
+        if(profile){
+          gl.activeTexture(gl.TEXTURE1);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,profile.length/4,1,0,gl.RGBA,gl.FLOAT,profile);
+        }
+        const target=data?3:2;
+        gl.activeTexture(gl.TEXTURE0+target);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,textures[target],0);
+        // The second pass reads the previous field and its profile.
+        // Never bind the active target as the source of a sampler.
+        const lighting=name==='cliffLight'||name==='ridge';
+        gl.uniform1i(loc.pass,stages[name]);
+        gl.uniform1i(loc.curve,profile||lighting?1:0);
+        gl.uniform1i(loc.field,lighting?2:0);
+        gl.uniform4f(loc.world,s.w,s.h,s.sx,s.tall);
+        gl.uniform4f(loc.area,x,y,w,h);
+        gl.uniform4fv(loc.params,params);
+        gl.viewport(0,0,w,h);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        if(data){
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(data.buffer));
+          if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Layer unavailable');
+        }
+      }
+      return {draw,dispose};
+    } catch(error) {
+      dispose();
+      console.warn('Using procedural 2D layers',error);
+    }
+  }
+
   // A cool, starry zenith and warm suspended ice close to the terminator.
   function dawn(s) {
     const {w,h,sx,sy,sky:A}=s,{c,x,y,canvas}=A;
@@ -90,7 +566,8 @@
     const m=layer(min(345,ceil(W*.39)),min(191,ceil(H*.36)));
     const img=m.c.createImageData(m.canvas.width,m.canvas.height),p=img.data;
     const band=(dx,dy,k,t)=>1/(1+k*dx*dx+t*dy*dy);
-    for(let j=0,n=0;j<img.height;j++) {
+    if(raster)raster.draw('dawn',s,img,x,y,[W,H,sy,0]);
+    else for(let j=0,n=0;j<img.height;j++) {
       const v=(y+(j+.5)*H/img.height)/h;
       const stratum=ramp(.12,.34,v)*ramp(.59,.47,v),veil=ramp(.49,.16,v);
       for(let i=0;i<img.width;i++,n+=4) {
@@ -184,7 +661,14 @@
       for(let j=-kernel;j<=kernel;j++)d+=rings[i+j];
       blurred[i]=d/(2*kernel+1);
     }
-    for(let j=y0,n=0;j<y1;j++) {
+    if(raster){
+      const curve=new Float32Array(4096*4);
+      for(let i=0;i<4096;i++){
+        curve[i*4]=rings[i];
+        curve[i*4+1]=blurred[i];
+      }
+      raster.draw('planet',s,img,x0,y0,[cx,cy,R,tilt],curve);
+    }else for(let j=y0,n=0;j<y1;j++) {
       const v=(j+.5-cy)/R,ay=(j+.5)/h;
       const mist=ramp(.19,.62,ay),clear=1-.78*mist;
       for(let i=x0;i<x1;i++,n+=4) {
@@ -323,7 +807,18 @@
     }
     const stride=(far?23:16)*ratio;
     const channel=(far?.019:.032)*scale;
-    for(let j=0;j<=rows;j++) {
+    if(raster) {
+      const curve=new Float32Array(W*4);
+      for(let i=0;i<W;i++){
+        curve[i*4]=crest[i];
+        curve[i*4+1]=silhouette[i];
+        curve[i*4+2]=sway[i];
+        curve[i*4+3]=cutoff[i];
+      }
+      const params=[index,rows,base,depth];
+      raster.draw('folds',s,{width:W,height:rows+1},X,top,params,curve);
+      raster.draw('ridge',s,img,X,top,params);
+    }else for(let j=0;j<=rows;j++) {
       const z=j/rows;
       const advance=1-.84*z**1.18;
       const cut=sat(z*14)*(.86+.14*cos(z*12));
@@ -395,7 +890,8 @@
     const W=min(ceil(canvas.width*.791),1024),H=min(ceil((Y-y0)*.874),332);
     const m=layer(W,H),img=c.createImageData(W,H),p=img.data;
     const r=seed(34567);
-    for(let j=0,n=0;j<H;j++) {
+    if(raster)raster.draw('glacier',s,img,X,0,[canvas.width,0,0,0]);
+    else for(let j=0,n=0;j<H;j++) {
       const v=(y0+(Y-y0)*j/H)/h;
       const d=v-.56,z=1/(d+.063);
       const fog=exp(-d*13);
@@ -517,7 +1013,30 @@
       if(mid)foot[i]=.648+.448*abs(.487-u)+.022*lane(u*22,43)+.008*lane(81*u,39);
     }
     const ratio=w/h;
-    for(let j=0,k=0;j<H;j++) {
+    if(raster) {
+      const curve=new Float32Array(W*4);
+      for(let i=0;i<W;i++){
+        curve[i*4]=crest[i];
+        curve[i*4+1]=foot[i];
+      }
+      const params=[kind,0,0,0];
+      raster.draw('cliff',s,{width:W,height:H},X,Y,params,curve);
+      raster.draw('cliffLight',s,img,X,Y,params);
+      let start=0;
+      for(const box of sections){
+        for(let y=0;y<H;y++){
+          let i=start;
+          while(i<box.x&&!p[4*(y*W+i)+3])i++;
+          if(i<box.x){box.y=y;break;}
+        }
+        for(let y=H-1;y>=box.y;y--){
+          let i=start;
+          while(i<box.x&&!p[4*(y*W+i)+3])i++;
+          if(i<box.x){box.bottom=y;break;}
+        }
+        start=box.x;
+      }
+    }else for(let j=0,k=0;j<H;j++) {
       const y=(j+Y)/h;
       const f=mid?(y-.65)*.18:east?.036*ramp(.69,.763,y)-.044*ramp(.798,1.036,y):.07*(y-.74);
       const dark=mid?1:.99-.75*ramp(.72,1.01,y),veil=mid?ramp(.42,.73,y):0;
@@ -897,7 +1416,8 @@
   function weather(s) {
     const haze=s.haze=layer(342,88);
     const img=haze.c.createImageData(342,88),p=img.data;
-    for(let j=0,k=0;j<img.height;j++)for(let i=0;i<img.width;i++,k+=4) {
+    if(raster)raster.draw('haze',s,img);
+    else for(let j=0,k=0;j<img.height;j++)for(let i=0;i<img.width;i++,k+=4) {
       const u=i/img.width,v=j/img.height;
       const b=fbm(u*6,v*2-4);
       const x=u+.02*b,y=v+.18*b+.04*noise(u*31,v*7);
@@ -910,7 +1430,8 @@
     haze.c.putImageData(img,0,0);
     const rays=s.rays=layer(432,186);
     const bits=rays.c.createImageData(432,186),q=bits.data;
-    for(let j=0,k=0;j<bits.height;j++)for(let i=0;i<bits.width;i++,k+=4) {
+    if(raster)raster.draw('rays',s,bits);
+    else for(let j=0,k=0;j<bits.height;j++)for(let i=0;i<bits.width;i++,k+=4) {
       const x=(i+.5)/bits.width-.5,y=(j+.5)/bits.height-.33;
       const d=x*x+.189*y*y;
       const a=Math.atan2(x,y*.435);
@@ -1112,8 +1633,8 @@
       for(const layer of Object.values(scene))if(layer?.canvas) {
         const c=layer.canvas;
         delete layer.c;
-        // A GPU-backed bitmap can go blank when its worker is torn
-        // down. Transfer the pixels and let the display own the layers.
+        // GPU-backed worker bitmaps may lose their pixels when the worker
+        // is terminated. Transfer the underlying bytes like the fjord does.
         layer.canvas=c.getContext('2d').getImageData(0,0,c.width,c.height);
         transfer.push(layer.canvas.data.buffer);
       }
@@ -1130,7 +1651,10 @@
       this.scene=scene;
       this.size=size;
     }
-    build(w,h,dpr) {
+    // Photographs and offline movies keep the original CPU calculation.
+    // Only the live landscape asks the worker for a hardware bake.
+    bakeArgs(size,fixed=false){return fixed?size:[...size,true];}
+    build(w,h,dpr,fast=false) {
       this.dispose();
       if(!table) {
         const rng=seed(76117);
@@ -1146,7 +1670,17 @@
       const s=this.scene;
       s.sx=mix(.596,.499,s.tall);s.sy=mix(.532,.552,s.tall);
       this.size=[w,h,dpr];
-      build(s);
+      raster=fast?accelerator():null;
+      if(!raster)return build(s);
+      try {
+        build(s);
+        return;
+      } catch(error) {
+        console.warn('Using procedural 2D layers',error);
+      } finally {
+        raster.dispose();raster=null;
+      }
+      this.build(w,h,dpr);
     }
     draw(c,f) {
       const {w,h,dpr=1}=f;

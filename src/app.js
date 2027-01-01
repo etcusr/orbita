@@ -257,7 +257,13 @@
     }
   });
   sky.names=read('names',true)!==false;
-  const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,
+  const comet=new OrbitaComet({sky,clock,audio,read,notify,invalidate,score:()=>score,muted:()=>!volume,
+    available:()=>!recording&&!echo.active&&!sounds.active&&!roll.zoomed&&!roll.entering&&!selected(),
+    flash(note,now) {
+      sky.flash(note.id,true,now,note);
+      keys.flash(note.id,true);
+    }});
+  const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,comet,
     free:()=>listening()&&!echo.active&&!recording&&!sounds.active&&!roll.zoomed&&!selected()&&
       $('lights-panel').hidden&&!dialog.open&&!document.hidden,
     strike:id=>perform(planet(id)),before(){
@@ -324,6 +330,7 @@
     });
     const time=clock.seconds, beat=clock.beat;
     player.tick(false,time);
+    const visiting=comet.tick(now,beat);
     // The full-size roll hides the entire scene. Keep following the audio
     // and flashing the playable keys without drawing behind the editor.
     if (!roll.zoomed) {
@@ -332,6 +339,7 @@
       if(clock.pending&&clock.media&&sky.fade)sky.blend(now,true);
       else sky.draw(beat,time,now);
     }
+    if(camera.stats)camera.sample(now,clock.playing&&!roll.zoomed&&!dialog.open&&!document.hidden);
     roll.tick(beat);
     if (clock.metronome) $('metro').classList.toggle('beat',clock.playing && beat%1<.15);
     const p=sky.selected!=null&&selected();
@@ -343,10 +351,11 @@
         lastStep=current;
       }
     }
-    if (clock.playing||echo.playing||(!roll.zoomed&&sky.active(now))) invalidate();
+    if (clock.playing||echo.playing||visiting||(!roll.zoomed&&sky.active(now))) invalidate();
   }
   function updatePlayer() {
     const playing=clock.playing;
+    if(!playing&&comet.fly?.playing)comet.stop();
     document.body.classList.toggle('starting',clock.pending);
     $('play').setAttribute('aria-busy',String(clock.pending));
     $('play').dataset.output=clock.media||clock.native?'media':'live';
@@ -404,6 +413,7 @@
   }
   function seek(beat) {
     if (!listening()||!Number.isFinite(beat)) return;
+    comet.seek(beat);
     clock.seek(beat);
     camera.anchor(beat,3);
     sky.clear();
@@ -612,7 +622,7 @@
     updateKey();
     historyState();
     sky.load(score);
-    if(!listening()||!clock.prefer&&!OrbitaPlayer.apple) audio.prepare(score);
+    audio.prepare(!listening()||clock.prepared.off&&!clock.prefer&&!OrbitaPlayer.apple?score:null);
     if (!advanced) clock.sync(score,reset);
     schedule();
     if (reset) sky.clear();
@@ -625,6 +635,7 @@
       roll.expand(!listening()&&!!score.loop?.notes.length);
     }
     if (selected()) updateEditor();
+    comet.track(listening()?radio.current:null);
     camera.track(listening()?radio.current:null,advanced);
     player.refresh();
     saveWork();
@@ -827,6 +838,7 @@
   }
 
   function show(title,html,keepTake=false) {
+    if(keepTake)comet.hide();else comet.stop();
     sounds.finish();
     if(!keepTake)stopRecording();
     closeKey();
@@ -845,6 +857,7 @@
         <p><strong>Включите радио.</strong> Нажмите Y и выберите стиль. Радио сочиняет музыку на вашем устройстве. Сердце или N сохраняет пьесу в избранном. Минус или Shift + N сразу включает следующую и просит реже играть похожую музыку. Стрелка вправо пропускает пьесу без оценки.</p>
         <p><strong>Продолжите тему.</strong> В радио нажмите «Ещё похожие» рядом с любой пьесой. Новые мелодии унаследуют часть её ритма, настроение и тембры. В настройках радио можно перенести оценки и историю в файл.</p>
         <p><strong>Послушайте «Классику».</strong> В ней восемь пьес. Ранние версии остались в «Эскизах». «Архив» объединяет «До рассвета» и «Синие окна».</p>
+        <p><strong>Поймайте комету.</strong> Коснитесь её или нажмите «Поймать». В ответ прозвучит короткая мелодия в тон музыке. Клавиша W зовёт комету, повторное нажатие ловит её. Кометы можно отключить в меню «Сцены».</p>
         <p><strong>Сохраните кадр.</strong> Нажмите U или выберите «Снимок» в меню «Сцены». Пока звучит музыка, можно выбрать формат кадра и скачать PNG без надписей.</p>
         <p><strong>Рассмотрите обложку.</strong> Откройте очередь и нажмите на рисунок рядом с названием или клавишу C. Стрелки переключают пьесы. Кнопка PNG сохранит рисунок.</p>
         <p><strong>Играйте вместе.</strong> Нажимайте клавиши во время прослушивания. При записи или изменении нот переход к следующей пьесе отключится. Вернитесь к прослушиванию через «Очередь».</p>
@@ -866,6 +879,7 @@
       <div class="shortcuts">
         <div>Играть или приостановить <kbd>Пробел</kbd></div>
         <div>Открыть или закрыть очередь <kbd>Q</kbd></div>
+        <div>Позвать или поймать комету <kbd>W</kbd></div>
         <div>Сыграть отдельную ноту <kbd>1 – 8</kbd></div>
         <div>Настроить планету <kbd>Shift + 1 – 8</kbd></div>
         <div>Инструменты <kbd>I</kbd></div>
@@ -1338,6 +1352,7 @@
     }
     if (e.repeat || (control && tabbed)) return;
     if (camera.keyboard(e,tabbed)) return;
+    if (e.code==='KeyW') { e.preventDefault();comet.action();return; }
     if (e.code==='KeyQ') { player.open();return; }
     if (e.code==='KeyY') { air.open();return; }
     if (e.code==='KeyN'&&listening()) { air.vote(e.shiftKey?-1:1);return; }
@@ -1406,7 +1421,7 @@
     saveRadio();
   });
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) {echo.suspend();saveRadio();}
+    if (document.hidden) {camera.stats?.pause();comet.stop();echo.suspend();saveRadio();}
     else invalidate();
   });
   updateNames();

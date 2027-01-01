@@ -14,6 +14,7 @@ ap.add_argument('-w','--width',type=int,default=390)
 ap.add_argument('-H','--height',type=int,default=844)
 ap.add_argument('-d','--dpr',type=float,default=3)
 ap.add_argument('--profile',action='store_true')
+ap.add_argument('--audio',choices=['live','player'],default='live')
 ap.add_argument('--quality',choices=['auto','smooth','detail'],default='auto')
 ap.add_argument('--cpu',action='store_true')
 ap.add_argument('--jitless',action='store_true',help='Run without runtime compilation of JavaScript')
@@ -62,14 +63,23 @@ with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
             errors=[]
             p.on('pageerror',lambda e: errors.append(str(e)))
             p.add_init_script('localStorage.setItem("orbita.v1.quality",JSON.stringify('+json.dumps(args.quality)+'))')
-            p.goto(Path(src).resolve().as_uri()+'?audio=live&auto=off&scene='+scene+'#night')
+            p.goto(Path(src).resolve().as_uri()+'?audio='+args.audio+'&auto=off&scene='+scene+'#night')
             p.evaluate('document.fonts.ready')
             if p.is_visible('#listen-start'):p.tap('#listen-start')
-            p.evaluate("""()=>new Promise((resolve,reject)=>{
+            # A fast preview can make a still-loading landscape look
+            # deceptively smooth. Exclude its crossfade from the sample.
+            lead=p.evaluate("""()=>new Promise((resolve,reject)=>{
                  const start=performance.now();
+                 const slider=document.querySelector('#seek'),field=document.querySelector('#field');
+                 let first,ready;
                  function poll(){
-                     if(document.querySelector('#seek').valueAsNumber>=1.8)resolve();
-                     else if(performance.now()-start>12000)reject(Error('No playback'));
+                     const now=performance.now();
+                     if(slider.valueAsNumber>0) first??=now;
+                     if(field.getAttribute('aria-busy')==='true') ready=null;
+                     else ready??=now;
+                     if(slider.valueAsNumber>=1.8&&ready&&now-ready>=600)
+                         resolve({firstPosition:Math.round(first),ready:Math.round(ready)});
+                     else if(now-start>35000)reject(Error('Playback or scene unavailable'));
                      else requestAnimationFrame(poll);
                  }
                  poll();
@@ -82,7 +92,7 @@ with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
             dt=[b[0]-a[0] for a,b in zip(raw,raw[1:])]
             work=[r[2] for r in raw]
             def percentile(arr,frac):return round(sorted(arr)[int(frac*(len(arr)-1))],1)
-            z.update(scene=scene,build=src,fps=round(1000/statistics.mean(dt),1),
+            z.update(scene=scene,build=src,audio=args.audio,lead=lead,fps=round(1000/statistics.mean(dt),1),
                      interval95=percentile(dt,.95),long=sum(d>40 for d in dt),
                      js50=percentile(work,.5),js95=percentile(work,.95),
                      mean=round(statistics.mean(work),2))

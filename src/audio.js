@@ -85,15 +85,13 @@
   // Its samples are simple arrays. Never pass those to a live source node.
   const memory={
     createBuffer(channels,length,sampleRate) {
-      let samples;
-      return {sampleRate,copyToChannel(data){samples=data;},getChannelData(){return samples;}};
+      const samples=[];
+      return {sampleRate,copyToChannel(data,ch){samples[ch]=data;},
+        getChannelData(ch){return samples[ch]??=new Float32Array(length);}};
     }
   };
 
-  function synth(ctx,voice,midi,accent) {
-    const key=window.OrbitaSynth.zone(voice,midi);
-    const id=(ctx===memory?'pcm/':'')+voice+'/'+key+(accent?'+':'');
-    if (anchors.has(id)||incoming.has(id)) return useAnchor(ctx,id);
+  function synth(ctx,voice,key,accent,id) {
     const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key,accent);
     const buffer=ctx.createBuffer(1,data.length,rate);
     buffer.copyToChannel(data,0);
@@ -159,9 +157,7 @@
     return out;
   }
 
-  function anchor(ctx, voice, octave) {
-    const key = (ctx===memory?'pcm/':'') + voice + '/' + octave;
-    if (anchors.has(key)||incoming.has(key)) return useAnchor(ctx,key);
+  function anchor(ctx, voice, octave, key) {
     const source = take(voice);
     const factor = 2 ** octave;
     const data = transpose(source, factor, voicing[voice].onset);
@@ -180,8 +176,14 @@
   // A single room at every device rate. Resampling the seed response keeps
   // its resonances and stereo character intact between playback and export.
   function impulse(ctx, rate = ctx.sampleRate) {
-    if (halls.has(rate)) return halls.get(rate);
+    const ready=halls.get(rate);
+    if (ready&&!Array.isArray(ready)) return ready;
     const buffer = ctx.createBuffer(2, Math.ceil(rate * 3.2), rate);
+    if(ready){
+      ready.forEach((samples,ch)=>buffer.copyToChannel(samples,ch));
+      halls.set(rate,buffer);
+      return buffer;
+    }
     let seed = 39245;
     for (let ch = 0; ch < 2; ch++) {
       const data = buffer.getChannelData(ch);
@@ -277,12 +279,21 @@
     }
   }
 
+  // Preflight and playback must choose exactly the same pitch and attack.
+  function address({midi,voice,velocity=1}) {
+    const n=clamp(midi,24,96);
+    const pitch=440*2**((n-69)/12);
+    const accent=voice>=16&&velocity>=.68;
+    const zone=electronic(voice)?window.OrbitaSynth.zone(voice,n):
+      Math.round(Math.log2(pitch/window.ORBIT_SAMPLES[voice].hz));
+    return {pitch,accent,zone,key:voice+'/'+zone+(accent?'+':'')};
+  }
   function parameters(ctx, event) {
     const { midi, voice, velocity = 1, pan = 0 } = event;
-    const pitch = 440 * 2 ** ((clamp(midi, 24, 96) - 69) / 12);
-    const accent = voice>=16 && velocity>=.68;
-    const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96),accent) :
-      anchor(ctx, voice, Math.round(Math.log2(pitch / window.ORBIT_SAMPLES[voice].hz)));
+    const {pitch,accent,zone,key}=address(event);
+    const id=(ctx===memory?'pcm/':'')+key;
+    const sample=useAnchor(ctx,id)||(electronic(voice)?synth(ctx,voice,zone,accent,id):
+      anchor(ctx,voice,zone,id));
     const speed = voice===15?1:pitch / sample.hz;
     const tilt = voice===15?0:clamp(60 - midi, -24, 22) / 48;
     // Keep bright partials from dominating when a low take is pitched up.
@@ -344,8 +355,9 @@
     }
     // A live strike can replace an onset still inside the transport lookahead.
     // Keep unrelated notes and their reverb tails untouched.
-    return () => {
-      if (!bus.pending.has(note) || ctx.currentTime > start) return;
+    // A phrase played over the music can also release its own held keys.
+    return (sounding=false) => {
+      if (!bus.pending.has(note) || (sounding!==true && ctx.currentTime>start)) return;
       release(note,ctx.currentTime);
       bus.notes.delete(note);
       bus.pending.delete(note);
@@ -473,17 +485,40 @@
     static install=install;
     // In a worker, gather only new PCM anchors. In the page, turn them
     // into AudioBuffers on demand using the device's actual context.
-    static sent=new Set();
+    static missing(events){
+      // A new worker may follow a skip. Ask only for pitches the page
+      // still needs, in order of first use, once per zone and attack.
+      const seen=new Set();
+      return events.filter(event=>{
+        const {key}=address(event);
+        if(seen.has(key)||anchors.has(key))return false;
+        seen.add(key);
+        if(!incoming.has(key))return true;
+        const asset=incoming.get(key);
+        incoming.delete(key);
+        incoming.set(key,asset);
+        return false;
+      });
+    }
     static bank(){
       const entries=[];
       for(const [id,p] of anchors) {
-        if(this.sent.has(id))continue;
-        this.sent.add(id);
         entries.push({key:id.slice(4),rate:p.buffer.sampleRate,hz:p.hz,trim:p.trim,data:p.buffer.getChannelData(0)});
       }
+      anchors.clear();
       return entries;
     }
-    static accept(banks){
+    // The device opens on the gesture. These common sample rates can
+    // be prepared before the gesture, without creating an AudioContext.
+    static get cold(){return !halls.size;}
+    static rooms(){
+      return [EXPORT_RATE,48000].map(rate=>{
+        const room=impulse(memory,rate);
+        return [rate,[room.getChannelData(0),room.getChannelData(1)]];
+      });
+    }
+    static accept(banks,rooms){
+      if(rooms)for(const [rate,channels] of rooms)if(!halls.has(rate))halls.set(rate,channels);
       for(const asset of banks)if(!anchors.has(asset.key))incoming.set(asset.key,asset);
       while(incoming.size>64)incoming.delete(incoming.keys().next().value);
     }
@@ -552,8 +587,8 @@
     // Prime the native device and the few pitch buffers needed by the keys
     // after first paint. Keep the clock suspended until a user gesture.
     prepare(score) {
-      if (!liveContext()) return;
       const generation=this.preparing=(this.preparing||0)+1;
+      if (!score||!liveContext()) return;
       const idle=fn=>globalThis.requestIdleCallback?requestIdleCallback(fn):setTimeout(fn,24);
       const remaining=score.planets.map(p=>OrbitaScore.note(score,p,0));
       const warm=()=>{
@@ -578,7 +613,7 @@
       idle(warm);
     }
 
-    async unlock() {
+    async unlock(active) {
       // Create and resume the device in the original event, before awaiting
       // anything. A playback session never requires a microphone prompt.
       if (ios) try {
@@ -592,6 +627,8 @@
         try { await ready; }
         finally { if (this.launch===ready) this.launch=null; }
       }
+      // A seek or a skip may have replaced this pending opening chord.
+      if(active&&!(await active))return;
       if (ctx!==this.ctx) throw Object.assign(new Error('Audio replaced'),{superseded:true});
       if (ctx.state!=='running') throw new DOMException('Audio interrupted','AbortError');
       this.route();

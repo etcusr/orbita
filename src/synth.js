@@ -230,29 +230,32 @@
     const data=new Float32Array(Math.round(duration*rate));
     // Suppress high partials before they can fold back on transposition.
     const bright=Math.min(1,1480/hz), soft=Math.min(1,2500/hz);
+    // Scale phases once into the power-of-two sine table. Positive phases
+    // truncate exactly as floor; signed drift offsets retain floor explicitly.
+    // Avoid millions of tiny lookups through a function on non-JIT devices.
+    const size=sine.length, mask=size-1;
     for(let i=0;i<data.length;i++) {
-      const t=i/rate, a=t*hz;
+      const t=i/rate, a=t*hz*size;
       let y;
       if(pad) {
-        // Slightly different oscillator speeds let the vowels drift while
-        // the centre voice stays in tune, even on a long chord.
-        const b=a*1.0037+.063*sin(.49*t), c=a*.9965-.053*sin(.64*t);
-        y=(.158*sin(a)+.102*sin(b+.11)+.093*sin(c-.17)
-          +.071*sin(2*c+.23)+.053*sin(2*b-.1)+.038*sin(3*a+.16)*soft
-          +.024*sin(4*b)*soft+.019*sin(5*c+.21)*bright)
-          *(1-Math.exp(-9*t))*Math.exp(-.32*t)*(.93+.07*sin(.32*t));
+        const b=a*1.0037+.063*size*sine[.49*t*size&mask];
+        const c=a*.9965-.053*size*sine[.64*t*size&mask];
+        y=(.158*sine[a&mask]+.102*sine[b+.11*size&mask]+.093*sine[Math.floor(c-.17*size)&mask]
+          +.071*sine[2*c+.23*size&mask]+.053*sine[Math.floor(2*b-.1*size)&mask]+.038*sine[3*a+.16*size&mask]*soft
+          +.024*sine[4*b&mask]*soft+.019*sine[5*c+.21*size&mask]*bright)
+          *(1-Math.exp(-9*t))*Math.exp(-.32*t)*(.93+.07*sine[.32*t*size&mask]);
       } else if(bass) {
-        const b=a+.031*(1-Math.exp(-82*t));
+        const b=a+.031*size*(1-Math.exp(-82*t));
         const cut=Math.exp(-10*t);
-        y=(.288*sin(b)+(.093+.096*cut)*sin(2*b+.052)
-          +soft*(.058+.054*cut)*sin(3*b-.08)+soft*.047*cut*sin(4*b)
-          +bright*.043*cut*sin(5*b))*Math.exp(-1.45*t);
+        y=(.288*sine[b&mask]+(.093+.096*cut)*sine[2*b+.052*size&mask]
+          +soft*(.058+.054*cut)*sine[Math.floor(3*b-.08*size)&mask]+soft*.047*cut*sine[4*b&mask]
+          +bright*.043*cut*sine[5*b&mask])*Math.exp(-1.45*t);
       } else {
-        const b=a+.052*(1-Math.exp(-4*t))*sin(5.1*t);
-        const c=b*1.004-.086, d=b*.9967+.132, rise=.6+.4*Math.exp(-9*t);
-        y=(.132*sin(b)+.064*sin(c)+.047*sin(d)
-          +rise*(.066*sin(2*c+.26)+soft*.058*sin(3*d-.01)+bright*.032*sin(5*b+.1)
-          +bright*.021*sin(7*c-.09)+soft*.028*sin(4*b+.12)))*Math.exp(-.71*t);
+        const b=a+.052*size*(1-Math.exp(-4*t))*sine[5.1*t*size&mask];
+        const c=b*1.004-.086*size, d=b*.9967+.132*size, rise=.6+.4*Math.exp(-9*t);
+        y=(.132*sine[b&mask]+.064*sine[Math.floor(c)&mask]+.047*sine[d&mask]
+          +rise*(.066*sine[Math.floor(2*c+.26*size)&mask]+soft*.058*sine[Math.floor(3*d-.01*size)&mask]+bright*.032*sine[5*b+.1*size&mask]
+          +bright*.021*sine[Math.floor(7*c-.09*size)&mask]+soft*.028*sine[4*b+.12*size&mask]))*Math.exp(-.71*t);
       }
       data[i]=y*Math.min(1,i/(bass?88:249),(data.length-1-i)/(pad?19400:5800));
     }

@@ -22,7 +22,7 @@ let [shell,styles,icon,samples,engine,controls,manrope,prata] = await Promise.al
   read('src/shell.html'), read('src/style.css'), readData('assets/orbita.svg','image/svg+xml'),
   read('assets/samples.js'),
   scripts(['src/icons','src/score','src/sun','src/nebula','src/miniatures','src/planets','src/quality','src/trajectory','src/belt','src/debris','src/constellation','src/scene','src/galaxy','src/fjord','src/ice','src/boreal','src/aurora','src/portrait','src/horizon','src/rise','src/worlds','src/keys','src/synth','src/audio','src/transport']),
-  scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/arrange','src/night','src/standard','src/album','src/composer','src/radio','src/taste','src/covers','src/listening','src/sounds','src/air','src/camera','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
+  scripts(['src/midi','src/mux','src/film','src/movie','src/roll','src/echo','src/card','src/export','src/arrange','src/night','src/standard','src/album','src/composer','src/radio','src/taste','src/covers','src/listening','src/sounds','src/air','src/answer','src/guest','src/comet','src/meter','src/camera','src/app']), read('assets/fonts/Manrope-OFL.txt'), read('assets/fonts/Prata-OFL.txt')
 ]);
 const print=(await read('assets/sleeves.txt')).trim().split(/\s+/);
 if(print.some(id=>!Radio.find(id))||new Set(print).size!==print.length)throw Error('Cover index');
@@ -41,6 +41,7 @@ styles+='\n'+await read('src/sounds.css');
 styles+='\n'+await read('src/air.css');
 styles+='\n'+await read('src/camera.css');
 styles+='\n'+await read('src/player.css');
+styles+='\n'+await read('src/comet.css');
 controls=(await scripts(['src/media','src/director','src/scenery']))+'\n'+controls;
 const scenes=['orbits','galaxy','planet','aurora','horizon','rise'];
 const previews=Object.fromEntries(await Promise.all(scenes.map(async name=>

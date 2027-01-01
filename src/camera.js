@@ -38,6 +38,7 @@
       this.featured=null;
       this.progress=-1;
       $('scenes').onclick=()=>this.open();
+      $('comet-photo').onclick=()=>this.photo();
       $('compact-scenes').onclick=()=>this.next(1);
       $('world-back').onclick=()=>this.step(-1);
       $('world-next').onclick=()=>this.step(1);
@@ -52,8 +53,13 @@
       });
       this.sky.container.addEventListener('pointerdown',()=>this.anchor(this.clock.beat,7),true);
     }
-    get shown(){return $('dialog').open&&!!($('gallery')||$('photo'));}
+    get shown(){return $('dialog').open&&!!($('gallery')||$('photo')||$('frame-report'));}
     init() {
+      if(new URLSearchParams(location.search).get('fps')==='1'){
+        this.stats=new OrbitaMeter();
+        this.badge=$('scenes').querySelector('span');
+        this.badge.classList.add('metering');
+      }
       const saved=this.read('camera'), prior=this.read('cycle');
       this.sky.quality.choose(this.read('quality','auto'));
       this.sky.configure(saved);
@@ -70,9 +76,14 @@
       const url=new URL(location.href);
       const key=url.searchParams.get('scene');
       const mode=url.searchParams.get('auto');
+      const visit=url.searchParams.get('comet')==='1';
       const choose=director.periods.includes(mode)||mode==='off';
       const name=match?match[1]:key;
-      if (!OrbitaScene.valid(name)&&!choose) return false;
+      if (!OrbitaScene.valid(name)&&!choose&&!visit) return false;
+      if(visit) {
+        url.searchParams.delete('comet');
+        this.comet.invited=true;
+      }
       if (match) url.hash='';
       if(key)url.searchParams.delete('scene');
       if(choose) {
@@ -192,6 +203,9 @@
         $('scene-period').value=this.period;
         $('scene-calm').checked=s.motion.matches;
         $('scene-calm').disabled=s.systemMotion.matches;
+        $('scene-comets').checked=this.comet.auto&&!s.motion.matches;
+        $('scene-comets').disabled=s.motion.matches;
+        $('scene-visit').disabled=!this.comet.available();
         $('scene-speed').disabled=s.motion.matches;
         $('scene-speed').value=String(s.speed);
         $('scene-quality').value=s.quality.mode;
@@ -228,9 +242,9 @@
       this.save();
     }
 
-    photo() {
+    photo(held) {
       const s=this.sky;
-      const frame=OrbitaMovie.exposure(s,this.clock);
+      const frame=held||OrbitaMovie.exposure(s,this.clock,this.comet.exposure());
       // Reuse a developed format for this one exposure. Changing back
       // must recover the same pixels even if the browser switched GPU.
       const formatsReady=new Map();
@@ -329,10 +343,50 @@
       develop(initial);
       choices[initial==='tall'?1:0].focus({preventScroll:true});
     }
+    sample(now,active) {
+      const s=this.sky;
+      const section=active&&!s.motion.matches?(s.fade||s.loading?'cut':s.scene):null;
+      if(!section&&this.stats.last==null)return;
+      const value=this.stats.sample(now,section);
+      if(value===undefined)return;
+      const text=value===null?'Сцены':value+' FPS';
+      if(this.badge.textContent!==text)this.badge.textContent=text;
+    }
+
+    report() {
+      const rows=this.stats.rows();
+      const line=r=>`<tr><th scope="row">${titles[r.id]||'Переходы'}<small>${(Math.round(r.seconds*10)/10).toLocaleString(document.documentElement.lang)} с</small></th>
+        <td>${r.fps}</td><td>${r.p95}${r.p95===2000?'+':''}</td><td>${r.worst}</td></tr>`;
+      this.show('Частота кадров',`<div id="frame-report">
+        ${rows.length?`<table>
+          <thead><tr><th scope="col">Сцена</th><th scope="col">FPS</th><th scope="col">95% · мс</th><th scope="col">Макс. · мс</th></tr></thead>
+          <tbody>${rows.map(line).join('')}</tbody></table>
+          <p>FPS показывает среднее число кадров в секунду. В третьем столбце указано время, за которое успевали смениться 95% кадров. В последнем показана самая долгая пауза.</p>`:
+          '<p>Включите музыку и оставьте сцену в движении на несколько секунд.</p>'}
+        <p>Замеры идут при воспроизведении с открытой сценой и хранятся только в этой вкладке.</p>
+        <div><button id="fps-back" class="action">${icon('left',16)}Сцены</button>
+          <button id="fps-reset" class="action">Сбросить</button>
+          <button id="fps-off" class="action">Выключить</button></div>
+      </div>`,true);
+      $('fps-back').onclick=()=>this.open();
+      $('fps-reset').onclick=()=>{this.stats.clear();this.report();};
+      $('fps-off').onclick=()=>{
+        this.stats=null;
+        this.badge.classList.remove('metering');
+        this.badge.textContent='Сцены';
+        const url=new URL(location.href);
+        url.searchParams.delete('fps');
+        try{history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}
+        this.open();
+      };
+    }
+
     open(){
       this.closePhoto?.();
       this.before();
       const s=this.sky;
+      const visitor=this.comet.exposure();
+      const held=visitor&&OrbitaMovie.exposure(s,this.clock,visitor);
       this.show('Сцены',`<div id="gallery">
         <div id="scene-list" role="group" aria-label="Сцены"></div>
         <p id="scene-caption"></p>
@@ -349,9 +403,25 @@
           </select>${icon('down',15)}</div>
           <label class="calm"><input id="scene-calm" type="checkbox">Уменьшить движение</label>
           <button id="scene-photo" class="with-icon action" title="Снимок (U)" aria-keyshortcuts="U">${icon('camera',18)}Снимок</button>
+          <label><input id="scene-comets" type="checkbox">Кометы в небе</label>
+          <button id="scene-visit" class="with-icon action" title="Позвать комету (W)" aria-keyshortcuts="W">${icon('comet',18)}Позвать</button>
         </div>
       </div>`,true);
-      $('scene-photo').onclick=()=>this.photo();
+      if(this.stats) {
+        const b=document.createElement('button');
+        b.id='fps-open';b.className='action';b.textContent='Статистика';
+        b.onclick=()=>this.report();
+        $('dialog-title').append(b);
+      }
+      $('scene-photo').onclick=()=>this.photo(held);
+      $('scene-comets').onchange=e=>{
+        this.comet.auto=e.target.checked;
+        this.write('comets',this.comet.auto);
+      };
+      $('scene-visit').onclick=()=>{
+        $('dialog').close();
+        this.comet.action();
+      };
       for(const [key,text] of Object.entries(periods)) $('scene-period').add(new Option(text,key));
       $('scene-period').onchange=e=>{this.period=e.target.value;this.save();};
       for(const speed of speeds) $('scene-speed').add(new Option(format(speed),String(speed)));
@@ -389,12 +459,19 @@
       if (e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.isComposing) return false;
       const s=this.sky;
       const stop=()=>{e.preventDefault();return true;};
+      if(this.shown&&$('frame-report')){
+        if(e.code==='KeyC'){this.open();return stop();}
+        return false;
+      }
       if(this.shown&&$('photo')) {
         if(e.code==='KeyC'){this.open();return stop();}
         if(e.code==='KeyU'){$('dialog').close();return stop();}
         return false;
       }
-      if(e.code==='KeyU'){this.photo();return stop();}
+      if(e.code==='KeyU'){
+        if(this.shown)$('scene-photo').click();else this.photo();
+        return stop();
+      }
       if (e.code==='KeyC') {
         if(this.shown)$('dialog').close();else this.open();
         return stop();
@@ -403,6 +480,7 @@
         this.next(e.shiftKey?-1:1);return stop();
       }
       if(this.shown) {
+        if(e.code==='KeyW'){$('scene-visit').click();return stop();}
         if (e.code==='Space'&&!e.target.matches('input,select')&&!(tabbed&&e.target.matches('button'))) {
           this.play();return stop();
         }

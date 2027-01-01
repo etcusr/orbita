@@ -1,6 +1,8 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.8
+# Orbita 4.9
+
+**[Catch a comet](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&comet=1#night)** · [Watch the flight with sound · 17 s](https://etcusr.github.io/orbita/examples/comet.mp4)
 
 **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
 
@@ -43,6 +45,8 @@ Press **C** or open **Scenes** above the keys. The default setting, **To music**
 
 In every scene except Orbits, pinch or scroll to zoom and press **0** to centre the camera. Choose a camera speed from 0.5× to 2× independently of the tempo. Reduced motion in the gallery or your device settings suspends automatic transitions.
 
+[Fly with a frame counter](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&fps=1#night) to see FPS on the Scenes button. Open **Scenes → Frame stats** during playback to check the average frame rate and gaps between frames for each scene. Transitions get their own row. The counter measures the time between browser animation callbacks. Results stay in the current tab and disappear when you close or reload it.
+
 **Scenes → Graphics** defaults to **Auto**. Orbita measures frame intervals for each scene on your device. If a scene slows down, it simplifies particles and trails first, then lowers the resolution of the moving layer. Detail returns gradually once the frame rate recovers. Try **Smooth** on your phone or select **Detail** for full resolution. These settings leave music, snapshots and exported video unchanged.
 
 On phones, **Auto** uses a single GPU pass for the light and spin of all eight planets. If WebGL is unavailable, the player blends adjacent views from a sheet of prelit planets. The queue opens with ready-made thumbnails for the published albums. Enlarge a cover to render the full artwork.
@@ -52,6 +56,14 @@ Press **U** or choose **Scenes → Snapshot** to capture the view without contro
 Three 1206 × 2622 phone wallpapers show [the aurora over the fjord](https://etcusr.github.io/orbita/examples/aurora.png), [the flight to Mira](https://etcusr.github.io/orbita/examples/galaxy.png) and [the rings of Atlas](https://etcusr.github.io/orbita/examples/atlas.png).
 
 Postcards and videos keep the selected view. Choose **Export → Video → All scenes** for a short film with transitions on the beat. The [new film](https://etcusr.github.io/orbita/examples/horizon.mp4) uses the final twelve bars of Cassiopeia. In the [earlier film](https://etcusr.github.io/orbita/examples/voyage.mp4), four scenes follow the closing bars of Night Line.
+
+### The comet
+
+[Open Night Line in the galaxy](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&comet=1#night) and start the music. When the comet appears, tap its bright head, use the stationary **Catch** button or press **W**. You’ll hear a reply of four to eight notes. Each one lights a star. Tap the camera beside the button to capture the comet or its new constellation. Choose **Screen** to make a wallpaper.
+
+In a regular listening session, a comet can appear on the first beat of a bar. Choose **Scenes → Call** or press **W** to bring one into view, even on pause. Press **W** again to catch it. Turn off **Visiting comets** in Scenes to stop surprise visits. With reduced motion, a comet appears only when invited and stays still.
+
+Orbita chooses a reply to match the current chords, rhythm and key. It favours an instrument outside the current ensemble. In the [short film](https://etcusr.github.io/orbita/examples/comet.mp4), eight celesta notes join the last six bars of Night Line. Catching a comet leaves your score, ratings and studio recording untouched.
 
 ## Radio
 
@@ -189,6 +201,7 @@ In **Keys**, choose **1–8**, **ASDFGHJK** or **ФЫВАПРОЛ**. Both letter
 | N / Shift + N | Like / Skip and play less like this |
 | C in the queue | Enlarge the artwork or return to the list |
 | C outside the queue | Open or close Scenes |
+| W | Call or catch a comet |
 | U | Take a snapshot or close the preview |
 | X / Shift + X | Go to the next or previous scene |
 | [ / ] | Switch planets silently in close-up |
@@ -336,7 +349,7 @@ python3 -B scripts/scenes.py --video
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
-- `tests/frames.py` measures frame intervals and JavaScript time on the same passage of Night Line. Pass several HTML paths to compare builds. The default viewport is 390 × 844. Timings reflect the machine running the test.
+- `tests/frames.py` measures frame intervals and JavaScript time on the same passage of Night Line. Pass several HTML paths to compare builds. Use `--audio player` for the native player with a locally generated recording or `--audio live` for live synthesis. Sampling starts after the scene loads and the preview fades away. The default viewport is 390 × 844. Timings reflect the machine running the test.
 - Run `python3 -B tests/frames.py --jitless --profile -s orbits -w 402 -H 637 -d 3` to test Chromium on the host without just-in-time compilation. Add `--cpu` to disable hardware graphics acceleration as well.
 - `python3 -B scripts/scenes.py --materials assets` generates the small planets, sun and asteroids. Run the same script with `--sleeves assets` for album covers or `--backdrop assets` for the WebP copy of the star field. Run `npm run build` after refreshing the assets.
 - Run `python3 -B scripts/scenes.py --wallpapers` to create the three phone wallpapers. Run `python3 -B scripts/scenes.py --nebula assets` to rebuild the density map for the emission nebula.
@@ -365,6 +378,7 @@ The English edition uses the verified Russian release in `examples`. The script 
 - `src/audio.js` tunes 12 samples and handles stereo placement, early reflections and reverb. `src/synth.js` creates eight instruments including the eight-piece drum kit. The WAV renderer mixes the parts in advance and runs them through the same effects. `src/sounds.js` previews instruments and eight ensembles on a temporary copy of the score.
 - `src/keys.js`, `src/roll.js` and `src/echo.js` handle the keyboard, piano roll and ear training. `src/expression.css` styles the note controls. `src/app.js` connects the editor to undo history, the collection and the panels.
 - `src/worlds.js` handles camera motion and transitions. `src/scene.js`, `src/galaxy.js`, `src/portrait.js`, `src/aurora.js` and `src/rise.js` draw the orbits, galaxy, planets, northern lights and observatory. WebGL views have a Canvas 2D fallback.
+- `src/comet.js` cues the flight. `src/answer.js` writes the reply and `src/guest.js` draws the tail and constellation. See `tests/answer.test.js` and `tests/comet.py`. Run `python3 -B scripts/comet.py` to make the vertical film, or add `--review` to check the frames and soundtrack.
 - `src/fjord.js` draws the mountains and shore. `src/boreal.js` and `src/ice.js` render the aurora and the water. `src/scenery.js` prepares the next view in a worker. `tests/polar.py` and `tests/screen.py` check cold starts, motion, note response and wallpapers.
 - `src/horizon.js` calculates light paths near a non-spinning black hole. Colour and brightness respond to the music. `tests/horizon.test.js` checks the paths and the response of the rings to each note. `tests/snapshots.py` compares downloaded PNGs after changing formats during playback.
 - `src/export.js` coordinates exports. `src/card.js` builds postcards. `src/midi.js` writes tracks without a MIDI device. `src/movie.js`, `src/film.js` and `src/mux.js` assemble video frame by frame.

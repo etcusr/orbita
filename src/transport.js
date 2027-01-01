@@ -36,7 +36,7 @@
       try {
         // Open the device in the gesture. Set the downbeat only after
         // the opening notes are prepared, and honour a pause in between.
-        const launch=this.engine.unlock();
+        const launch=this.engine.unlock(ready&&ready.then(()=>attempt===this.epoch));
         if(ready){this.onState();await Promise.all([launch,ready]);}
         else await launch;
         if (attempt!==this.epoch) return;

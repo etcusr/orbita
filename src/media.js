@@ -4,7 +4,7 @@
 (function(root){
   'use strict';
   const S=OrbitaScore;
-  const rate=22050, waitLimit=8500;
+  const rate=22050, waitLimit=8500, opening=.9;
   const tau=Math.PI*2;
   const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
@@ -94,17 +94,18 @@
       if(data.samples){self.ORBIT_SAMPLES=data.samples;return;}
       try {
         if(!data.live)return self.postMessage(render(data.events,data.seconds,data.space));
-        let first=true, through=.9;
+        const rooms=data.rooms?OrbitaAudio.rooms():null;
+        let first=true, through=data.opening;
         for(const n of data.events){
           if(n.time>through){
             const banks=OrbitaAudio.bank();
-            if(banks.length||first)self.postMessage({banks,ready:first});
+            if(banks.length||first)self.postMessage({banks,ready:first,until:n.time,rooms:first?rooms:null});
             first=false;
-            through=n.time+3;
+            through=n.time+.6;
           }
           OrbitaAudio.sample(n);
         }
-        self.postMessage({banks:OrbitaAudio.bank(),ready:true});
+        self.postMessage({banks:OrbitaAudio.bank(),ready:true,until:Infinity,rooms:first?rooms:null});
         self.postMessage(true);
       } catch {
         self.postMessage(null);
@@ -131,7 +132,7 @@
       this.pump();
     }
     create(track){
-      const entry={track};
+      const entry={track,until:0};
       entry.first=new Promise(resolve=>entry.ready=resolve);
       entry.done=new Promise(resolve=>entry.resolve=resolve);
       return entry;
@@ -163,6 +164,20 @@
       clearTimeout(this.timer);
       this.job=entry;
       try {
+        const {track}=entry, {score,beats}=track, speed=score.bpm/60;
+        const notes=S.events(score,0,beats);
+        const events=(this.live?OrbitaAudio.missing(notes):notes).map(n=>({...n,time:n.beat/speed}));
+        const rooms=this.live&&OrbitaAudio.cold;
+        if(this.live&&!rooms){
+          entry.until=events[0]?.time??Infinity;
+          if(entry.until>opening){entry.open=true;entry.ready();}
+          if(!events.length){
+            entry.data=true;
+            entry.resolve(true);
+            this.job=null;
+            return this.pump();
+          }
+        }
         if(!this.worker){
           const source='const window=self,rate='+rate+',tau='+tau+',S={maxLoopNotes:'+S.maxLoopNotes+'},clamp='+clamp+';'+
             '('+OrbitaSynth.install+')(self);('+OrbitaAudio.install+')(self);('+produce+')('+recording+');';
@@ -170,8 +185,6 @@
           this.worker=new Worker(this.url);
           this.worker.postMessage({samples:ORBIT_SAMPLES});
         }
-        const {track}=entry, {score,beats}=track, speed=score.bpm/60;
-        const events=S.events(score,0,beats).map(n=>({...n,time:n.beat/speed}));
         const worker=this.worker;
         worker.onerror=e=>{e.preventDefault();this.fail();};
         worker.onmessageerror=()=>this.fail();
@@ -179,7 +192,10 @@
           if(this.job!==entry)return;
           if(!data)return this.fail();
           if(data.banks){
-            OrbitaAudio.accept(data.banks);
+            OrbitaAudio.accept(data.banks,data.rooms);
+            entry.until=data.until;
+            clearTimeout(this.timer);
+            this.timer=setTimeout(()=>this.fail(),5000);
             if(data.ready){entry.open=true;entry.ready();}
             return;
           }
@@ -189,7 +205,7 @@
           this.pump();
         };
         this.timer=setTimeout(()=>this.fail(),this.live?5000:30000);
-        worker.postMessage({live:this.live,events,seconds:beats/speed,space:score.space/100});
+        worker.postMessage({live:this.live,opening,events,rooms,seconds:beats/speed,space:score.space/100});
       } catch {this.fail();}
     }
   }
@@ -207,12 +223,13 @@
       this.prepared=new AudioQueue();
     }
     get seconds(){
+      if(this.buffering)return this.baseSeconds;
       if(!this.media) return super.seconds;
       const m=this.media;
       if(!m.positioned||this.pending) return this.baseSeconds;
       return clamp(this.element.currentTime-m.offset,0,m.seconds);
     }
-    get beat(){return this.media?this.seconds*this.rate:super.beat;}
+    get beat(){return this.buffering?this.baseBeat:this.media?this.seconds*this.rate:super.beat;}
     get available(){return !!this.plan&&!!this.options.current();}
     get native(){return this.prefer&&this.available&&!this.metronome;}
     get interruptedAtStart(){
@@ -324,7 +341,7 @@
     prepare(){
       const local=t=>t&&!this.online(t)&&this.cached?.track!==t?t:null;
       const live=!this.native;
-      const now=this.available&&(apple||!live)&&this.options.current();
+      const now=this.available&&this.options.current();
       const next=now&&this.options.queued?.(this.plan.next);
       this.prepared.plan(live?now:local(now),live?next:local(next),live);
     }
@@ -355,12 +372,73 @@
       if(Math.abs(el.currentTime-at)>.025)el.currentTime=at;
       m.positioned=true;
     }
+    // A resumed position can be well beyond the opening chord. Do not
+    // arm the clock on the wrong banks, including at a track boundary.
+    waitFor(seconds) {
+      const [current,next]=this.prepared.items;
+      if(!this.prepared.live||!current)return;
+      const needs=(entry,start)=>{
+        if(entry.until>start+opening)return false;
+        const {score,beats}=entry.track, rate=score.bpm/60;
+        const notes=S.events(score,start*rate,Math.min(beats,(start+opening)*rate));
+        return OrbitaAudio.cold||OrbitaAudio.missing(notes).length>0;
+      };
+      const left=current.track.beats/this.rate-seconds;
+      const wait=needs(current,seconds)?seconds>0?current.done:current.first:null;
+      // During playback the next score gets its own scheduling window.
+      // Keep the seek anchor if that window is not yet due.
+      return left<(this.playing?.155:2.6)&&next&&needs(next,0)?Promise.all([wait,next.first]):wait;
+    }
+    // Keep an active transport, its timer and its device. Wait only for
+    // missing pitches, retaining the original anchor while it is still ahead.
+    // A suspended audio clock can schedule synchronously and must never be
+    // resumed by a seek or by replacing a queued score.
+    retime(action,wait) {
+      if(!this.playing){
+        if(wait)super.pause();
+        action();
+        if(wait)super.play(wait);
+        return;
+      }
+      const busy=!!this.buffering;
+      // Time spent waiting is not a played tail. A second scrub must
+      // not advance through a boundary the listener has never reached.
+      if(busy)this.startTime=Math.max(this.startTime,this.engine.now());
+      const token=this.buffering=wait&&this.engine.ctx?.state==='running'?{}:null;
+      action();
+      this.pending=!!token;
+      if(token){
+        wait.then(()=>{
+          if(this.buffering!==token||!this.playing)return;
+          this.buffering=null;
+          this.pending=false;
+          const now=this.engine.now();
+          if(this.startTime<now+.004)this.startTime=now+.048;
+          this.pump();
+          this.onState();
+        });
+      }
+      if(busy!==this.pending)this.onState();
+    }
+    fill(track,now,limit) {
+      // A scene change can request 2.6 seconds before the second packet
+      // arrives. Reserve all ready notes; always keep the normal lookahead.
+      if(this.prepared.live&&(this.extra||root.document?.hidden)){
+        const [current,next]=this.prepared.items;
+        const entry=track===this?current:next||current;
+        if(Number.isFinite(entry?.until)){
+          const normal=track.baseBeat+(now-track.startTime+.155)*track.rate;
+          limit=Math.min(limit,Math.max(normal,entry.until*track.rate-1e-8));
+        }
+      }
+      super.fill(track,now,limit);
+    }
     play() {
       if(this.playing||this.pending)return;
       this.dismiss();
       if(!this.native){
         this.prepare();
-        return super.play(this.prepared.get(this.options.current())?.first);
+        return super.play(this.waitFor(this.baseSeconds));
       }
       return this.start();
     }
@@ -456,11 +534,14 @@
       if(!continuous)this.element.pause();
     }
     pause() {
+      if(this.buffering)this.startTime=Math.max(this.startTime,this.engine.now());
+      this.buffering=null;
       if(!this.media)return super.pause();
       this.halt();
       this.onState();
     }
     advance(now) {
+      if(this.buffering)return false;
       const m=this.media;
       if(!m)return super.advance(now);
       if(!this.playing||this.advancing||!this.plan)return false;
@@ -489,15 +570,12 @@
       if(this.media)this.halt();
       // A hard change can arrive while the next instruments are still
       // cold. Do not start the new clock until its opening attack is ready.
-      const current=restart&&apple&&!this.prefer&&(this.pending||this.playing)&&
+      const current=restart&&!this.prefer&&(this.pending||this.playing)&&
         !this.prepared.off&&this.options.current();
-      const wait=current&&!this.prepared.get(current)?.open;
-      if(wait){this.plan=null;super.pause();}
-      super.sync(score,restart);
-      if(wait){
-        this.prepared.plan(current,null,true);
-        super.play(this.prepared.get(current)?.first);
-      }
+      if(!current)return super.sync(score,restart);
+      this.prepared.plan(current,null,true);
+      const entry=this.prepared.get(current);
+      this.retime(()=>super.sync(score,restart),entry&&!entry.open&&entry.first);
     }
     setMetronome(on) {
       const transfer=on&&this.media;
@@ -514,14 +592,18 @@
       if(transfer)super.play();
     }
     seek(beat) {
-      if(!this.media)return super.seek(beat);
       if(!Number.isFinite(beat))return;
+      if(!this.media){
+        if(this.playing)this.advance(this.engine.now());
+        const wait=(this.pending||this.playing)&&this.waitFor(beat/this.rate);
+        return this.retime(()=>super.seek(beat),wait);
+      }
       this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
       this.media.index=0;
       this.media.positioned=false;
       this.position();
     }
-    pump() {if(!this.media)super.pump();}
+    pump() {if(!this.media&&!this.buffering)super.pump();}
     reserve() {if(!this.media)super.reserve();}
     pulses(onNote) {
       if(!this.media)return super.pulses(onNote);

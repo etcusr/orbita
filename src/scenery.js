@@ -33,7 +33,7 @@
         };
         if(signal?.aborted)return cancel();
         signal?.addEventListener('abort',cancel,{once:true});
-        if(!worker.prepare(view,view.constructor.staticSize?[1,1,1]:[w,h,1]))done();
+        if(!worker.prepare(view,view.constructor.staticSize?[1,1,1]:[w,h,1],true))done();
       });
     }
     constructor(invalidate,previews={}) {
@@ -64,7 +64,7 @@
       }
       if(job.url)URL.revokeObjectURL(job.url);
     }
-    prepare(view,size) {
+    prepare(view,size,fixed=false) {
       const current=view.size;
       if(this.off||!view.constructor.factory||size.every((n,i)=>n===current?.[i]))return false;
       if(this.job?.view===view&&size.every((n,i)=>n===this.job.size[i]))return true;
@@ -93,7 +93,7 @@
           this.invalidate();
         };
         job.timer=setTimeout(fail,24000);
-        worker.postMessage(view.bakeArgs?.(size)??size);
+        worker.postMessage(view.bakeArgs?.(size,fixed)??size);
         return true;
       } catch {
         fail();

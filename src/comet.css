@@ -1,0 +1,35 @@
+/* Only the nucleus and the fixed catch button take pointer input.
+   The player and all of the camera controls are above this layer. */
+#visitor { position:absolute; inset:0; pointer-events:none; overflow:hidden; contain:layout paint }
+#visitor canvas { position:absolute; inset:0; width:100%; height:100% }
+#visitor button { pointer-events:auto; touch-action:manipulation; -webkit-tap-highlight-color:transparent }
+#comet-head { position:absolute; left:-34px; top:-34px; width:68px; height:68px; border-radius:50%; cursor:pointer; padding:0;
+  background:transparent; color:transparent; box-shadow:none; border:none; will-change:transform; transition:none }
+#catch-row { position:absolute; right:var(--pad); display:flex; align-items:center; gap:7px }
+#catch-row button { display:flex; align-items:center; justify-content:center; gap:7px; padding:0 12px; min-height:41px;
+  border:1px solid #ffdc945e; border-radius:25px; background:#0b101dda; color:#ffe4ae; font-size:.84rem;
+  font-weight:650; box-shadow:0 2px 12px #08080d33, inset 0 0 17px #c3892f15 }
+#catch-row #comet-photo { width:41px; height:41px; padding:0 }
+#catch-row i { display:flex }
+#catch-comet kbd { font:600 .75rem Manrope,sans-serif; padding:2px 5px; border:1px solid #ffdb9c65;
+  color:#ffe1ab; border-radius:5px; margin-left:3px }
+#visitor[data-caught] :is(#comet-head,#catch-comet) { visibility:hidden; pointer-events:none }
+#scene-visit { min-height:36px; font-size:.86rem }
+@media (hover:hover) {
+  #catch-row button:hover { background:#43372a; color:#fff1dc; border-color:#efc888c0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #visitor:not(.still) #catch-row { animation:approach .36s ease-out both }
+  @keyframes approach { from { opacity:0; transform:translateY(4px) } }
+}
+@media (pointer:coarse),(max-width:620px) {
+  #catch-row button { min-height:44px; padding:0 13px }
+  #catch-row #comet-photo { width:44px; height:44px }
+  #catch-comet kbd { display:none }
+  #scene-visit { min-height:35px; font-size:.8rem }
+}
+@media (max-height:420px) and (orientation:landscape) {
+  #catch-row #comet-photo { width:36px; height:36px }
+  #catch-row button { padding:0 10px; min-height:36px; font-size:.75rem }
+  #catch-comet kbd { display:none }
+}

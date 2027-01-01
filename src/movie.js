@@ -226,7 +226,7 @@
 
   // Capture the camera, note envelopes and time once. Changing aspect
   // ratio reprojects the same instant even when the song has moved on.
-  function exposure(s,clock) {
+  function exposure(s,clock,overlay) {
     const now=performance.now();
     const beat=clock.beat,seconds=clock.seconds;
     const {scene,mode,planet,elapsed}=s,reduce=s.motion.matches;
@@ -267,6 +267,7 @@
               hits,energy,focus,fixed:true,...pose});
           } finally {renderer.dispose?.();}
         }
+        overlay?.(c,w,h);
         return await new Promise((ok,no)=>canvas.toBlob(blob=>blob?ok(blob):no(Error('PNG')),'image/png'));
       } finally {canvas.width=canvas.height=1;}
     };

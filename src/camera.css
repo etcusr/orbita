@@ -147,12 +147,6 @@ body.postcard #app main #field.cinema { bottom:0 }
   #scene-list img { aspect-ratio:1.62; max-height:16vh }
   #dialog-body #scene-caption { min-height:4.22em; margin:9px 0 3px; font-size:.8rem }
 }
-@media(max-width:549px) and (max-height:660px) {
-  #scene-list img { max-height:13vh }
-  #dialog:has(#gallery) .panel-title { margin-bottom:8px }
-  #dialog:has(#gallery) { padding:11px 14px 14px }
-  #gallery .scene-options { padding-top:6px; gap:4px 8px }
-}
 @media(max-width:720px) and (max-height:745px) {
   #viewfinder { top:64px }
   .listening #viewfinder { top:90px }
@@ -169,10 +163,61 @@ body.postcard #app main #field.cinema { bottom:0 }
 }
 @media(min-width:550px) and (max-height:510px) {
   #viewfinder,.listening #viewfinder { top:47px }
-  #scene-list { grid-template-columns:repeat(3,minmax(0,1fr)) }
-  #scene-list img { height:19vh }
-  #scene-list span { font-size:.72rem; left:6px }
-  #dialog-body #scene-caption { min-height:0; font-size:.77rem; margin-top:10px }
-  .scene-options { display:flex; flex-wrap:wrap; gap:8px }
-  #dialog-body .scene-options label { font-size:.72rem }
+  #dialog:has(#gallery) {
+    width:min(895px,calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height:calc(100dvh - 12px); padding:9px 13px 10px
+  }
+  #dialog:has(#gallery) .panel-title { margin-bottom:6px }
+  #gallery {
+    display:grid; grid-template-columns:minmax(0,1.35fr) minmax(231px,1fr);
+    gap:6px 15px; grid-template-rows:auto minmax(28px,auto)
+  }
+  #scene-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+  #scene-list img { height:clamp(54px,calc((100dvh - 151px)/3),108px) }
+  #scene-list span { font-size:.74rem; line-height:1.13; left:7px; bottom:7px }
+  #dialog-body #scene-caption { min-height:0; font-size:.74rem; line-height:1.23; margin:0 }
+  #gallery .scene-options { border:0; padding:0; display:grid; grid-area:1/2/3/3;
+    grid-template-columns:minmax(0,1fr) minmax(116px,1fr); gap:5px 8px; align-content:start }
+  #dialog-body .scene-options label { line-height:1.27; font-size:.76rem }
+  #gallery .scene-options select { padding-block:7px }
+}
+@media(max-width:549px) and (max-height:740px) {
+  #dialog:has(#gallery) .panel-title { margin-bottom:8px }
+  #dialog:has(#gallery) { padding:11px 14px 14px }
+  #gallery .scene-options { padding-top:6px; gap:4px 8px }
+  #scene-list img { max-height:clamp(60px,calc((100dvh - 425px)/3),102px) }
+  #scene-list span { bottom:7px; left:8px; line-height:1.13 }
+  #dialog-body #scene-caption { min-height:2.6em; line-height:1.3; margin:9px 0 }
+}
+@media(max-width:549px) and (max-height:600px) {
+  #dialog:has(#gallery) { max-height:calc(100dvh - 12px); padding:9px 13px 10px }
+  #scene-list { gap:6px }
+  #dialog-body #scene-caption { margin:6px 0 }
+  #gallery .scene-options { gap:3px 6px }
+  #gallery .scene-options select { padding-block:6px }
+  #gallery .scene-options label { font-size:.78rem; line-height:1.26 }
+}
+/* The optional counter occupies the scene label's existing slot. */
+#scenes span.metering { width:7.8ch; font-variant-numeric:tabular-nums }
+#dialog-title:has(#fps-open) { display:flex; align-items:center; gap:16px }
+#fps-open { font:600 .8rem Manrope,sans-serif; min-height:32px; border-radius:20px; letter-spacing:0 }
+#dialog:has(#frame-report) { width:min(514px,calc(100vw - 20px)); padding:20px }
+#frame-report { display:grid; gap:12px }
+#frame-report table { border-collapse:collapse; width:100%; font-size:.84rem; line-height:1.28; font-variant-numeric:tabular-nums }
+#frame-report th,#frame-report td { padding:8px 0 8px 9px; text-align:right; font-weight:550; white-space:nowrap; border-bottom:1px solid var(--border) }
+#frame-report th:first-child { text-align:left; padding-left:0; white-space:normal }
+#frame-report small { display:block; margin-top:3px; font-size:.73rem }
+#frame-report thead,#frame-report small { color:#b9bdc7 }
+#frame-report td:first-of-type { color:var(--gold); font-weight:720 }
+#frame-report>div { display:flex; justify-content:space-between; gap:6px }
+#frame-report button { flex:auto; padding-inline:7px; font-size:.83rem }
+#dialog-body #frame-report p { font-size:.82rem; line-height:1.45 }
+@media (max-width:385px) {
+  #dialog:has(#frame-report) { padding:14px }
+  #frame-report table,#frame-report button { font-size:.72rem }
+  #frame-report th,#frame-report td { padding-left:6px }
+  #dialog-title:has(#fps-open) { gap:8px }
+  #fps-open { font-size:.76rem; padding-inline:8px }
+  #viewfinder:has(#world-select:not([hidden])) #scenes span.metering { display:block }
+  #viewfinder:has(#world-select:not([hidden])) #scenes:has(.metering) svg { display:none }
 }

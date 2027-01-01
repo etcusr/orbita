@@ -2015,12 +2015,6 @@ body.postcard #app main #field.cinema { bottom:0 }
   #scene-list img { aspect-ratio:1.62; max-height:16vh }
   #dialog-body #scene-caption { min-height:4.22em; margin:9px 0 3px; font-size:.8rem }
 }
-@media(max-width:549px) and (max-height:660px) {
-  #scene-list img { max-height:13vh }
-  #dialog:has(#gallery) .panel-title { margin-bottom:8px }
-  #dialog:has(#gallery) { padding:11px 14px 14px }
-  #gallery .scene-options { padding-top:6px; gap:4px 8px }
-}
 @media(max-width:720px) and (max-height:745px) {
   #viewfinder { top:64px }
   .listening #viewfinder { top:90px }
@@ -2037,12 +2031,63 @@ body.postcard #app main #field.cinema { bottom:0 }
 }
 @media(min-width:550px) and (max-height:510px) {
   #viewfinder,.listening #viewfinder { top:47px }
-  #scene-list { grid-template-columns:repeat(3,minmax(0,1fr)) }
-  #scene-list img { height:19vh }
-  #scene-list span { font-size:.72rem; left:6px }
-  #dialog-body #scene-caption { min-height:0; font-size:.77rem; margin-top:10px }
-  .scene-options { display:flex; flex-wrap:wrap; gap:8px }
-  #dialog-body .scene-options label { font-size:.72rem }
+  #dialog:has(#gallery) {
+    width:min(895px,calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height:calc(100dvh - 12px); padding:9px 13px 10px
+  }
+  #dialog:has(#gallery) .panel-title { margin-bottom:6px }
+  #gallery {
+    display:grid; grid-template-columns:minmax(0,1.35fr) minmax(231px,1fr);
+    gap:6px 15px; grid-template-rows:auto minmax(28px,auto)
+  }
+  #scene-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+  #scene-list img { height:clamp(54px,calc((100dvh - 151px)/3),108px) }
+  #scene-list span { font-size:.74rem; line-height:1.13; left:7px; bottom:7px }
+  #dialog-body #scene-caption { min-height:0; font-size:.74rem; line-height:1.23; margin:0 }
+  #gallery .scene-options { border:0; padding:0; display:grid; grid-area:1/2/3/3;
+    grid-template-columns:minmax(0,1fr) minmax(116px,1fr); gap:5px 8px; align-content:start }
+  #dialog-body .scene-options label { line-height:1.27; font-size:.76rem }
+  #gallery .scene-options select { padding-block:7px }
+}
+@media(max-width:549px) and (max-height:740px) {
+  #dialog:has(#gallery) .panel-title { margin-bottom:8px }
+  #dialog:has(#gallery) { padding:11px 14px 14px }
+  #gallery .scene-options { padding-top:6px; gap:4px 8px }
+  #scene-list img { max-height:clamp(60px,calc((100dvh - 425px)/3),102px) }
+  #scene-list span { bottom:7px; left:8px; line-height:1.13 }
+  #dialog-body #scene-caption { min-height:2.6em; line-height:1.3; margin:9px 0 }
+}
+@media(max-width:549px) and (max-height:600px) {
+  #dialog:has(#gallery) { max-height:calc(100dvh - 12px); padding:9px 13px 10px }
+  #scene-list { gap:6px }
+  #dialog-body #scene-caption { margin:6px 0 }
+  #gallery .scene-options { gap:3px 6px }
+  #gallery .scene-options select { padding-block:6px }
+  #gallery .scene-options label { font-size:.78rem; line-height:1.26 }
+}
+/* The optional counter occupies the scene label's existing slot. */
+#scenes span.metering { width:7.8ch; font-variant-numeric:tabular-nums }
+#dialog-title:has(#fps-open) { display:flex; align-items:center; gap:16px }
+#fps-open { font:600 .8rem Manrope,sans-serif; min-height:32px; border-radius:20px; letter-spacing:0 }
+#dialog:has(#frame-report) { width:min(514px,calc(100vw - 20px)); padding:20px }
+#frame-report { display:grid; gap:12px }
+#frame-report table { border-collapse:collapse; width:100%; font-size:.84rem; line-height:1.28; font-variant-numeric:tabular-nums }
+#frame-report th,#frame-report td { padding:8px 0 8px 9px; text-align:right; font-weight:550; white-space:nowrap; border-bottom:1px solid var(--border) }
+#frame-report th:first-child { text-align:left; padding-left:0; white-space:normal }
+#frame-report small { display:block; margin-top:3px; font-size:.73rem }
+#frame-report thead,#frame-report small { color:#b9bdc7 }
+#frame-report td:first-of-type { color:var(--gold); font-weight:720 }
+#frame-report>div { display:flex; justify-content:space-between; gap:6px }
+#frame-report button { flex:auto; padding-inline:7px; font-size:.83rem }
+#dialog-body #frame-report p { font-size:.82rem; line-height:1.45 }
+@media (max-width:385px) {
+  #dialog:has(#frame-report) { padding:14px }
+  #frame-report table,#frame-report button { font-size:.72rem }
+  #frame-report th,#frame-report td { padding-left:6px }
+  #dialog-title:has(#fps-open) { gap:8px }
+  #fps-open { font-size:.76rem; padding-inline:8px }
+  #viewfinder:has(#world-select:not([hidden])) #scenes span.metering { display:block }
+  #viewfinder:has(#world-select:not([hidden])) #scenes:has(.metering) svg { display:none }
 }
 
 /* Music controls travel together. The writing desk below the sky remains
@@ -2298,6 +2343,42 @@ body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:105px }
   .docked main { --under:86px; --space-below:5px }
 }
 
+/* Only the nucleus and the fixed catch button take pointer input.
+   The player and all of the camera controls are above this layer. */
+#visitor { position:absolute; inset:0; pointer-events:none; overflow:hidden; contain:layout paint }
+#visitor canvas { position:absolute; inset:0; width:100%; height:100% }
+#visitor button { pointer-events:auto; touch-action:manipulation; -webkit-tap-highlight-color:transparent }
+#comet-head { position:absolute; left:-34px; top:-34px; width:68px; height:68px; border-radius:50%; cursor:pointer; padding:0;
+  background:transparent; color:transparent; box-shadow:none; border:none; will-change:transform; transition:none }
+#catch-row { position:absolute; right:var(--pad); display:flex; align-items:center; gap:7px }
+#catch-row button { display:flex; align-items:center; justify-content:center; gap:7px; padding:0 12px; min-height:41px;
+  border:1px solid #ffdc945e; border-radius:25px; background:#0b101dda; color:#ffe4ae; font-size:.84rem;
+  font-weight:650; box-shadow:0 2px 12px #08080d33, inset 0 0 17px #c3892f15 }
+#catch-row #comet-photo { width:41px; height:41px; padding:0 }
+#catch-row i { display:flex }
+#catch-comet kbd { font:600 .75rem Manrope,sans-serif; padding:2px 5px; border:1px solid #ffdb9c65;
+  color:#ffe1ab; border-radius:5px; margin-left:3px }
+#visitor[data-caught] :is(#comet-head,#catch-comet) { visibility:hidden; pointer-events:none }
+#scene-visit { min-height:36px; font-size:.86rem }
+@media (hover:hover) {
+  #catch-row button:hover { background:#43372a; color:#fff1dc; border-color:#efc888c0 }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #visitor:not(.still) #catch-row { animation:approach .36s ease-out both }
+  @keyframes approach { from { opacity:0; transform:translateY(4px) } }
+}
+@media (pointer:coarse),(max-width:620px) {
+  #catch-row button { min-height:44px; padding:0 13px }
+  #catch-row #comet-photo { width:44px; height:44px }
+  #catch-comet kbd { display:none }
+  #scene-visit { min-height:35px; font-size:.8rem }
+}
+@media (max-height:420px) and (orientation:landscape) {
+  #catch-row #comet-photo { width:36px; height:36px }
+  #catch-row button { padding:0 10px; min-height:36px; font-size:.75rem }
+  #catch-comet kbd { display:none }
+}
+
 /*
 Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
@@ -2516,6 +2597,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div id="field">
         <canvas id="sky" aria-hidden="true"></canvas>
         <div id="bodies" role="group" aria-label="Planets. Choose a planet to change its sound and rhythm"></div>
+      </div>
+      <div id="visitor" hidden>
+        <canvas id="comet" width="1" height="1" aria-hidden="true"></canvas>
+        <button id="comet-head" aria-hidden="true" tabindex="-1"></button>
+        <div id="catch-row">
+          <button id="comet-photo" aria-label="Snapshot with comet" title="Snapshot with comet (U)" aria-keyshortcuts="U"><i data-icon="camera" data-size="19"></i></button>
+          <button id="catch-comet" aria-label="Catch the comet" aria-keyshortcuts="W"><i data-icon="comet" data-size="20"></i>Catch<kbd>W</kbd></button>
+        </div>
       </div>
       <section id="heading" aria-label="Current system">
         <button id="sleeve" hidden aria-label="Open queue" title="Open queue (Q)">
@@ -2770,6 +2859,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
 (function () {
   'use strict';
   const paths = {
+    comet:'M10 10.4C10.8 15 11.6 15.8 16.2 16.6C11.6 17.4 10.8 18.2 10 22.8C9.2 18.2 8.4 17.4 3.8 16.6C8.4 15.8 9.2 15 10 10.4ZM13.3 13.3l7.5-7.5M7 10.8l8.4-8.4M17.3 13.8l4.7-4.7',
     camera:'M3 8a2 2 0 0 1 2-2h3l1.5-2h5L16 6h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0M18 9h.01',
     scenery:'M3 5.5Q3 3.5 5 3.5H19Q21 3.5 21 5.5V18.5Q21 20.5 19 20.5H5Q3 20.5 3 18.5ZM3 15.5l4.6-5 5.2 5.6 3.6-3.9 4.5 4.6M15.2 8a1.3 1.3 0 1 0 2.6 0 1.3 1.3 0 1 0-2.6 0',
     radio:'M9.8 12a2.2 2.2 0 1 1 4.4 0 2.2 2.2 0 0 1-4.4 0M7 7.7a6.6 6.6 0 0 0 0 8.6M17 7.7a6.6 6.6 0 0 1 0 8.6M4 4.9a10.7 10.7 0 0 0 0 14.2M20 4.9a10.7 10.7 0 0 1 0 14.2',
@@ -11881,7 +11971,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   function layer(width,height,x=0,y=0,opaque=false) {
     const canvas=root.document?document.createElement('canvas'):new OffscreenCanvas(1,1);
     canvas.width=ceil(width);canvas.height=ceil(height);
-    const c=canvas.getContext('2d',{alpha:!opaque});
+    const c=canvas.getContext('2d',{alpha:!opaque,willReadFrequently:!!raster});
     c.translate(-x,-y);
     return {canvas,c,x,y};
   }
@@ -11914,6 +12004,482 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     c.save();c.translate(x,y);c.scale(r,t);glow(c,0,0,1,color);c.restore();
   }
 
+  // Bake the same optical and terrain fields on a worker GPU when
+  // available. The context lives for just this bake. Each result is read
+  // into the same 2D layers as the CPU path, so display and replay never
+  // depend on a worker-owned GPU resource after transfer.
+  let raster;
+  function accelerator() {
+    if(root.document||typeof OffscreenCanvas!=='function')return;
+    let gl,buffer,program;
+    try {
+      gl=new OffscreenCanvas(1,1).getContext('webgl2',{alpha:false,antialias:false,
+        depth:false,stencil:false,failIfMajorPerformanceCaveat:true});
+    } catch {return;}
+    if(!gl)return;
+    const shaders=[],textures=[];
+    function dispose(){
+      if(gl.isContextLost())return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.useProgram(null);
+      if(buffer)gl.deleteFramebuffer(buffer);
+      for(const tex of textures)gl.deleteTexture(tex);
+      if(program)gl.deleteProgram(program);
+      for(const shader of shaders)gl.deleteShader(shader);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    try {
+      const ext=gl.getExtension('WEBGL_debug_renderer_info');
+      if(ext&&/swiftshader|llvmpipe/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))) {
+        dispose();return;
+      }
+      const vertex=`#version 300 es
+        void main(){
+          gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
+        }`;
+      const preamble=`#version 300 es
+        precision highp float;
+        precision highp int;
+        precision highp sampler2D;
+        uniform sampler2D lattice,curve,field;
+        // Resolution, horizon x, aspect-dependent framing.
+        uniform vec4 world,area,params;
+        out vec4 result;
+        float sat(float x){return clamp(x,0.,1.);}
+        float sq(float x){return x*x;}
+        float ease(float x){return x*x*(3.-2.*x);}
+        float ramp(float a,float b,float x){return ease(sat((x-a)/(b-a)));}
+        float sampleAt(int k){return texelFetch(lattice,ivec2(k&255,(k>>8)&255),0).r;}
+        float lane(float x,int j){
+          int i=int(floor(x)),k=i+193*j;
+          return mix(sampleAt(k),sampleAt(k+1),ease(fract(x)));
+        }
+        float mist(float x,float y){
+          ivec2 ij=ivec2(floor(vec2(x,y)));
+          float a=ease(fract(x)),b=ease(fract(y));
+          int k=ij.x+193*ij.y;
+          return mix(mix(sampleAt(k),sampleAt(k+1),a),mix(sampleAt(k+193),sampleAt(k+194),a),b);
+        }
+        float fbm(float x,float y,int n){
+          float a=.52,v=a*mist(x,y);
+          for(int i=1;i<n;i++){
+            float u=x;x=1.87*u-1.02*y-12.;y=1.02*u+1.87*y+39.;a*=.52;
+            v+=a*mist(x,y);
+          }
+          return v;
+        }
+        // Uncorrelated dithering independent of tile order and thread count.
+        float grain(ivec2 p){
+          uint a=uint(p.x)+65537u*uint(p.y);
+          a=(a^(a>>16))*0x7feb352du;
+          a=(a^(a>>15))*0x846ca68bu;
+          return float(a^(a>>16))*(1./4294967296.);
+        }
+        vec4 row(int i){return texelFetch(curve,ivec2(i,0),0);}
+      `;
+      function compile(type,src) {
+        const shader=gl.createShader(type);
+        shaders.push(shader);
+        gl.shaderSource(shader,src);gl.compileShader(shader);
+        return shader;
+      }
+      // Safari can serialize program links in a worker. Uniform dispatch
+      // lets the nine fields share one pipeline and avoids repeated links.
+      const stages={dawn:0,haze:1,rays:2,planet:3,glacier:4,cliff:5,cliffLight:6,folds:7,ridge:8};
+      const vs=compile(gl.VERTEX_SHADER,vertex);
+      const fs=compile(gl.FRAGMENT_SHADER,preamble+`
+        uniform int pass;
+        // Two normalized 16-bit channels keep both relief fields in
+        // ordinary RGBA8. Every pass can reuse the same Metal pipeline.
+        vec4 packField(vec2 f){
+          vec2 n=floor(clamp(f,0.,1.)*65535.+.5);
+          return vec4(floor(n/256.),mod(n,256.))/255.;
+        }
+        vec2 unpackField(ivec2 ij){
+          vec4 n=texelFetch(field,ij,0);
+          return (256.*n.xy+n.zw)*(1./257.);
+        }
+        float band(float x,float y,float a,float b){return 1./(1.+a*x*x+b*y*y);}
+        void paintDawn(){
+          vec2 pos=(area.xy+gl_FragCoord.xy*params.xy/area.zw)/world.xy;
+          float u=pos.x,v=pos.y;
+          float dx=(u-world.z)*world.x/world.y,dy=v-params.z;
+          float veil=ramp(.49,.16,v),stratum=ramp(.12,.34,v)*ramp(.59,.47,v);
+          float galaxy=fbm(4.*u+1.,6.*v,4)+.26*fbm(12.*u+9.,13.*v,4);
+          float nebula=band(u-.79+.52*v+.19*galaxy,0.,42.,0.)*(.55+.78*galaxy)*veil;
+          float air=sat((fbm(6.*u+4.,33.*v+galaxy*1.2,4)+.22)*1.6)*stratum;
+          float dawn=band(dx,dy,24.,98.);
+          vec3 tone=vec3(8,20,36)*nebula+vec3(82,43,12)*dawn
+            +vec3(34,22,8)*band(dx,dy,4.,64.)+vec3(26,22,11)*band(dx,dy,104.,362.)
+            +air*(vec3(22,14,24)+vec3(55,31,14)*dawn)+vec3(0,6,14)*band(dx,dy,4.6,4.5);
+          result=vec4(tone/255.,1.);
+        }
+        void paintHaze(){
+          vec2 uv=(gl_FragCoord.xy-.5)/area.zw;
+          float u=uv.x,v=uv.y,b=fbm(u*6.,v*2.-4.,4);
+          float x=u+.02*b,y=v+.18*b+.04*mist(u*31.,v*7.);
+          float f=sat(1.-sq((y-.5)*2.1));
+          float t=sat(.71+fbm(8.*x,5.*y,4)+.55*mist(17.*u,11.*y)+.17*mist(76.*u,39.*y));
+          result=vec4((vec3(207,168,148)+vec3(44,62,69)*t)/255.,
+            t*f*sat(8.*v*(1.-v))*ramp(0.,.19,u)*ramp(1.,.83,u));
+        }
+        void paintRays(){
+          vec2 p=gl_FragCoord.xy/area.zw-vec2(.5,.33);
+          float x=p.x,y=p.y,d=x*x+.189*y*y,a=atan(x,y*.435);
+          float fan=.61*lane(13.*a,81)+.36*lane(39.*a,18)+.27*lane(86.*a,25);
+          float pressure=exp(-d*9.)*ramp(.3,.06,d);
+          float shafts=ramp(-.18,.063,y)*(.49+.498*fan);
+          float light=.35/(1.+d*565.)+.24*pressure*shafts+.12*fan*exp(-d*27.);
+          result=vec4(1.,(128.+87.*exp(-d*156.))/255.,(55.+109.*exp(-d*272.))/255.,
+            sat(light)*ramp(.661,.418,y)*ramp(-.319,-.093,y));
+        }
+        float clouds(float x,float y){
+          float a=x-.49,b=(y+.041)*1.7;
+          float d=a*a+b*b,g=sq(x+.47)+sq(1.9*y-.46);
+          float theta=d<.144?4.8*exp(-49.*d):g<.075?-3.4*exp(-97.*g):0.;
+          if(abs(theta)>.004) {
+            if(theta<0.){a=x+.47;b=(y-.242)*1.9;}
+            float c=cos(theta),s=sin(theta);
+            x+=a*c+b*s-a;y+=(b*c-a*s-b)*.571;
+          }
+          float p=fbm(4.6*x,11.*y+3.4,3);
+          float q=fbm(12.*x+p,29.*y+p,3);
+          float z=y+.018*p+.019*q+.003*mist(x*72.,y*46.);
+          return lane(z*9.,8)*.87+lane(z*22.,38)*.36+lane(z*51.,27)*.26+
+            lane(z*122.,113)*.14+lane(z*313.,15)*.096+.26*p+.37*q+.055*mist(95.*x,306.*y);
+        }
+        void paintPlanet(){
+          vec2 pos=gl_FragCoord.xy+area.xy;
+          vec2 uv=(pos-params.xy)/params.z;
+          const float opening=.264;
+          float cs=sqrt(1.-sq(opening)),ca=cos(params.w),sa=sin(params.w);
+          mat2 turn=mat2(ca,-sa,sa,ca);
+          vec2 p=turn*uv;
+          vec2 lit=turn*vec2(.633,.47);
+          float sz=-sqrt(1.-dot(lit,lit)),ld=-lit.y*cs+sz*opening;
+          float x=p.x,y=p.y,d=dot(uv,uv),along=y/opening,rs=x*x+along*along;
+          bool bands=rs<5.02&&rs>1.36&&(y>0.||d>1.);
+          if(d>1.08&&!bands){result=vec4(0.);return;}
+          float limb=abs(d-1.),sun=dot(p,lit),arc=sat(.56+.58*sun);
+          vec3 rgb=vec3(0.);
+          float alpha=0.;
+          if(d<1.){
+            float z=sqrt(1.-d),lat=opening*z-cs*y,lon=atan(x,opening*y+cs*z);
+            float light=sun+z*sz;
+            float belt=sat(.51+.69*clouds(lon,lat)),tint=.3+1.15*belt;
+            float direct=ramp(-.134,.31,light)*(.62+.51*max(0.,light));
+            float amber=ramp(-.34,.1,light);
+            if(lat>0.&&light>-.24){
+              float offset=-lat/ld;
+              int k=int(3072.*(sqrt(1.+offset*offset+2.*offset*light)-1.)+.5);
+              float shadow=row(clamp(k,0,4095)).x;
+              direct*=1.-.88*shadow;amber*=1.-.67*shadow;
+            }
+            float azure=5.+29.*(.357+.45*(1.-z)+.12*y)*tint;
+            float milky=.33+.73*belt;
+            rgb=vec3(5,10,24)+azure*vec3(.55,1.,1.52)
+              +direct*(vec3(161,66,26)+milky*vec3(97,131,95))+amber*vec3(48.*tint,18.*tint,6.)
+              +sq(1.-z)*(vec3(22,53,75)+arc*vec3(55,33,20))
+              +vec3(.33,.52,.72)*(grain(ivec2(gl_FragCoord.xy))-.5)*8.;
+            alpha=1.;
+          }
+          if(limb<.08){
+            float edge=(.58*exp(-limb*136.)+.42*exp(-limb*40.))*(.28+.93*arc);
+            rgb+=(d<1.?edge:edge/max(edge,.001))*(vec3(92,160,243)+arc*vec3(158,75,0));
+            if(d>=1.)alpha=edge;
+          }
+          if(bands){
+            float t=sqrt(rs),mu=sun+along*cs*sz;
+            float shade=mu<0.?ramp(.975,1.14,rs-mu*mu):1.;
+            float k=(t-1.)*3072.;
+            int i=int(floor(k));
+            float base=mix(row(i).y,row(i+1).y,fract(k));
+            float density=mix(base,row(i).x,.64*sq(x/t))*(.68+.32*shade);
+            float value=174.+78.*shade+23.*lane(t*46.,961)+10.*lane(t*77.,24);
+            alpha=alpha*(1.-density)+density;
+            rgb=mix(rgb,value*(vec3(.34,.45,.58)+shade*vec3(.66,.37,.1)),density/max(alpha,.00001));
+          }
+          result=vec4(rgb/255.,sat(alpha)*(1.-.78*ramp(.19,.62,pos.y/world.y)));
+        }
+        void paintGlacier(){
+          vec2 pos=gl_FragCoord.xy-.5;
+          float d=.597*pos.y/area.w,v=d+.56;
+          float u=(pos.x*params.x/area.z+area.x)/world.x,ratio=world.x/world.y;
+          float dx=(u-world.z)*ratio;
+          if(abs(dx)>1.35||u<-.06||u>1.06||v>1.09||(v>.914&&abs(u-.5)>.331)){
+            result=vec4(vec3(8,15,36)/255.,ramp(.565,.62,v));return;
+          }
+          float z=1./(d+.063),fog=exp(-d*13.),loss=ramp(.72,1.14,v);
+          float bend=(.285*d*sin(d*14.+1.4)-.12*d+.014*sin(d*29.)+.009*sin(d*61.))*min(1.,ratio*1.35);
+          float x=(dx-bend)*z;
+          float turbulence=mist(dx*z*1.9,z*.82)+mist(dx*z*4.3,z*3.)*.35;
+          float folds=mist(dx*z*7.+turbulence,z*3.+turbulence)+.52*mist(x*15.,z*12.);
+          float grains=mist(49.*x,z*24.)+.42*mist(x*101.,z*59.);
+          float ux=dx*z*(3.26+2.16*world.w)+.39*turbulence+.166*folds;
+          float uy=-log(d+.063)*3.95*1.85+.22*turbulence+.092*folds+.025*grains;
+          int ix=int(floor(ux)),iy=int(floor(uy));
+          float first=8.,next=9.,reflection=0.;
+          for(int l=iy-1;l<=iy+1;l++)for(int n=ix-1;n<=ix+1;n++){
+            int k=l*59+n;
+            float a=ux-float(n)-.5-.46*sampleAt(k),b=uy-float(l)-.5-.46*sampleAt(k+347);
+            float dist=a*a+b*b;
+            if(dist<first){next=first;first=dist;reflection=sampleAt(k+62);}
+            else if(dist<next)next=dist;
+          }
+          float diff=next-first;
+          float crack=sat(1.-diff*31.),edge=sat(1.-abs(diff-.053)*21.);
+          float wind=mist(dx*z*26.,z*3.);
+          float snow=sat(.29+.46*turbulence+.37*folds+.18*grains+.24*wind);
+          float channel=abs(x+turbulence*.071+.024*folds+.006*grains)*(1.+.29*world.w);
+          float hollow=ramp(.132,.061,channel);
+          float rim=ramp(.176,.081,channel)-hollow;
+          float plate=.32+.21*reflection+.43*snow+.22*edge-.29*crack;
+          float shade=plate*(1.-.86*hollow)+.055*grains+.05*folds+.04*wind+.21*rim;
+          float reflected=exp(-sq(dx/(.022+d*.46))-d*3.91);
+          float spark=reflected*sat(.28+.86*reflection+.38*grains+.47*folds+1.62*edge);
+          float wave=.65+.23*mist(x*11.,z*42.)+.22*grains;
+          float river=hollow*wave*exp(-d*4.67)*ramp(.162,.023,abs(dx));
+          float shine=.68*reflected+.67*spark+1.27*river;
+          float heat=.64*exp(-sq(dx)*7.4-d*5.)+.15*fog;
+          float color=(1.-loss*.82)*(.92+.12*grain(ivec2(pos)))*ramp(1.35,.352,abs(dx));
+          vec3 tone=vec3(53,124,154)*shade+vec3(178,56,11)*heat+vec3(204,126,54)*shine
+            +vec3(58,45,49)*fog+vec3(0,47,75)*hollow*wave+vec3(0,37,38)*rim;
+          result=vec4((vec3(5,15,36)+color*tone)/255.,ramp(.563,.619,v));
+        }
+        float facet(float x,float y) {
+          float a=fract(x),b=fract(y);
+          int k=int(floor(x))+193*int(floor(y));
+          return a+b<1.? (1.-a-b)*sampleAt(k)+a*sampleAt(k+1)+b*sampleAt(k+193)
+            :(a+b-1.)*sampleAt(k+194)+(1.-a)*sampleAt(k+193)+(1.-b)*sampleAt(k+1);
+        }
+        // Store the fractured rock height and depth for finite differences.
+        void paintCliff(){
+          result=vec4(0.);
+          int kind=int(params.x);
+          bool mid=kind==0,east=kind==2;
+          vec2 pos=gl_FragCoord.xy-.5;
+          float w=world.x,h=world.y;
+          float y=(pos.y+area.y)/h,u=(pos.x+area.x)/w,s=u<world.z?1.:-1.;
+          float foot=row(int(pos.x)).y;
+          if(mid&&y>foot+.014)return;
+          float a=u*w/h+params.x*11.;
+          float z=mid?s*(y-.65)*.18:east?.036*ramp(.69,.763,y)-.044*ramp(.798,1.036,y):.07*(y-.74);
+          bool lip=east&&u<.72&&y>.678;
+          float x=pos.x-w*z+(lip?h*(.021*facet(13.*a,43.*y)+.007*facet(y*109.,a*117.)):0.);
+          int xi=int(clamp(floor(x),0.,area.z-2.));
+          float d=y-mix(row(xi).x,row(xi+1).x,sat(x-float(xi)));
+          if(d<-.012)return;
+          float shear=mist(19.*a,14.*y)*.005+mist(41.*a,33.*y)*.002;
+          d+=shear;
+          if(d<=0.)return;
+          float o=a+(y-.7)*(.22*s-.067)+shear,q=y+s*a*.137+mist(7.*a,8.*y)*.043;
+          float warp=facet(13.*o,q*4.);
+          float fault=facet(23.*o+warp*.37,7.*q-2.8*o);
+          float ledge=facet(9.*a,31.*q)+.34*facet(24.*a,51.*q);
+          float flutes=facet(o*49.+q*7.,fault*.76+q*12.);
+          float crack=abs(fault-.29*flutes);
+          float grit=facet(97.*o,41.*q)+.55*facet(167.*o-23.*q,129.*q);
+          float shelf=sat(4.*ledge+.5);
+          float value=.093*warp+.054*(1.-abs(fault))+.024*flutes+.0075*grit+
+            .022*sat(crack*8.)+(mid?.004:.006)*shelf+.012*ledge;
+          result=packField(vec2(.5+2.*value,d));
+        }
+        vec2 ledge(ivec2 ij){
+          vec2 f=unpackField(ij);
+          return vec2((f.x-.5)*.5,f.y);
+        }
+        void paintCliffLight(){
+          ivec2 ij=ivec2(gl_FragCoord.xy);
+          vec2 here=ledge(ij);
+          if(here.y<=0.){result=vec4(0.);return;}
+          float value=here.x,d=here.y;
+          vec2 left=ledge(ivec2(max(ij.x-1,0),ij.y));
+          vec2 above=ledge(ivec2(ij.x,max(ij.y-1,0)));
+          bool mid=params.x==0.;
+          float w=world.x,h=world.y;
+          float y=(float(ij.y)+area.y)/h,u=(float(ij.x)+area.x)/w,s=u<world.z?1.:-1.;
+          float dx=left.y>0.?(value-left.x)*h:0.,dy=above.y>0.?(value-above.x)*h:0.;
+          float inv=inversesqrt(1.+dx*dx+dy*dy);
+          float slope=(-dx*s+.37*dy-.42)*inv;
+          float top=sat(.24+(.86*dy+.33)*inv);
+          float edge=sat(1.-d*(mid?39.:45.));
+          float fleck=grain(ij+ivec2(int(params.x)*217,0));
+          float ambient=sat(.32+2.9*value+.121*fleck+.39*edge);
+          // The running shadow equals the largest preceding height minus
+          // distance attenuation. No height in the field can exceed .23.
+          float shade=-1.,attenuation=0.;
+          for(int k=ij.y-1;k>=0;k--){
+            vec2 prior=ledge(ivec2(ij.x,k));
+            if(prior.y<=0.)continue;
+            shade=max(shade,prior.x-attenuation);
+            attenuation+=1.4/h;
+            if(shade+attenuation>=.23)break;
+          }
+          if(shade<-.5)shade=value;
+          float shadow=sat(.31+4.4*(value-shade)+.21*ambient);
+          float face=sat(.52+.51*slope+.29*ambient);
+          float lit=ramp(.15,.83,slope)*(.07+.64*shadow+.42*ambient);
+          float skylight=sat(.12+.46*ambient+.37*top+.21*shadow);
+          float cap=sat(.13+.69*edge+.49*top+.12*fleck);
+          float snow=cap*cap*skylight;
+          float ice=(.46*top+.23*face+.16*inv+.12*fleck)*skylight;
+          float sun=(lit+.54*edge)*ramp(mid?.18:.12,.003,d)*(.47+.53*fleck);
+          float bounce=mid?.47+.65*ice:.39*ice;
+          float tone=(mid?.39:.31)*bounce+snow*(mid?.6:.47)+ice*(mid?.58:.31);
+          float fog=mid?ramp(.42,.73,y)/(1.+sq((u-world.z)*5.5)):0.;
+          float haze=mid?ramp(.048,-.008,row(ij.x).y-y):0.;
+          float dark=mid?1.:.99-.75*ramp(.72,1.01,y);
+          float cool=tone*dark*(.79+.29*fleck),gold=sun*(mid?.83:.99)*dark;
+          vec3 rgb=vec3(3,8,17)+vec3(36,87,151)*cool+vec3(179,108,57)*gold
+            +vec3(105,64,51)*fog+vec3(23,29,32)*haze;
+          result=vec4(rgb/255.,sat(d*h)*(mid?ramp(-.001,.008,row(ij.x).y-y):1.));
+        }
+        // Project the rift, then resolve visible strips front to back.
+        void paintFolds(){
+          float w=world.x,h=world.y;
+          float index=params.x,z=(gl_FragCoord.y-.5)/params.y;
+          bool distant=index<.5;
+          float u=(gl_FragCoord.x-.5+area.x)/w;
+          float advance=1.-.84*pow(z,1.18),cut=sat(z*14.)*(.86+.14*cos(z*12.));
+          float down=.314*z+.05*z*z;
+          vec4 profile=row(int(gl_FragCoord.x));
+          float q=u+profile.z*down+.007*mist(14.*u,z*2.85)*cut;
+          float t=clamp(q*w-area.x,0.,area.z-1.);
+          int k=int(floor(t));
+          vec2 shape=mix(row(k).xy,row(min(k+1,int(area.z-1.))).xy,fract(t));
+          float height=shape.x+(1.-.72*z)*shape.y;
+          float a=(distant?23.:16.)*(w/h)*q+index*14.+.49*mist(11.*u+index,z*3.);
+          float f=mist(a,z*2.6)+.52*mist(a*2.15+30.,z*5.1)+.28*mist(a*5.31,z*14.)+.13*mist(a*11.,z*39.);
+          float cliff=1.-abs(f),fine=.052*mist(a*23.,z*72.);
+          float detail=(cliff-.38+fine)*(distant?.019:.032)*(1.-.23*world.w)*cut;
+          float relief=height*advance-params.w*z+detail;
+          result=packField(vec2(relief+.25,(cliff+fine+1.)/2.1));
+        }
+        vec4 fold(int i,int j){
+          vec2 f=unpackField(ivec2(i,j));
+          float r=f.x-.25;
+          return vec4(r,f.y*2.1-1.,ceil((params.z-r)*world.y)-area.y,row(i).w);
+        }
+        vec3 light(int i,int j,vec4 current,vec4 prior){
+          float w=world.x,h=world.y,u=(float(i)+area.x)/w;
+          bool distant=params.x<.5;
+          float slope=(fold(min(int(area.z)-1,i+1),j).x-fold(max(0,i-1),j).x)*h*.5;
+          float diff=j>0?(prior.x-current.x)*params.y/params.w*.29:.45;
+          float inv=inversesqrt(1.+slope*slope+diff*diff);
+          float facing=((u<world.z?-1.:1.)*slope*.88-.04-.54*diff)*inv;
+          float frost=sat(.42+inv*.68+.27*current.y-abs(slope)*.21-abs(diff)*.15);
+          float edge=sat((current.x-.09)*6.5)*frost;
+          float ice=sat(.27*current.y+frost*.56+edge*.44+inv*.17);
+          float sun=sq(sat(.12+facing*1.75))*(.45+.56*frost)*(.48+.65*ice);
+          float y=(current.z+area.y)/h;
+          float haze=1./(1.+sq(5.*(u-world.z)*max(1.38,w/h))+sq((y-.53)*8.6));
+          float fog=sq(sat(1.-(current.w-y)/(distant?.128:.155)));
+          float cold=ice*(.65+inv*.29+.096*grain(ivec2(i,j)));
+          float warm=(distant?.75:1.19)*sun;
+          vec3 tone=(distant?vec3(86,56,83):vec3(12,27,49))
+            +fog*(distant?vec3(79,36,40):vec3(55,55,48))+cold*vec3(51,80,103)+warm*vec3(162,94,45);
+          tone=mix(tone,vec3(303,159,121),(distant?.81:.71)*haze);
+          return distant?tone-vec3(0,9,23):tone;
+        }
+        void paintRidge(){
+          result=vec4(0.);
+          int i=int(gl_FragCoord.x),rows=int(params.y);
+          float y=gl_FragCoord.y-.5;
+          vec4 lower=fold(i,rows);
+          float bottom=lower.w*world.y+2.-area.y;
+          if(y>bottom)return;
+          for(int j=rows;j>=0;j--){
+            vec4 upper=fold(i,max(0,j-1));
+            if(lower.z>=y&&upper.z<=y){
+              vec3 rgb=light(i,j,lower,upper);
+              if(y<lower.z) {
+                for(int k=j-1;k>=0;k--){
+                  vec4 prior=fold(i,max(0,k-1));
+                  if(upper.z>=0.&&prior.z<=upper.z&&prior.z<=bottom&&prior.z<area.w){
+                    float t=(y-fold(i,j-1).z)/(lower.z-fold(i,j-1).z);
+                    rgb=mix(light(i,k,upper,prior),rgb,t);
+                    break;
+                  }
+                  upper=prior;
+                }
+              }
+              float fog=ramp(lower.w+.002,lower.w-.011,(y+area.y)/world.y);
+              result=vec4((rgb+9.*(grain(ivec2(gl_FragCoord.xy))-.5))/255.,fog);
+              return;
+            }
+            lower=upper;
+          }
+        }
+        void main(){
+          if(pass==0)paintDawn();
+          else if(pass==1)paintHaze();
+          else if(pass==2)paintRays();
+          else if(pass==3)paintPlanet();
+          else if(pass==4)paintGlacier();
+          else if(pass==5)paintCliff();
+          else if(pass==6)paintCliffLight();
+          else if(pass==7)paintFolds();
+          else if(pass==8)paintRidge();
+        }`);
+      program=gl.createProgram();
+      gl.attachShader(program,vs);gl.attachShader(program,fs);
+      gl.linkProgram(program);
+      buffer=gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+      gl.disable(gl.DITHER);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+      for(let i=0;i<4;i++){
+        const tex=gl.createTexture();
+        textures.push(tex);
+        gl.activeTexture(gl.TEXTURE0+i);
+        gl.bindTexture(gl.TEXTURE_2D,tex);
+        for(const tag of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,tag,gl.NEAREST);
+        for(const tag of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,tag,gl.CLAMP_TO_EDGE);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,256,256,0,gl.RED,gl.FLOAT,table.subarray(0,65536));
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS)){
+        throw Error(gl.getShaderInfoLog(fs)||gl.getProgramInfoLog(program));
+      }
+      gl.useProgram(program);
+      const loc={};
+      for(const key of ['lattice','pass','curve','field','world','area','params']){
+        loc[key]=gl.getUniformLocation(program,key);
+      }
+      gl.uniform1i(loc.lattice,0);
+      function draw(name,s,out,x=0,y=0,params=[0,0,0,0],profile) {
+        const {width:w,height:h,data}=out;
+        if(profile){
+          gl.activeTexture(gl.TEXTURE1);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,profile.length/4,1,0,gl.RGBA,gl.FLOAT,profile);
+        }
+        const target=data?3:2;
+        gl.activeTexture(gl.TEXTURE0+target);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,textures[target],0);
+        // The second pass reads the previous field and its profile.
+        // Never bind the active target as the source of a sampler.
+        const lighting=name==='cliffLight'||name==='ridge';
+        gl.uniform1i(loc.pass,stages[name]);
+        gl.uniform1i(loc.curve,profile||lighting?1:0);
+        gl.uniform1i(loc.field,lighting?2:0);
+        gl.uniform4f(loc.world,s.w,s.h,s.sx,s.tall);
+        gl.uniform4f(loc.area,x,y,w,h);
+        gl.uniform4fv(loc.params,params);
+        gl.viewport(0,0,w,h);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        if(data){
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(data.buffer));
+          if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Layer unavailable');
+        }
+      }
+      return {draw,dispose};
+    } catch(error) {
+      dispose();
+      console.warn('Using procedural 2D layers',error);
+    }
+  }
+
   // A cool, starry zenith and warm suspended ice close to the terminator.
   function dawn(s) {
     const {w,h,sx,sy,sky:A}=s,{c,x,y,canvas}=A;
@@ -11925,7 +12491,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     const m=layer(min(345,ceil(W*.39)),min(191,ceil(H*.36)));
     const img=m.c.createImageData(m.canvas.width,m.canvas.height),p=img.data;
     const band=(dx,dy,k,t)=>1/(1+k*dx*dx+t*dy*dy);
-    for(let j=0,n=0;j<img.height;j++) {
+    if(raster)raster.draw('dawn',s,img,x,y,[W,H,sy,0]);
+    else for(let j=0,n=0;j<img.height;j++) {
       const v=(y+(j+.5)*H/img.height)/h;
       const stratum=ramp(.12,.34,v)*ramp(.59,.47,v),veil=ramp(.49,.16,v);
       for(let i=0;i<img.width;i++,n+=4) {
@@ -12019,7 +12586,14 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       for(let j=-kernel;j<=kernel;j++)d+=rings[i+j];
       blurred[i]=d/(2*kernel+1);
     }
-    for(let j=y0,n=0;j<y1;j++) {
+    if(raster){
+      const curve=new Float32Array(4096*4);
+      for(let i=0;i<4096;i++){
+        curve[i*4]=rings[i];
+        curve[i*4+1]=blurred[i];
+      }
+      raster.draw('planet',s,img,x0,y0,[cx,cy,R,tilt],curve);
+    }else for(let j=y0,n=0;j<y1;j++) {
       const v=(j+.5-cy)/R,ay=(j+.5)/h;
       const mist=ramp(.19,.62,ay),clear=1-.78*mist;
       for(let i=x0;i<x1;i++,n+=4) {
@@ -12158,7 +12732,18 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     const stride=(far?23:16)*ratio;
     const channel=(far?.019:.032)*scale;
-    for(let j=0;j<=rows;j++) {
+    if(raster) {
+      const curve=new Float32Array(W*4);
+      for(let i=0;i<W;i++){
+        curve[i*4]=crest[i];
+        curve[i*4+1]=silhouette[i];
+        curve[i*4+2]=sway[i];
+        curve[i*4+3]=cutoff[i];
+      }
+      const params=[index,rows,base,depth];
+      raster.draw('folds',s,{width:W,height:rows+1},X,top,params,curve);
+      raster.draw('ridge',s,img,X,top,params);
+    }else for(let j=0;j<=rows;j++) {
       const z=j/rows;
       const advance=1-.84*z**1.18;
       const cut=sat(z*14)*(.86+.14*cos(z*12));
@@ -12230,7 +12815,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     const W=min(ceil(canvas.width*.791),1024),H=min(ceil((Y-y0)*.874),332);
     const m=layer(W,H),img=c.createImageData(W,H),p=img.data;
     const r=seed(34567);
-    for(let j=0,n=0;j<H;j++) {
+    if(raster)raster.draw('glacier',s,img,X,0,[canvas.width,0,0,0]);
+    else for(let j=0,n=0;j<H;j++) {
       const v=(y0+(Y-y0)*j/H)/h;
       const d=v-.56,z=1/(d+.063);
       const fog=exp(-d*13);
@@ -12352,7 +12938,30 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(mid)foot[i]=.648+.448*abs(.487-u)+.022*lane(u*22,43)+.008*lane(81*u,39);
     }
     const ratio=w/h;
-    for(let j=0,k=0;j<H;j++) {
+    if(raster) {
+      const curve=new Float32Array(W*4);
+      for(let i=0;i<W;i++){
+        curve[i*4]=crest[i];
+        curve[i*4+1]=foot[i];
+      }
+      const params=[kind,0,0,0];
+      raster.draw('cliff',s,{width:W,height:H},X,Y,params,curve);
+      raster.draw('cliffLight',s,img,X,Y,params);
+      let start=0;
+      for(const box of sections){
+        for(let y=0;y<H;y++){
+          let i=start;
+          while(i<box.x&&!p[4*(y*W+i)+3])i++;
+          if(i<box.x){box.y=y;break;}
+        }
+        for(let y=H-1;y>=box.y;y--){
+          let i=start;
+          while(i<box.x&&!p[4*(y*W+i)+3])i++;
+          if(i<box.x){box.bottom=y;break;}
+        }
+        start=box.x;
+      }
+    }else for(let j=0,k=0;j<H;j++) {
       const y=(j+Y)/h;
       const f=mid?(y-.65)*.18:east?.036*ramp(.69,.763,y)-.044*ramp(.798,1.036,y):.07*(y-.74);
       const dark=mid?1:.99-.75*ramp(.72,1.01,y),veil=mid?ramp(.42,.73,y):0;
@@ -12732,7 +13341,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   function weather(s) {
     const haze=s.haze=layer(342,88);
     const img=haze.c.createImageData(342,88),p=img.data;
-    for(let j=0,k=0;j<img.height;j++)for(let i=0;i<img.width;i++,k+=4) {
+    if(raster)raster.draw('haze',s,img);
+    else for(let j=0,k=0;j<img.height;j++)for(let i=0;i<img.width;i++,k+=4) {
       const u=i/img.width,v=j/img.height;
       const b=fbm(u*6,v*2-4);
       const x=u+.02*b,y=v+.18*b+.04*noise(u*31,v*7);
@@ -12745,7 +13355,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     haze.c.putImageData(img,0,0);
     const rays=s.rays=layer(432,186);
     const bits=rays.c.createImageData(432,186),q=bits.data;
-    for(let j=0,k=0;j<bits.height;j++)for(let i=0;i<bits.width;i++,k+=4) {
+    if(raster)raster.draw('rays',s,bits);
+    else for(let j=0,k=0;j<bits.height;j++)for(let i=0;i<bits.width;i++,k+=4) {
       const x=(i+.5)/bits.width-.5,y=(j+.5)/bits.height-.33;
       const d=x*x+.189*y*y;
       const a=Math.atan2(x,y*.435);
@@ -12947,8 +13558,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       for(const layer of Object.values(scene))if(layer?.canvas) {
         const c=layer.canvas;
         delete layer.c;
-        // A GPU-backed bitmap can go blank when its worker is torn
-        // down. Transfer the pixels and let the display own the layers.
+        // GPU-backed worker bitmaps may lose their pixels when the worker
+        // is terminated. Transfer the underlying bytes like the fjord does.
         layer.canvas=c.getContext('2d').getImageData(0,0,c.width,c.height);
         transfer.push(layer.canvas.data.buffer);
       }
@@ -12965,7 +13576,10 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.scene=scene;
       this.size=size;
     }
-    build(w,h,dpr) {
+    // Photographs and offline movies keep the original CPU calculation.
+    // Only the live landscape asks the worker for a hardware bake.
+    bakeArgs(size,fixed=false){return fixed?size:[...size,true];}
+    build(w,h,dpr,fast=false) {
       this.dispose();
       if(!table) {
         const rng=seed(76117);
@@ -12981,7 +13595,17 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       const s=this.scene;
       s.sx=mix(.596,.499,s.tall);s.sy=mix(.532,.552,s.tall);
       this.size=[w,h,dpr];
-      build(s);
+      raster=fast?accelerator():null;
+      if(!raster)return build(s);
+      try {
+        build(s);
+        return;
+      } catch(error) {
+        console.warn('Using procedural 2D layers',error);
+      } finally {
+        raster.dispose();raster=null;
+      }
+      this.build(w,h,dpr);
     }
     draw(c,f) {
       const {w,h,dpr=1}=f;
@@ -13909,29 +14533,32 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     const data=new Float32Array(Math.round(duration*rate));
     // Suppress high partials before they can fold back on transposition.
     const bright=Math.min(1,1480/hz), soft=Math.min(1,2500/hz);
+    // Scale phases once into the power-of-two sine table. Positive phases
+    // truncate exactly as floor; signed drift offsets retain floor explicitly.
+    // Avoid millions of tiny lookups through a function on non-JIT devices.
+    const size=sine.length, mask=size-1;
     for(let i=0;i<data.length;i++) {
-      const t=i/rate, a=t*hz;
+      const t=i/rate, a=t*hz*size;
       let y;
       if(pad) {
-        // Slightly different oscillator speeds let the vowels drift while
-        // the centre voice stays in tune, even on a long chord.
-        const b=a*1.0037+.063*sin(.49*t), c=a*.9965-.053*sin(.64*t);
-        y=(.158*sin(a)+.102*sin(b+.11)+.093*sin(c-.17)
-          +.071*sin(2*c+.23)+.053*sin(2*b-.1)+.038*sin(3*a+.16)*soft
-          +.024*sin(4*b)*soft+.019*sin(5*c+.21)*bright)
-          *(1-Math.exp(-9*t))*Math.exp(-.32*t)*(.93+.07*sin(.32*t));
+        const b=a*1.0037+.063*size*sine[.49*t*size&mask];
+        const c=a*.9965-.053*size*sine[.64*t*size&mask];
+        y=(.158*sine[a&mask]+.102*sine[b+.11*size&mask]+.093*sine[Math.floor(c-.17*size)&mask]
+          +.071*sine[2*c+.23*size&mask]+.053*sine[Math.floor(2*b-.1*size)&mask]+.038*sine[3*a+.16*size&mask]*soft
+          +.024*sine[4*b&mask]*soft+.019*sine[5*c+.21*size&mask]*bright)
+          *(1-Math.exp(-9*t))*Math.exp(-.32*t)*(.93+.07*sine[.32*t*size&mask]);
       } else if(bass) {
-        const b=a+.031*(1-Math.exp(-82*t));
+        const b=a+.031*size*(1-Math.exp(-82*t));
         const cut=Math.exp(-10*t);
-        y=(.288*sin(b)+(.093+.096*cut)*sin(2*b+.052)
-          +soft*(.058+.054*cut)*sin(3*b-.08)+soft*.047*cut*sin(4*b)
-          +bright*.043*cut*sin(5*b))*Math.exp(-1.45*t);
+        y=(.288*sine[b&mask]+(.093+.096*cut)*sine[2*b+.052*size&mask]
+          +soft*(.058+.054*cut)*sine[Math.floor(3*b-.08*size)&mask]+soft*.047*cut*sine[4*b&mask]
+          +bright*.043*cut*sine[5*b&mask])*Math.exp(-1.45*t);
       } else {
-        const b=a+.052*(1-Math.exp(-4*t))*sin(5.1*t);
-        const c=b*1.004-.086, d=b*.9967+.132, rise=.6+.4*Math.exp(-9*t);
-        y=(.132*sin(b)+.064*sin(c)+.047*sin(d)
-          +rise*(.066*sin(2*c+.26)+soft*.058*sin(3*d-.01)+bright*.032*sin(5*b+.1)
-          +bright*.021*sin(7*c-.09)+soft*.028*sin(4*b+.12)))*Math.exp(-.71*t);
+        const b=a+.052*size*(1-Math.exp(-4*t))*sine[5.1*t*size&mask];
+        const c=b*1.004-.086*size, d=b*.9967+.132*size, rise=.6+.4*Math.exp(-9*t);
+        y=(.132*sine[b&mask]+.064*sine[Math.floor(c)&mask]+.047*sine[d&mask]
+          +rise*(.066*sine[Math.floor(2*c+.26*size)&mask]+soft*.058*sine[Math.floor(3*d-.01*size)&mask]+bright*.032*sine[5*b+.1*size&mask]
+          +bright*.021*sine[Math.floor(7*c-.09*size)&mask]+soft*.028*sine[4*b+.12*size&mask]))*Math.exp(-.71*t);
       }
       data[i]=y*Math.min(1,i/(bass?88:249),(data.length-1-i)/(pad?19400:5800));
     }
@@ -14033,15 +14660,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   // Its samples are simple arrays. Never pass those to a live source node.
   const memory={
     createBuffer(channels,length,sampleRate) {
-      let samples;
-      return {sampleRate,copyToChannel(data){samples=data;},getChannelData(){return samples;}};
+      const samples=[];
+      return {sampleRate,copyToChannel(data,ch){samples[ch]=data;},
+        getChannelData(ch){return samples[ch]??=new Float32Array(length);}};
     }
   };
 
-  function synth(ctx,voice,midi,accent) {
-    const key=window.OrbitaSynth.zone(voice,midi);
-    const id=(ctx===memory?'pcm/':'')+voice+'/'+key+(accent?'+':'');
-    if (anchors.has(id)||incoming.has(id)) return useAnchor(ctx,id);
+  function synth(ctx,voice,key,accent,id) {
     const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key,accent);
     const buffer=ctx.createBuffer(1,data.length,rate);
     buffer.copyToChannel(data,0);
@@ -14107,9 +14732,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     return out;
   }
 
-  function anchor(ctx, voice, octave) {
-    const key = (ctx===memory?'pcm/':'') + voice + '/' + octave;
-    if (anchors.has(key)||incoming.has(key)) return useAnchor(ctx,key);
+  function anchor(ctx, voice, octave, key) {
     const source = take(voice);
     const factor = 2 ** octave;
     const data = transpose(source, factor, voicing[voice].onset);
@@ -14128,8 +14751,14 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   // A single room at every device rate. Resampling the seed response keeps
   // its resonances and stereo character intact between playback and export.
   function impulse(ctx, rate = ctx.sampleRate) {
-    if (halls.has(rate)) return halls.get(rate);
+    const ready=halls.get(rate);
+    if (ready&&!Array.isArray(ready)) return ready;
     const buffer = ctx.createBuffer(2, Math.ceil(rate * 3.2), rate);
+    if(ready){
+      ready.forEach((samples,ch)=>buffer.copyToChannel(samples,ch));
+      halls.set(rate,buffer);
+      return buffer;
+    }
     let seed = 39245;
     for (let ch = 0; ch < 2; ch++) {
       const data = buffer.getChannelData(ch);
@@ -14225,12 +14854,21 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
   }
 
+  // Preflight and playback must choose exactly the same pitch and attack.
+  function address({midi,voice,velocity=1}) {
+    const n=clamp(midi,24,96);
+    const pitch=440*2**((n-69)/12);
+    const accent=voice>=16&&velocity>=.68;
+    const zone=electronic(voice)?window.OrbitaSynth.zone(voice,n):
+      Math.round(Math.log2(pitch/window.ORBIT_SAMPLES[voice].hz));
+    return {pitch,accent,zone,key:voice+'/'+zone+(accent?'+':'')};
+  }
   function parameters(ctx, event) {
     const { midi, voice, velocity = 1, pan = 0 } = event;
-    const pitch = 440 * 2 ** ((clamp(midi, 24, 96) - 69) / 12);
-    const accent = voice>=16 && velocity>=.68;
-    const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96),accent) :
-      anchor(ctx, voice, Math.round(Math.log2(pitch / window.ORBIT_SAMPLES[voice].hz)));
+    const {pitch,accent,zone,key}=address(event);
+    const id=(ctx===memory?'pcm/':'')+key;
+    const sample=useAnchor(ctx,id)||(electronic(voice)?synth(ctx,voice,zone,accent,id):
+      anchor(ctx,voice,zone,id));
     const speed = voice===15?1:pitch / sample.hz;
     const tilt = voice===15?0:clamp(60 - midi, -24, 22) / 48;
     // Keep bright partials from dominating when a low take is pitched up.
@@ -14292,8 +14930,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     // A live strike can replace an onset still inside the transport lookahead.
     // Keep unrelated notes and their reverb tails untouched.
-    return () => {
-      if (!bus.pending.has(note) || ctx.currentTime > start) return;
+    // A phrase played over the music can also release its own held keys.
+    return (sounding=false) => {
+      if (!bus.pending.has(note) || (sounding!==true && ctx.currentTime>start)) return;
       release(note,ctx.currentTime);
       bus.notes.delete(note);
       bus.pending.delete(note);
@@ -14421,17 +15060,40 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     static install=install;
     // In a worker, gather only new PCM anchors. In the page, turn them
     // into AudioBuffers on demand using the device's actual context.
-    static sent=new Set();
+    static missing(events){
+      // A new worker may follow a skip. Ask only for pitches the page
+      // still needs, in order of first use, once per zone and attack.
+      const seen=new Set();
+      return events.filter(event=>{
+        const {key}=address(event);
+        if(seen.has(key)||anchors.has(key))return false;
+        seen.add(key);
+        if(!incoming.has(key))return true;
+        const asset=incoming.get(key);
+        incoming.delete(key);
+        incoming.set(key,asset);
+        return false;
+      });
+    }
     static bank(){
       const entries=[];
       for(const [id,p] of anchors) {
-        if(this.sent.has(id))continue;
-        this.sent.add(id);
         entries.push({key:id.slice(4),rate:p.buffer.sampleRate,hz:p.hz,trim:p.trim,data:p.buffer.getChannelData(0)});
       }
+      anchors.clear();
       return entries;
     }
-    static accept(banks){
+    // The device opens on the gesture. These common sample rates can
+    // be prepared before the gesture, without creating an AudioContext.
+    static get cold(){return !halls.size;}
+    static rooms(){
+      return [EXPORT_RATE,48000].map(rate=>{
+        const room=impulse(memory,rate);
+        return [rate,[room.getChannelData(0),room.getChannelData(1)]];
+      });
+    }
+    static accept(banks,rooms){
+      if(rooms)for(const [rate,channels] of rooms)if(!halls.has(rate))halls.set(rate,channels);
       for(const asset of banks)if(!anchors.has(asset.key))incoming.set(asset.key,asset);
       while(incoming.size>64)incoming.delete(incoming.keys().next().value);
     }
@@ -14500,8 +15162,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     // Prime the native device and the few pitch buffers needed by the keys
     // after first paint. Keep the clock suspended until a user gesture.
     prepare(score) {
-      if (!liveContext()) return;
       const generation=this.preparing=(this.preparing||0)+1;
+      if (!score||!liveContext()) return;
       const idle=fn=>globalThis.requestIdleCallback?requestIdleCallback(fn):setTimeout(fn,24);
       const remaining=score.planets.map(p=>OrbitaScore.note(score,p,0));
       const warm=()=>{
@@ -14526,7 +15188,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       idle(warm);
     }
 
-    async unlock() {
+    async unlock(active) {
       // Create and resume the device in the original event, before awaiting
       // anything. A playback session never requires a microphone prompt.
       if (ios) try {
@@ -14540,6 +15202,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         try { await ready; }
         finally { if (this.launch===ready) this.launch=null; }
       }
+      // A seek or a skip may have replaced this pending opening chord.
+      if(active&&!(await active))return;
       if (ctx!==this.ctx) throw Object.assign(new Error('Audio replaced'),{superseded:true});
       if (ctx.state!=='running') throw new DOMException('Audio interrupted','AbortError');
       this.route();
@@ -14679,7 +15343,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       try {
         // Open the device in the gesture. Set the downbeat only after
         // the opening notes are prepared, and honour a pause in between.
-        const launch=this.engine.unlock();
+        const launch=this.engine.unlock(ready&&ready.then(()=>attempt===this.epoch));
         if(ready){this.onState();await Promise.all([launch,ready]);}
         else await launch;
         if (attempt!==this.epoch) return;
@@ -14955,7 +15619,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
 (function(root){
   'use strict';
   const S=OrbitaScore;
-  const rate=22050, waitLimit=8500;
+  const rate=22050, waitLimit=8500, opening=.9;
   const tau=Math.PI*2;
   const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
@@ -15045,17 +15709,18 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(data.samples){self.ORBIT_SAMPLES=data.samples;return;}
       try {
         if(!data.live)return self.postMessage(render(data.events,data.seconds,data.space));
-        let first=true, through=.9;
+        const rooms=data.rooms?OrbitaAudio.rooms():null;
+        let first=true, through=data.opening;
         for(const n of data.events){
           if(n.time>through){
             const banks=OrbitaAudio.bank();
-            if(banks.length||first)self.postMessage({banks,ready:first});
+            if(banks.length||first)self.postMessage({banks,ready:first,until:n.time,rooms:first?rooms:null});
             first=false;
-            through=n.time+3;
+            through=n.time+.6;
           }
           OrbitaAudio.sample(n);
         }
-        self.postMessage({banks:OrbitaAudio.bank(),ready:true});
+        self.postMessage({banks:OrbitaAudio.bank(),ready:true,until:Infinity,rooms:first?rooms:null});
         self.postMessage(true);
       } catch {
         self.postMessage(null);
@@ -15082,7 +15747,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.pump();
     }
     create(track){
-      const entry={track};
+      const entry={track,until:0};
       entry.first=new Promise(resolve=>entry.ready=resolve);
       entry.done=new Promise(resolve=>entry.resolve=resolve);
       return entry;
@@ -15114,6 +15779,20 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       clearTimeout(this.timer);
       this.job=entry;
       try {
+        const {track}=entry, {score,beats}=track, speed=score.bpm/60;
+        const notes=S.events(score,0,beats);
+        const events=(this.live?OrbitaAudio.missing(notes):notes).map(n=>({...n,time:n.beat/speed}));
+        const rooms=this.live&&OrbitaAudio.cold;
+        if(this.live&&!rooms){
+          entry.until=events[0]?.time??Infinity;
+          if(entry.until>opening){entry.open=true;entry.ready();}
+          if(!events.length){
+            entry.data=true;
+            entry.resolve(true);
+            this.job=null;
+            return this.pump();
+          }
+        }
         if(!this.worker){
           const source='const window=self,rate='+rate+',tau='+tau+',S={maxLoopNotes:'+S.maxLoopNotes+'},clamp='+clamp+';'+
             '('+OrbitaSynth.install+')(self);('+OrbitaAudio.install+')(self);('+produce+')('+recording+');';
@@ -15121,8 +15800,6 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           this.worker=new Worker(this.url);
           this.worker.postMessage({samples:ORBIT_SAMPLES});
         }
-        const {track}=entry, {score,beats}=track, speed=score.bpm/60;
-        const events=S.events(score,0,beats).map(n=>({...n,time:n.beat/speed}));
         const worker=this.worker;
         worker.onerror=e=>{e.preventDefault();this.fail();};
         worker.onmessageerror=()=>this.fail();
@@ -15130,7 +15807,10 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           if(this.job!==entry)return;
           if(!data)return this.fail();
           if(data.banks){
-            OrbitaAudio.accept(data.banks);
+            OrbitaAudio.accept(data.banks,data.rooms);
+            entry.until=data.until;
+            clearTimeout(this.timer);
+            this.timer=setTimeout(()=>this.fail(),5000);
             if(data.ready){entry.open=true;entry.ready();}
             return;
           }
@@ -15140,7 +15820,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           this.pump();
         };
         this.timer=setTimeout(()=>this.fail(),this.live?5000:30000);
-        worker.postMessage({live:this.live,events,seconds:beats/speed,space:score.space/100});
+        worker.postMessage({live:this.live,opening,events,rooms,seconds:beats/speed,space:score.space/100});
       } catch {this.fail();}
     }
   }
@@ -15158,12 +15838,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.prepared=new AudioQueue();
     }
     get seconds(){
+      if(this.buffering)return this.baseSeconds;
       if(!this.media) return super.seconds;
       const m=this.media;
       if(!m.positioned||this.pending) return this.baseSeconds;
       return clamp(this.element.currentTime-m.offset,0,m.seconds);
     }
-    get beat(){return this.media?this.seconds*this.rate:super.beat;}
+    get beat(){return this.buffering?this.baseBeat:this.media?this.seconds*this.rate:super.beat;}
     get available(){return !!this.plan&&!!this.options.current();}
     get native(){return this.prefer&&this.available&&!this.metronome;}
     get interruptedAtStart(){
@@ -15275,7 +15956,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     prepare(){
       const local=t=>t&&!this.online(t)&&this.cached?.track!==t?t:null;
       const live=!this.native;
-      const now=this.available&&(apple||!live)&&this.options.current();
+      const now=this.available&&this.options.current();
       const next=now&&this.options.queued?.(this.plan.next);
       this.prepared.plan(live?now:local(now),live?next:local(next),live);
     }
@@ -15306,12 +15987,73 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(Math.abs(el.currentTime-at)>.025)el.currentTime=at;
       m.positioned=true;
     }
+    // A resumed position can be well beyond the opening chord. Do not
+    // arm the clock on the wrong banks, including at a track boundary.
+    waitFor(seconds) {
+      const [current,next]=this.prepared.items;
+      if(!this.prepared.live||!current)return;
+      const needs=(entry,start)=>{
+        if(entry.until>start+opening)return false;
+        const {score,beats}=entry.track, rate=score.bpm/60;
+        const notes=S.events(score,start*rate,Math.min(beats,(start+opening)*rate));
+        return OrbitaAudio.cold||OrbitaAudio.missing(notes).length>0;
+      };
+      const left=current.track.beats/this.rate-seconds;
+      const wait=needs(current,seconds)?seconds>0?current.done:current.first:null;
+      // During playback the next score gets its own scheduling window.
+      // Keep the seek anchor if that window is not yet due.
+      return left<(this.playing?.155:2.6)&&next&&needs(next,0)?Promise.all([wait,next.first]):wait;
+    }
+    // Keep an active transport, its timer and its device. Wait only for
+    // missing pitches, retaining the original anchor while it is still ahead.
+    // A suspended audio clock can schedule synchronously and must never be
+    // resumed by a seek or by replacing a queued score.
+    retime(action,wait) {
+      if(!this.playing){
+        if(wait)super.pause();
+        action();
+        if(wait)super.play(wait);
+        return;
+      }
+      const busy=!!this.buffering;
+      // Time spent waiting is not a played tail. A second scrub must
+      // not advance through a boundary the listener has never reached.
+      if(busy)this.startTime=Math.max(this.startTime,this.engine.now());
+      const token=this.buffering=wait&&this.engine.ctx?.state==='running'?{}:null;
+      action();
+      this.pending=!!token;
+      if(token){
+        wait.then(()=>{
+          if(this.buffering!==token||!this.playing)return;
+          this.buffering=null;
+          this.pending=false;
+          const now=this.engine.now();
+          if(this.startTime<now+.004)this.startTime=now+.048;
+          this.pump();
+          this.onState();
+        });
+      }
+      if(busy!==this.pending)this.onState();
+    }
+    fill(track,now,limit) {
+      // A scene change can request 2.6 seconds before the second packet
+      // arrives. Reserve all ready notes; always keep the normal lookahead.
+      if(this.prepared.live&&(this.extra||root.document?.hidden)){
+        const [current,next]=this.prepared.items;
+        const entry=track===this?current:next||current;
+        if(Number.isFinite(entry?.until)){
+          const normal=track.baseBeat+(now-track.startTime+.155)*track.rate;
+          limit=Math.min(limit,Math.max(normal,entry.until*track.rate-1e-8));
+        }
+      }
+      super.fill(track,now,limit);
+    }
     play() {
       if(this.playing||this.pending)return;
       this.dismiss();
       if(!this.native){
         this.prepare();
-        return super.play(this.prepared.get(this.options.current())?.first);
+        return super.play(this.waitFor(this.baseSeconds));
       }
       return this.start();
     }
@@ -15407,11 +16149,14 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(!continuous)this.element.pause();
     }
     pause() {
+      if(this.buffering)this.startTime=Math.max(this.startTime,this.engine.now());
+      this.buffering=null;
       if(!this.media)return super.pause();
       this.halt();
       this.onState();
     }
     advance(now) {
+      if(this.buffering)return false;
       const m=this.media;
       if(!m)return super.advance(now);
       if(!this.playing||this.advancing||!this.plan)return false;
@@ -15440,15 +16185,12 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(this.media)this.halt();
       // A hard change can arrive while the next instruments are still
       // cold. Do not start the new clock until its opening attack is ready.
-      const current=restart&&apple&&!this.prefer&&(this.pending||this.playing)&&
+      const current=restart&&!this.prefer&&(this.pending||this.playing)&&
         !this.prepared.off&&this.options.current();
-      const wait=current&&!this.prepared.get(current)?.open;
-      if(wait){this.plan=null;super.pause();}
-      super.sync(score,restart);
-      if(wait){
-        this.prepared.plan(current,null,true);
-        super.play(this.prepared.get(current)?.first);
-      }
+      if(!current)return super.sync(score,restart);
+      this.prepared.plan(current,null,true);
+      const entry=this.prepared.get(current);
+      this.retime(()=>super.sync(score,restart),entry&&!entry.open&&entry.first);
     }
     setMetronome(on) {
       const transfer=on&&this.media;
@@ -15465,14 +16207,18 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(transfer)super.play();
     }
     seek(beat) {
-      if(!this.media)return super.seek(beat);
       if(!Number.isFinite(beat))return;
+      if(!this.media){
+        if(this.playing)this.advance(this.engine.now());
+        const wait=(this.pending||this.playing)&&this.waitFor(beat/this.rate);
+        return this.retime(()=>super.seek(beat),wait);
+      }
       this.baseSeconds=clamp(beat/this.rate,0,this.media.seconds);
       this.media.index=0;
       this.media.positioned=false;
       this.position();
     }
-    pump() {if(!this.media)super.pump();}
+    pump() {if(!this.media&&!this.buffering)super.pump();}
     reserve() {if(!this.media)super.reserve();}
     pulses(onNote) {
       if(!this.media)return super.pulses(onNote);
@@ -15600,7 +16346,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         };
         if(signal?.aborted)return cancel();
         signal?.addEventListener('abort',cancel,{once:true});
-        if(!worker.prepare(view,view.constructor.staticSize?[1,1,1]:[w,h,1]))done();
+        if(!worker.prepare(view,view.constructor.staticSize?[1,1,1]:[w,h,1],true))done();
       });
     }
     constructor(invalidate,previews={}) {
@@ -15631,7 +16377,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       }
       if(job.url)URL.revokeObjectURL(job.url);
     }
-    prepare(view,size) {
+    prepare(view,size,fixed=false) {
       const current=view.size;
       if(this.off||!view.constructor.factory||size.every((n,i)=>n===current?.[i]))return false;
       if(this.job?.view===view&&size.every((n,i)=>n===this.job.size[i]))return true;
@@ -15660,7 +16406,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           this.invalidate();
         };
         job.timer=setTimeout(fail,24000);
-        worker.postMessage(view.bakeArgs?.(size)??size);
+        worker.postMessage(view.bakeArgs?.(size,fixed)??size);
         return true;
       } catch {
         fail();
@@ -16462,7 +17208,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
 
   // Capture the camera, note envelopes and time once. Changing aspect
   // ratio reprojects the same instant even when the song has moved on.
-  function exposure(s,clock) {
+  function exposure(s,clock,overlay) {
     const now=performance.now();
     const beat=clock.beat,seconds=clock.seconds;
     const {scene,mode,planet,elapsed}=s,reduce=s.motion.matches;
@@ -16503,6 +17249,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
               hits,energy,focus,fixed:true,...pose});
           } finally {renderer.dispose?.();}
         }
+        overlay?.(c,w,h);
         return await new Promise((ok,no)=>canvas.toBlob(blob=>blob?ok(blob):no(Error('PNG')),'image/png'));
       } finally {canvas.width=canvas.height=1;}
     };
@@ -24412,6 +25159,829 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   window.OrbitaAir=Air;
 })();
 
+/* A short reply played over the current score. The first note belongs to
+   the gesture. Subsequent notes borrow attacks from the players on stage. */
+(function(root,factory){
+  if (typeof module!=='undefined') module.exports=factory(require('./score.js'));
+  else root.OrbitaAnswer=factory(root.OrbitaScore);
+})(globalThis,S=>{
+  'use strict';
+  const bells=[19,11,7,2];
+  // Interval weights from unison through major seventh. Prefer octave,
+  // thirds and fifth, with a second penalty for close register clashes.
+  const colours=[2,-8,-.6,1.3,1.4,.85,-2.8,1.6,.6,1.1,.12,-7];
+  return function OrbitaAnswer(score,beat,seed,beatsLimit=4) {
+    if (!score?.planets?.length||!Number.isFinite(beat)||beat<0||!(beatsLimit>0)) return [];
+    const second=60/score.bpm;
+    const span=Math.min(beatsLimit,score.meter||4,2.6/second);
+    const notes=S.events(score,Math.max(0,beat-16),beat+span);
+    const voices=score.planets.filter(p=>!p.muted&&p.volume);
+    const pitched=voices.filter(p=>p.voice!==15);
+    const rows=pitched.length?pitched:voices.length?voices:score.planets;
+    // Orbital notes have no explicit gate. Treat their first second
+    // as harmonic context. Drums contribute rhythm, never pitch.
+    const stop=e=>e.beat+(e.gate??1/second);
+    const tones=notes.filter(e=>e.voice!==15&&stop(e)>beat-.45);
+    let state=Math.imul(seed|0,0x9e3779b1) || 0x4f524254;
+    const random=()=>{
+      state^=state<<13;state^=state>>>17;state^=state<<5;
+      return (state>>>0)/4294967296;
+    };
+    const free=bells.filter(v=>!pitched.some(p=>p.voice===v));
+    const pool=free.length?free:bells;
+    const voice=pool[Math.floor(random()**2*pool.length)];
+    // Move against the upper line, then return to the opening register.
+    const lead=tones.find(e=>e.midi>=56&&stop(e)>beat);
+    const next=lead&&tones.find(e=>e.id===lead.id&&e.beat>lead.beat&&e.midi!==lead.midi);
+    const sign=next?Math.sign(lead.midi-next.midi):random()<.5?1:-1;
+    const centre=(voice===11?71:75)+Math.round(random()*4)-2;
+    const height=4+random()*4;
+    const count=S.clamp(Math.round(span*second/.37+3*random()-1.5),4,8);
+    const step=span/(count+.55), starts=[0];
+    // Land on a nearby played subdivision, including swing and human
+    // timing. Keep a little more space for the final note to ring out.
+    for(let i=1;i<count;i++) {
+      const aim=i*step;
+      let best=step*.31, at;
+      for(const e of notes) {
+        const d=Math.abs(e.beat-beat-aim);
+        if(d<best){best=d;at=e.beat-beat;}
+      }
+      const grid=Math.round((beat+aim)*4)/4-beat;
+      starts.push(at??(Math.abs(grid-aim)<best?grid:aim));
+    }
+    starts.push(span);
+    const reply=[], key=S.scales[score.scale].intervals;
+    for(let i=0;i<count;i++) {
+      const t=beat+starts[i], u=i/(count-1), end=i===count-1;
+      const gate=Math.min((starts[i+1]-starts[i])*(end?.83:.64), (end?.48:.29)/second);
+      const target=centre+sign*height*(Math.sin(u*Math.PI)-.34);
+      // A sustained bass or inner voice counts more than a passing note.
+      // Keep chromatic colour only when the score itself supplies it.
+      const chord=new Float64Array(12), owners=[], active=new Uint8Array(128);
+      let sounding=0;
+      for(const e of tones) {
+        const overlap=Math.min(stop(e),t+gate)-Math.max(t,e.beat);
+        if (overlap<-.45) continue;
+        if (overlap>-.06/second) active[e.midi]=Math.max(active[e.midi],voice===e.voice?60:3);
+        const power=(.35+e.velocity)*(e.midi<53?1.35:1)*
+          (overlap>0?.46+.54*overlap/gate:.28*(1+overlap/.45));
+        const pc=e.midi%12;
+        if(overlap>0) sounding|=1<<pc;
+        if(power>chord[pc]) {chord[pc]=power;owners[pc]=e.id;}
+      }
+      const previous=reply[i-1]?.midi;
+      let best=-Infinity, midi;
+      for(let m=64;m<=87;m++) {
+        const pc=m%12, degree=key.indexOf(S.mod(m-score.key,12));
+        if (m===previous||degree<0&&!(sounding&(1<<pc))) continue;
+        const leap=i?Math.abs(m-previous):0;
+        let merit=-.39*Math.abs(m-target)-.23*Math.abs(leap-3)-2.5*Math.max(0,leap-7);
+        merit+=Math.min(1,chord[pc])*(end?5:3);
+        if((end||!i&&!sounding)&&[0,2,4].includes(degree)) merit+=1.5;
+        if(m===reply[i-2]?.midi) merit-=previous===reply[i-3]?.midi?5:2.4;
+        for(let j=0;j<12;j++) merit+=colours[(pc+12-j)%12]*chord[j];
+        merit-=active[m];
+        if(active[m-1]||active[m+1]||active[m-13]||active[m+13]) merit-=40;
+        merit+=random()*1.7;
+        if (merit>best) {best=merit;midi=m;}
+      }
+      const owner=owners[midi%12]??rows[(i+(seed>>>0))%rows.length].id;
+      const strength=Math.round((voice===2?47:57)*(1-.32*u)*(i%2?.87:1));
+      reply.push({id:owner,midi,voice,offset:starts[i]*second,hold:gate*second,
+        strength,velocity:strength/100,pan:(sign>0?u-.5:.5-u)*.62,beat:t,gate});
+    }
+    return reply;
+  };
+});
+
+/* A short-period visitor. The image is a function of its flight clock.
+   The narrow plasma stream follows the wind. Slower grains spread into
+   a curved fan, then keep travelling when the nucleus is caught. */
+(function(root) {
+  'use strict';
+  const {sin,cos,abs,min,max,sqrt,round,hypot}=Math;
+  const tau=Math.PI*2;
+  const unit=t=>min(1,max(0,t));
+  const ease=t=>{t=unit(t);return t*t*(3-2*t);};
+  function random(seed) {
+    return ()=>{
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      return seed/4294967296;
+    };
+  }
+  function bitmap(w,h) {
+    if(typeof document==='undefined')return new OffscreenCanvas(w,h);
+    const c=document.createElement('canvas');
+    c.width=w;c.height=h;
+    return c;
+  }
+
+  // A Gaussian cross section integrated along each sightline.
+  const bell=Float32Array.from({length:2048},(_,i)=>Math.exp(-i*i/(2*448*448)));
+  const g=x=>abs(x)<4.57?bell[abs(x)*448|0]:0;
+  let wind;
+  function plasma() {
+    if(wind)return wind;
+    const rnd=random(16459);
+    const table=new Float32Array(256*64);
+    for(let i=0;i<table.length;i++)table[i]=.28*(2*rnd()-1);
+    // Interpolate vertically at control points, then run across each cell.
+    // The easing weights are shared by every row in the octave.
+    for(let size=2,weight=.28*1.11;size<=16;size*=2,weight*=1.11){
+      const w=256/size,h=64/size;
+      const cells=new Float32Array(w*h),slope=new Float32Array(size);
+      for(let i=0;i<cells.length;i++)cells[i]=2*rnd()-1;
+      for(let i=0;i<size;i++)slope[i]=ease(i/size);
+      for(let j=0,p=0;j<64;j++){
+        const a=(j/size|0)*w,b=(a+w)%(w*h),v=slope[j&(size-1)];
+        let left=cells[a]+v*(cells[b]-cells[a]);
+        for(let i=0;i<w;i++){
+          const x=(i+1)&(w-1),right=cells[a+x]+v*(cells[b+x]-cells[a+x]);
+          const base=weight*left,delta=weight*(right-left);
+          for(let k=0;k<size;k++)table[p++]+=base+delta*slope[k];
+          left=right;
+        }
+      }
+    }
+    return wind=table;
+  }
+  function cloud(d,width,height) {
+    const canvas=bitmap(width,height);
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const frame=ctx.createImageData(width,canvas.height);
+    return {canvas,ctx,frame,d,index:-1,phase:0};
+  }
+  function atmosphere(d,axis,lead,width,h,p,noise,t,phase) {
+    const flow=t*.82+phase,spin=phase*18,run=width-lead;
+    p.fill(0);
+    for(let i=0;i<width;i++){
+      const x=(i+.5-lead)/run,u=max(0,x);
+      const front=x<0?g(42*x):1;
+      const strength=front*(1-.5*g(u*12));
+      if(strength<.002)continue;
+      // The rays move at different speeds, shearing and then reconnecting.
+      const wave=sin(14*u-flow*2.35),fold=sin(34*u-flow*4.77);
+      const psi=sin(7*u-flow*1.52),ember=sin(18*u-flow*2.18);
+      const ionY=axis-.5+d*u*(-.115+.016*wave+.004*fold+.012*u);
+      const dustY=axis-.5+d*u*(.041+.229*u+.019*psi+.005*ember);
+      const ion=d*(.012+u*(.038+.006*wave));
+      const dust=d*(.016+u*(.087+.007*ember));
+      const invA=1/ion,invB=1/dust;
+      const beam=strength*(1-ease((u-.56)/.44))*(.21+1/(1+4.4*u));
+      const fan=strength*(1-ease((u-.32)/.54))*(.23+1/(1+6*u));
+      const a=.32*wave+.33*sin(8*u-1.69*flow),b=.38*fold-.21*wave;
+      const lane1=.31+.32*psi,lane2=-.56+.16*ember;
+      // Advect a repeating field independently through each stream.
+      const windX=u*84-flow*24+spin;
+      const gasX=u*99-flow*15-spin;
+      const f=windX-Math.floor(windX),v=gasX-Math.floor(gasX);
+      const k=Math.floor(windX)&255,l=Math.floor(gasX)&255;
+      const from=max(0,Math.floor(min(ionY-ion*3.24,dustY-dust*3.05)));
+      const to=min(h,Math.ceil(max(ionY+ion*2.83,fan>.001?dustY+dust*3.05:0)));
+      for(let j=from,z=(j*width+i)*4;j<to;j++,z+=4*width){
+        const y=(j-ionY)*invA,q=(j-dustY)*invB;
+        let violet=0,blue=0,gold=0,pearl=0;
+        if(y> -3.24&&y<2.83&&beam>.001){
+          const yl=y*12.3+66,yp=yl|0,w=yl-yp;
+          const n=(yp&63)<<8,m=(n+256)&16383,r=(k+1)&255;
+          const grain=(noise[n+k]*(1-f)+noise[n+r]*f)*(1-w)+(noise[m+k]*(1-f)+noise[m+r]*f)*w;
+          const mid=y+.24*grain;
+          const veil=g(y*.83);
+          const jet=g((mid-a)*5.89)+.84*g((mid+b)*8.7)+.42*g((mid-.57)*6.91);
+          blue=beam*(.49*g(mid*1.65)+.68*jet+.13*veil)*(.94+.31*grain);
+          violet=beam*(.6*g((y+.49)*1.17)+.18*veil);
+        }
+        if(abs(q)<3.05&&fan>.001){
+          const yl=q*11.7+49,yp=yl|0,w=yl-yp;
+          const n=(yp&63)<<8,m=(n+256)&16383,r=(l+1)&255;
+          const grain=(noise[n+l]*(1-v)+noise[n+r]*v)*(1-w)+(noise[m+l]*(1-v)+noise[m+r]*v)*w;
+          const drift=q+.16*grain;
+          const ribbon=.48*g((drift-lane1)*4.35)+.67*g((drift-lane2)*4.58);
+          gold=fan*(.66*g(q*1.04)+.26*g(q*1.86)+.47*ribbon)*(.96+.46*grain);
+          pearl=fan*(.27*g((drift+.4)*1.63)+.18*ribbon);
+        }
+        const red=blue*53+violet*54+gold*251+pearl*125;
+        const green=blue*194+violet*79+gold*158+pearl*175;
+        const ice=blue*237+violet*207+gold*83+pearl*217;
+        const alpha=min(255,max(red,green,ice));
+        if(alpha<.72)continue;
+        // Correctly premultiplied luminosity even on a transparent layer.
+        const gain=255/alpha;
+        p[z]=red*gain;p[z+1]=green*gain;p[z+2]=ice*gain;p[z+3]=alpha;
+      }
+    }
+  }
+
+  // Advecting the gas is the costly part. Interpolate two samples of
+  // its radiance, never its position. The head, grains, motion of the
+  // camera and note timings are evaluated at every displayed frame.
+  function tail(c,frames,d,t,phase,hit,age,length,alpha) {
+    const rate=20,clock=t*rate,index=Math.floor(clock),f=clock-index;
+    // Resolve more samples across the fine filaments than along them.
+    const run=round(d*.52),lead=round(.08*run),axis=round(.21*d);
+    const w=run+lead,h=round(.57*d),stretch=length/run,scale=length/d;
+    let mask;
+    if(hit&&age>0){
+      // Dissipation is independent of the wind. Even when the caller
+      // freezes the flight clock on contact, reuse both cached samples.
+      const sheet=frames.sheet??=bitmap(1,1);
+      if(sheet.width!==w||sheet.height!==h){sheet.width=w;sheet.height=h;}
+      mask=sheet.getContext('2d',{willReadFrequently:true});
+      mask.clearRect(0,0,w,h);
+      mask.globalCompositeOperation='lighter';
+    }
+    for(let i=0;i<2;i++){
+      const opacity=alpha*(i?f:1-f);
+      if(opacity<.001)continue;
+      const n=index+i,slot=n&1;
+      if(frames[slot]?.d!==d)frames[slot]=cloud(d,w,h);
+      const b=frames[slot];
+      if(b.index!==n||b.phase!==phase){
+        atmosphere(d,axis,lead,w,h,b.frame.data,plasma(),n/rate,phase);
+        b.ctx.putImageData(b.frame,0,0);
+        b.index=n;b.phase=phase;
+      }
+      if(mask) {
+        mask.globalAlpha=opacity;
+        mask.drawImage(b.canvas,0,0);
+      } else {
+        c.globalAlpha=opacity;
+        c.drawImage(b.canvas,-lead*stretch,-axis*scale,w*stretch,h*scale);
+      }
+    }
+    if(mask){
+      const x=lead+ease(age/.77)*run;
+      const a=mask.createLinearGradient(x-run*.23,0,x,0);
+      a.addColorStop(0,'#0000');a.addColorStop(.24,'#0002');
+      a.addColorStop(.76,'#000d');a.addColorStop(1,'#000f');
+      mask.globalCompositeOperation='destination-in';
+      mask.globalAlpha=1;mask.fillStyle=a;
+      mask.fillRect(0,0,w,h);
+      c.globalAlpha=1;
+      c.drawImage(mask.canvas,-lead*stretch,-axis*scale,w*stretch,h*scale);
+    }
+  }
+
+  // The head is small but has a resolved leading edge, a cyan coma and
+  // a white-hot nucleus extending back into the dust stream.
+  function coma() {
+    const d=144,canvas=bitmap(d,d);
+    const c=canvas.getContext('2d',{willReadFrequently:true});
+    const scale=2.1,mid=d/2;
+    c.translate(mid,mid);c.scale(scale,scale);
+    c.globalCompositeOperation='lighter';
+    function halo(x,sx,sy,rgb,power){
+      c.save();
+      c.translate(x,0);
+      c.scale(sx,sy);
+      const g=c.createRadialGradient(0,0,0,0,0,4.6);
+      for(let i=0;i<=24;i++)g.addColorStop(i/24,'rgba('+rgb+','+Math.min(1,power*Math.exp(-.5*(i*4.6/24)**2))+')');
+      c.fillStyle=g;
+      c.fillRect(-4.6,-4.6,9.2,9.2);
+      c.restore();
+    }
+    halo(0,12.82,12.82,'51,255,243',.206);
+    halo(0,8.55,8.55,'51,255,243',.311);
+    halo(0,3.125,3.125,'255,233,171',1.06);
+    halo(3.75,5.51,2.94,'255,233,171',.553);
+    // A parabolic bow shell, offset from the photosphere. Each row moves
+    // the same spectral profile along its leading edge.
+    const line=c.createLinearGradient(-8,0,16,0);
+    for(let i=0;i<=48;i++){
+      const s=i*.5-8,arc=g(s*.53),lit=g((s-4)*.37);
+      const peak=121*arc+58*lit;
+      const red=(34*arc+14*lit)*255/(peak||1),green=(84*arc+66*lit)*255/(peak||1);
+      line.addColorStop(i/48,'rgba('+red+','+green+',255,'+peak/255+')');
+    }
+    c.fillStyle=line;
+    for(let j=0;j<d;j++){
+      const y=(j+.5-mid)/scale,x=.058*y*y-10.2;
+      if(x>=17)continue;
+      c.globalAlpha=g(y*.074)*(1-ease((x+8.8)/24));
+      c.setTransform(scale,0,0,1,mid+x*scale,j);
+      c.fillRect(-8,0,24,1);
+    }
+    return canvas;
+  }
+  const hues=['#57bfff','#ffb467','#88ffe7','#fff2c8'];
+  function point(index) {
+    const canvas=bitmap(96,96),c=canvas.getContext('2d',{willReadFrequently:true});
+    const ink=hues[index],stops=[[0,'ff'],[.11,'cc'],[.21,'7a'],[.42,'34'],[.74,'0a'],[1,'00']];
+    const gradient=c.createRadialGradient(48,48,0,48,48,48);
+    for(const [x,a] of stops)gradient.addColorStop(x,ink+a);
+    c.fillStyle=gradient;c.fillRect(0,0,96,96);
+    return canvas;
+  }
+  function light(c,image,x,y,size,alpha){
+    if(alpha<.003)return;
+    c.globalAlpha=unit(alpha);
+    c.drawImage(image,x-size,y-size,size*2,size*2);
+  }
+  function glint(c,star,x,y,r,alpha,aspect=1) {
+    if(alpha<.01||r<.2)return;
+    light(c,star,x,y,r*1.81,alpha*.67);
+    light(c,star,x,y,r*.79,alpha*.93);
+    c.globalAlpha=unit(alpha*.74);
+    c.drawImage(star,x-r*1.43*aspect,y-r*.084,r*2.86*aspect,r*.168);
+    c.drawImage(star,x-r*.081,y-r,r*.162,r*2);
+    light(c,star,x,y,max(.96,r*.32),alpha);
+  }
+  function grains(seed) {
+    const rnd=random(seed^0x2506ca7d);
+    return Array.from({length:52},(_,i)=>({
+      u:rnd(),s:.22+rnd()*.27,phase:tau*rnd(),speed:1.9+rnd()*3.5,
+      spread:rnd()+rnd()+rnd()-1.5,power:.34+.66*rnd(),
+      size:.52+1.10*rnd()**3,ice:i%4===0
+    }));
+  }
+  function motes(c,dust,halos,length,size,t,phase,alpha,detail,peel) {
+    const count=Math.floor(13+detail*39);
+    for(let i=0;i<count;i++){
+      const b=dust[i];
+      const u=(b.u+t*b.s)%1;
+      const travel=u*(.62+.36*u);
+      const flow=travel*(b.ice?.99:.86);
+      const side=b.ice?-.115+.016*sin(flow*14-t*1.93-phase*2.35):.041+.229*flow;
+      const twist=sin(b.phase+u*5.1);
+      const offset=b.spread*(b.ice?.068:.17)+twist*.025;
+      const x=length*flow,y=x*(side+offset)+size*2*b.spread;
+      const k=sin(b.speed*t+b.phase);
+      const a=alpha*b.power*ease(u*8.7)*(1-ease((u-.48)*1.93))*(.61+.56*k*k)*
+        (peel?ease((u-peel*.77+.16)*6):1);
+      if(a<.055)continue;
+      const r=size*b.size;
+      if(i%11===2)glint(c,halos[b.ice?0:1],x,y,r*3.3,a);
+      else {
+        light(c,halos[b.ice?0:1],x,y,r*3.1,a*.80);
+        c.globalAlpha=unit(a*1.42);
+        const dx=r*(1.9+.15*b.speed),dy=r*1.25;
+        c.drawImage(halos[3],x-dx,y-dy,2*dx,2*dy);
+      }
+    }
+  }
+
+  // Each route starts at the catching finger and has a distinct silhouette.
+  const shapes=[
+    [[0,0],[.23,-.27],[.68,-.08],[1,-.38]],
+    [[0,0],[.23,.26],[.46,-.13],[.74,.19],[1,-.32]],
+    [[0,0],[.28,-.29],[.5,-.1],[.72,-.44],[1,-.16],[.73,.19]],
+    [[0,0],[.25,.04],[.44,-.21],[.69,-.09],[1,-.32],[.92,.17],[.63,.32]],
+    [[0,0],[.22,-.28],[.49,-.13],[.74,-.45],[1,-.19],[.89,.16],[.64,.35],[.37,.19]]
+  ];
+  function constellation(w,h,x,y,angle,size,seed,n) {
+    const rng=random(seed^14813);
+    // Perturb radial distance more than angle. Even the widest figure
+    // fits in a corner for any choice of seed and heading.
+    const shape=shapes[n-4].map(([x,y])=>{
+      const r=.93+.14*rng(),v=.044*(rng()-.5);
+      return [x*r-y*v,y*r+x*v];
+    });
+    const pad=min(22*size,.085*min(w,h));
+    const left=min(pad,x),top=min(pad,y),right=max(w-pad,x),bottom=max(h-pad,y);
+    const span=min((118+7.5*n)*size,w*.45,h*.41);
+    const offset=.19*sin(seed*.012+1.4);
+    let best=-Infinity,tx=1,ty=0,spanX=span,flip=1;
+    // Keep an asterism near an edge inside the field, without clamping
+    // individual stars or distorting the shape.
+    for(let i=0;i<64;i++){
+      const theta=angle+offset+tau*i/64;
+      const a=cos(theta),b=sin(theta);
+      for(const f of [-1,1]){
+        let reach=span;
+        for(const [u,v] of shape){
+          const dx=a*u-b*v*f,dy=b*u+a*v*f;
+          if(dx>0)reach=min(reach,(right-x)/dx);
+          if(dx<0)reach=min(reach,(left-x)/dx);
+          if(dy>0)reach=min(reach,(bottom-y)/dy);
+          if(dy<0)reach=min(reach,(top-y)/dy);
+        }
+        const score=reach/span+.185*cos(theta-angle)+.084*f*cos(seed*.75);
+        if(score>best){
+          best=score;tx=a;ty=b;spanX=max(span*.31,reach);flip=f;
+        }
+      }
+    }
+    return shape.map(([u,v])=>[(tx*u-ty*v*flip)*spanX,(ty*u+tx*v*flip)*spanX]);
+  }
+  function thread(c,a,b,width,hue,alpha){
+    const dx=b[0]-a[0],dy=b[1]-a[1];
+    const span=hypot(dx,dy);
+    if(span<.2||alpha<.004)return;
+    c.save();
+    c.translate(a[0],a[1]);c.rotate(Math.atan2(dy,dx));
+    c.globalAlpha=unit(alpha*.17);
+    c.fillStyle=hues[hue];
+    c.fillRect(0,-width*1.7,span,width*3.4);
+    c.globalAlpha=unit(alpha);
+    c.fillStyle=hue===1?'#ffe5bc':'#bdeeff';
+    c.fillRect(0,-width*.5,span,width);
+    c.restore();
+  }
+  const notes=[0,.17,.36,.57,.79,1.08];
+  function sing(c,stars,t,beats,halos,grain,size,alpha){
+    const last=beats[stars.length-1];
+    const chorus=g((t-last)/.14);
+    for(let i=1;i<stars.length;i++){
+      const from=stars[i-1],to=stars[i],start=i===1?0:beats[i-1];
+      if(t<start)break;
+      const z=unit((t-start)/max(.015,beats[i]-start));
+      const k=ease(z);
+      const tip=[from[0]+k*(to[0]-from[0]),from[1]+k*(to[1]-from[1])];
+      const tail=g((t-beats[i])/.21);
+      const a=alpha*(.48+.38*tail+.16*chorus);
+      thread(c,from,tip,max(.67,.81*size),i%3?0:1,a);
+      if(z<1)glint(c,halos[2],tip[0],tip[1],size*(4+2*sin(z*Math.PI)),a);
+    }
+    if(stars.length>=6&&t>last){
+      const z=ease((t-last)/.155),a=stars.at(-1),b=stars[stars.length===6?2:3];
+      thread(c,a,[a[0]+z*(b[0]-a[0]),a[1]+z*(b[1]-a[1])],.66*size,0,.37*alpha);
+    }
+    for(let i=0;i<stars.length;i++){
+      const age=t-beats[i];
+      if(age<0)break;
+      const [x,y]=stars[i],b=grain[i],hue=i%3===0?1:i%3===1?0:2;
+      const hit=g((age-.029)/.097);
+      const twinkle=.82+.17*sin(age*7+b.phase);
+      const r=size*(7.2+1.5*b.size+hit*7+chorus*3);
+      light(c,halos[hue],x,y,r*2.43,alpha*(.16+.33*hit));
+      glint(c,halos[hue],x,y,r,alpha*twinkle,1+.84*hit);
+      for(let j=0;j<4;j++){
+        const k=grain[i*4+j+8],s=age*k.speed;
+        if(s>2.87)continue;
+        const dist=size*(1+13.2*s*(.42+.4*k.size));
+        const dx=dist*cos(k.phase),dy=dist*sin(k.phase)+s*size;
+        const power=alpha*k.power*(1-ease((s-.42)/2.45));
+        glint(c,halos[hue],x+dx,y+dy,1.85*k.size*size,power*.71);
+      }
+    }
+  }
+
+  root.OrbitaGuest=class {
+    draw(c,f) {
+      const {x,y,w,h,time=0,life=10,caught=null,vx=0,vy=0,reduce=false}=f;
+      if(!(w>0&&h>0)||time<0)return;
+      const hit=caught!=null&&caught>=0;
+      const beats=f.beats?.length>=4?f.beats:notes;
+      const n=min(beats.length,8);
+      const end=beats[n-1]+.8;
+      if(hit?caught>=end:time>=life)return;
+      const seed=f.seed>>>0;
+      const size=max(.72,min(1.63,.46+.00072*min(w,h)+.000349*max(w,h)));
+      const base=c.globalAlpha;
+      const halos=this.halos??=hues.map((_,i)=>point(i));
+      c.save();
+      c.globalCompositeOperation='lighter';
+      c.imageSmoothingEnabled=true;
+      c.translate(x,y);
+      if(reduce){
+        if(hit) {
+          const stars=constellation(w,h,x,y,Math.PI,size,seed,n);
+          sing(c,stars,beats[n-1]+.16,beats,halos,grains(seed),size,base);
+        } else {
+          light(c,halos[2],0,0,36*size,base*.69);
+          glint(c,halos[3],0,0,21*size,base,1.47);
+        }
+        c.restore();
+        return;
+      }
+      const detail=unit(f.detail??1);
+      const speed=hypot(vx,vy),angle=speed>.001?Math.atan2(-vy,-vx):Math.PI;
+      const span=1/hypot(cos(angle)/w,sin(angle)/h);
+      const length=min(.55*span,348,max(128*size,160*size+(speed-40)*.37));
+      const phase=(Math.imul(seed,2654435761)>>>0)*tau/4294967296;
+      if(this.seed!==seed){this.seed=seed;this.dust=grains(seed);this.stars=null;}
+      const t=max(time,0);
+      const age=hit?caught:0;
+      const visibility=base*(hit?1-ease((age-end+.66)/.66):1-ease((t-life+.55)/.55));
+      const drift=ease(age/.77);
+      const depth=visibility*(1-ease((age-.07)/.72));
+      if(depth>.004) {
+        const d=detail<.65?108:max(w,h)>910?170:142;
+        c.save();
+        c.rotate(angle);
+        if(seed&1)c.scale(1,-1);
+        c.translate(drift*length*.089,0);
+        tail(c,this.flow??=[],d,t,phase,hit,age,length,depth);
+        motes(c,this.dust,halos,length,size,t,phase,depth,detail,drift);
+        c.restore();
+      }
+      const swell=g((age-.092)/.084)*(hit?1:0);
+      const head=visibility*(1-ease(age/.37));
+      if(head>.006){
+        const pulse=1+.031*sin(t*5.12+phase)+.014*sin(t*13.4);
+        const r=size*(pulse+.32*swell);
+        light(c,halos[0],0,0,r*54,head*.31);
+        light(c,halos[2],0,0,r*72,head*(.108+.29*swell));
+        c.save();c.rotate(angle);
+        light(c,this.coma??=coma(),0,0,r*34.2857,head);
+        c.restore();
+        glint(c,halos[3],0,0,r*(15+8*swell),head*.48,2.44);
+      }
+      if(hit) {
+        const key=[w,h,x,y,angle,n].join('/');
+        if(this.key!==key||!this.stars){
+          this.key=key;
+          this.stars=constellation(w,h,x,y,angle,size,seed,n);
+        }
+        sing(c,this.stars,age,beats,halos,this.dust,size,visibility);
+      }
+      c.restore();
+    }
+    dispose(){
+      for(const image of [...(this.halos||[]),this.coma,this.flow?.sheet,this.flow?.[0]?.canvas,this.flow?.[1]?.canvas]){
+        if(image)image.width=image.height=1;
+      }
+      this.halos=this.coma=this.flow=this.dust=this.stars=null;
+      this.seed=undefined;
+    }
+  };
+})(globalThis);
+
+/* A guest in the sky. The flight uses the display clock, the reply and
+   the small constellation use the audio clock. No edits to the score. */
+(function(root) {
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+  const tau=Math.PI*2;
+  function hash(id) {
+    let n=0x811c9dc5;
+    for(const c of String(id))n=Math.imul(n^c.charCodeAt(0),0x1000193);
+    return n>>>0;
+  }
+  class Comet {
+    constructor(actions) {
+      Object.assign(this,actions);
+      this.auto=this.read('comets',true)!==false;
+      this.node=$('visitor');
+      this.canvas=$('comet');
+      this.button=$('catch-comet');
+      this.row=$('catch-row');
+      this.head=$('comet-head');
+      this.view=new OrbitaGuest();
+      this.toolbar=this.node.parentElement.querySelector('.toolbar');
+      this.last=-Infinity;
+      this.head.onpointerdown=e=>{
+        if(e.button===0)this.head.setPointerCapture?.(e.pointerId);
+      };
+      this.button.onclick=this.head.onclick=e=>{
+        e.preventDefault();
+        if(this.fly)this.action();
+      };
+      const measure=()=>{this.bounds=null;};
+      if(root.ResizeObserver){
+        const observer=new ResizeObserver(measure);
+        for(const el of [this.node.parentElement,this.toolbar,$('heading'),$('viewfinder')])observer.observe(el);
+      }
+      root.addEventListener('resize',measure);
+      root.addEventListener('pagehide',()=>this.stop());
+    }
+    track(track) {
+      this.stop();
+      this.tune=track;
+      this.prior=this.clock.beat;
+      if(!track)return;
+      // Leave space for the opening theme. One passing visitor per song,
+      // arriving on a downbeat, never as the result of a scrub.
+      this.id=hash(track.id);
+      this.cue=(6+this.id%4)*(track.score.meter||4);
+    }
+    seek(beat) {
+      this.stop();
+      this.prior=beat;
+    }
+    stop() {
+      const v=this.fly;
+      if(!v)return;
+      this.fly=null;
+      for(const end of v.stops)end?.(true);
+      this.releaseCanvas();
+    }
+    hide() {
+      // Saving the constellation needn't cut its phrase short. Leave
+      // the release handles attached to the transport until the last
+      // note so that pausing or skipping still silences it immediately.
+      if(this.fly?.when==null)this.stop();else this.releaseCanvas();
+    }
+    releaseCanvas() {
+      this.node.hidden=true;
+      this.node.removeAttribute('data-caught');
+      this.canvas.width=this.canvas.height=1;
+      this.bounds=null;
+    }
+    free() {
+      return !document.hidden&&!$('dialog').open&&$('sound-recovery').hidden&&
+        $('lights-panel').hidden&&$('key-panel').hidden&&this.available();
+    }
+    life() {
+      return clamp((this.score().meter||4)*4*60/this.score().bpm,9,13);
+    }
+    appear(now,manual) {
+      this.stop();
+      const {clock,sky}=this;
+      const seed=manual?(Math.random()*4294967296)>>>0:this.id;
+      const reduce=sky.motion.matches;
+      this.fly={seed,manual,reduce,born:now,life:this.life(),playing:clock.playing,
+        stops:[],time:0,index:0,caught:null,armed:false};
+      this.node.classList.toggle('still',reduce);
+      this.node.hidden=false;
+      this.last=now;
+      this.invalidate();
+    }
+    async action() {
+      if(!this.free())return;
+      if(!this.fly||this.node.hidden) {
+        this.invited=false;
+        this.appear(performance.now(),true);
+        return;
+      }
+      const v=this.fly;
+      if(v.armed)return;
+      v.armed=true;
+      this.node.setAttribute('data-caught','');
+      const {clock,audio}=this;
+      // A refused instrument must never stop the album that's playing.
+      if(!this.muted()) {
+        try {
+          await audio.unlock();
+          if(this.fly!==v)return;
+          const beat=clock.beat;
+          const left=this.tune&&clock.playing?this.tune.beats-beat:Infinity;
+          if(left*60/this.score().bpm>=.5) {
+            v.reply=OrbitaAnswer(this.score(),beat,v.seed,left);
+            v.beats=v.reply.map(n=>n.offset);
+            v.start=audio.now()+.012;
+            for(const n of v.reply)v.stops.push(audio.play(n,v.start+n.offset));
+          }
+        } catch {
+          if(this.fly!==v)return;
+          this.notify('The comet is here, but its sound is unavailable');
+        }
+      }
+      if(this.fly!==v)return;
+      v.when=performance.now();
+      this.invalidate();
+    }
+    layout() {
+      const main=this.node.parentElement.getBoundingClientRect();
+      const {width:w,height:h}=main;
+      const top=Math.max($('heading').getBoundingClientRect().bottom,$('viewfinder').getBoundingClientRect().bottom)-main.top;
+      const dock=$('compact').hidden?this.toolbar:$('compact');
+      const bottom=clamp(dock.getBoundingClientRect().top-main.top-6,0,h);
+      const margin=clamp(w*.08,37,106);
+      const button=Math.max(0,bottom-this.row.offsetHeight);
+      const low=Math.max(button-16,top+45);
+      const a=clamp(top+26,26,Math.max(26,bottom-66));
+      const b=clamp(low,a,Math.max(a,bottom-18));
+      const dpr=Math.min(devicePixelRatio||1,1.8,Math.sqrt(1050000/Math.max(1,w*h)));
+      this.canvas.width=Math.max(1,Math.round(w*dpr));
+      this.canvas.height=Math.max(1,Math.round(h*dpr));
+      this.ctx=this.canvas.getContext('2d');
+      this.ctx.setTransform(dpr,0,0,dpr,0,0);
+      this.row.style.top=button+'px';
+      this.bounds={w,h,a,b,margin,scene:this.sky.scene,focused:!$('compact').hidden};
+    }
+    static pose(v,{w,h,a,b,margin},detail=1) {
+      const forward=v.seed&1?1:-1;
+      const u=v.reduce?.48:clamp(v.time/v.life,0,1);
+      const x=margin+(forward>0?u:1-u)*(w-2*margin);
+      const bend=v.seed&2?-1:1;
+      const y=a+(b-a)*(.35+.25*bend*Math.sin((u-.22)*tau*.64)+.25*(u-.5));
+      const vx=forward*(w-2*margin)/v.life;
+      const vy=(b-a)*(.25*bend*tau*.64*Math.cos((u-.22)*tau*.64)+.25)/v.life;
+      return {w,h,x,y,vx,vy,life:v.life,seed:v.seed,time:v.time,
+        caught:v.caught,beats:v.beats,reduce:v.reduce,detail};
+    }
+    draw(v) {
+      if(!this.bounds||this.bounds.scene!==this.sky.scene||this.bounds.focused===$('compact').hidden)this.layout();
+      else if(v.reduce&&v.pose&&(v.pose.caught==null)===(v.caught==null))return;
+      v.pose=Comet.pose(v,this.bounds,this.sky.detail);
+      const {w,h,x,y}=v.pose;
+      this.ctx.clearRect(0,0,w+1,h+1);
+      this.view.draw(this.ctx,v.pose);
+      if(!v.armed)this.head.style.transform=`translate(${x}px,${y}px)`;
+    }
+    exposure() {
+      // Re-render the same visitor at print resolution. Reusing the
+      // screen bitmap here would bake in the live quality limit.
+      const pose=!this.node.hidden&&this.fly?.pose;
+      if(!pose)return;
+      return (c,w,h)=>{
+        const visitor=new OrbitaGuest();
+        const scale=Math.min(w/pose.w,h/pose.h);
+        c.save();
+        try {
+          c.scale(scale,scale);
+          visitor.draw(c,{...pose,w:w/scale,h:h/scale,detail:1,
+            x:pose.x/pose.w*w/scale,y:pose.y/pose.h*h/scale});
+        } finally {visitor.dispose();c.restore();}
+      };
+    }
+    tick(now,beat) {
+      const {sky,clock}=this;
+      const prev=this.prior;
+      this.prior=beat;
+      if(!this.fly&&clock.playing&&this.tune) {
+        const requested=this.invited;
+        const crossing=this.auto&&!sky.motion.matches&&prev<this.cue&&beat>=this.cue&&
+          beat-prev<2&&now-this.last>26000&&$('compact').hidden&&
+          (this.tune.beats-beat)*60/this.score().bpm>this.life()+1;
+        if((requested||crossing)&&!sky.traces.size&&!sky.drag&&this.free()) {
+          this.invited=false;
+          this.appear(now,!!requested);
+        }
+      }
+      const v=this.fly;
+      if(!v)return false;
+      if(!this.node.hidden&&!this.free()||v.playing&&!clock.playing||sky.motion.matches&&!v.reduce) {
+        this.stop();
+        return false;
+      }
+      if(clock.playing)v.playing=true;
+      if(!v.armed) v.time=Math.max(0,(now-v.born)/1000);
+      if(v.when!=null) {
+        const wall=(now-v.when)/1000;
+        // A newly resumed device can report "running" while its clock is
+        // still at zero. Hold both the first star and the key until onset.
+        const elapsed=v.reply?.length?this.audio.now()-v.start:wall;
+        v.caught=elapsed>=0?elapsed:null;
+        while(v.reply&&v.index<v.reply.length&&v.reply[v.index].offset<=elapsed) {
+          const note=v.reply[v.index++];
+          const age=1000*(elapsed-note.offset);
+          if(age<260)this.flash(note,now-age);
+        }
+        if(wall>4||elapsed>=(v.beats?.at(-1)??1.32)+.8) {
+          this.stop();
+          return false;
+        }
+      } else if(v.time>=v.life||now-v.born>1000*(v.life+3)) {
+        this.stop();
+        return false;
+      }
+      if(!this.node.hidden)this.draw(v);
+      return true;
+    }
+  }
+  root.OrbitaComet=Comet;
+})(window);
+
+/* Opt-in diagnostics (?fps=1). Fixed memory per scene, no identifiers,
+   clocks outside the page, persistence, network calls or extra frames. */
+(function(root){
+  'use strict';
+  class Meter {
+    constructor() {this.clear();}
+    clear() {
+      this.scenes=new Map();
+      this.pause();
+    }
+    pause() {
+      this.last=null;
+      this.name=null;
+      this.frames=0;
+      this.duration=0;
+    }
+    sample(now,name) {
+      if(!name){this.pause();return null;}
+      const before=this.last,prior=this.name;
+      this.last=now;
+      this.name=name;
+      if(before==null||before>=now)return;
+      // Give transitions their own row. Never blame an incoming shot
+      // for a long render in the last frame of the outgoing scene.
+      const id=prior===name?name:'cut';
+      if(!this.scenes.has(id)){
+        this.scenes.set(id,{bins:new Uint32Array(2001),n:0,total:0,worst:0});
+      }
+      const row=this.scenes.get(id),ms=now-before;
+      row.n++;
+      row.total+=ms;
+      row.worst=Math.max(row.worst,ms);
+      row.bins[Math.min(2000,Math.round(ms))]++;
+      this.frames++;
+      this.duration+=ms;
+      if(this.duration<1000)return;
+      const fps=Math.round(1000*this.frames/this.duration);
+      this.frames=0;
+      this.duration=0;
+      return fps;
+    }
+    rows() {
+      const out=[];
+      for(const [id,r] of this.scenes) {
+        let rank=Math.ceil(.95*r.n),p95=0;
+        while(p95<2000&&rank>r.bins[p95])rank-=r.bins[p95++];
+        out.push({id,frames:r.n,fps:Math.round(1000*r.n/r.total),
+          p95,worst:Math.round(r.worst),seconds:r.total/1000});
+      }
+      return out;
+    }
+  }
+  if(typeof module!=='undefined')module.exports=Meter;
+  else root.OrbitaMeter=Meter;
+})(globalThis);
+
 /* Scene choice is a listening preference, separate from the composition. */
 (function(){
   'use strict';
@@ -24452,6 +26022,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.featured=null;
       this.progress=-1;
       $('scenes').onclick=()=>this.open();
+      $('comet-photo').onclick=()=>this.photo();
       $('compact-scenes').onclick=()=>this.next(1);
       $('world-back').onclick=()=>this.step(-1);
       $('world-next').onclick=()=>this.step(1);
@@ -24466,8 +26037,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       });
       this.sky.container.addEventListener('pointerdown',()=>this.anchor(this.clock.beat,7),true);
     }
-    get shown(){return $('dialog').open&&!!($('gallery')||$('photo'));}
+    get shown(){return $('dialog').open&&!!($('gallery')||$('photo')||$('frame-report'));}
     init() {
+      if(new URLSearchParams(location.search).get('fps')==='1'){
+        this.stats=new OrbitaMeter();
+        this.badge=$('scenes').querySelector('span');
+        this.badge.classList.add('metering');
+      }
       const saved=this.read('camera'), prior=this.read('cycle');
       this.sky.quality.choose(this.read('quality','auto'));
       this.sky.configure(saved);
@@ -24484,9 +26060,14 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       const url=new URL(location.href);
       const key=url.searchParams.get('scene');
       const mode=url.searchParams.get('auto');
+      const visit=url.searchParams.get('comet')==='1';
       const choose=director.periods.includes(mode)||mode==='off';
       const name=match?match[1]:key;
-      if (!OrbitaScene.valid(name)&&!choose) return false;
+      if (!OrbitaScene.valid(name)&&!choose&&!visit) return false;
+      if(visit) {
+        url.searchParams.delete('comet');
+        this.comet.invited=true;
+      }
       if (match) url.hash='';
       if(key)url.searchParams.delete('scene');
       if(choose) {
@@ -24606,6 +26187,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         $('scene-period').value=this.period;
         $('scene-calm').checked=s.motion.matches;
         $('scene-calm').disabled=s.systemMotion.matches;
+        $('scene-comets').checked=this.comet.auto&&!s.motion.matches;
+        $('scene-comets').disabled=s.motion.matches;
+        $('scene-visit').disabled=!this.comet.available();
         $('scene-speed').disabled=s.motion.matches;
         $('scene-speed').value=String(s.speed);
         $('scene-quality').value=s.quality.mode;
@@ -24642,9 +26226,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.save();
     }
 
-    photo() {
+    photo(held) {
       const s=this.sky;
-      const frame=OrbitaMovie.exposure(s,this.clock);
+      const frame=held||OrbitaMovie.exposure(s,this.clock,this.comet.exposure());
       // Reuse a developed format for this one exposure. Changing back
       // must recover the same pixels even if the browser switched GPU.
       const formatsReady=new Map();
@@ -24743,10 +26327,50 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       develop(initial);
       choices[initial==='tall'?1:0].focus({preventScroll:true});
     }
+    sample(now,active) {
+      const s=this.sky;
+      const section=active&&!s.motion.matches?(s.fade||s.loading?'cut':s.scene):null;
+      if(!section&&this.stats.last==null)return;
+      const value=this.stats.sample(now,section);
+      if(value===undefined)return;
+      const text=value===null?'Scenes':value+' FPS';
+      if(this.badge.textContent!==text)this.badge.textContent=text;
+    }
+
+    report() {
+      const rows=this.stats.rows();
+      const line=r=>`<tr><th scope="row">${titles[r.id]||'Transitions'}<small>${(Math.round(r.seconds*10)/10).toLocaleString(document.documentElement.lang)} s</small></th>
+        <td>${r.fps}</td><td>${r.p95}${r.p95===2000?'+':''}</td><td>${r.worst}</td></tr>`;
+      this.show('Frame rate',`<div id="frame-report">
+        ${rows.length?`<table>
+          <thead><tr><th scope="col">Scene</th><th scope="col">FPS</th><th scope="col">95% · ms</th><th scope="col">Max · ms</th></tr></thead>
+          <tbody>${rows.map(line).join('')}</tbody></table>
+          <p>FPS is the average frame rate. The last two columns show the 95th percentile and the longest gap between frames. Shorter gaps mean smoother motion.</p>`:
+          '<p>Play some music and leave the scene moving for a few seconds.</p>'}
+        <p>Measurements run while the music plays with the scene visible. They stay in this tab.</p>
+        <div><button id="fps-back" class="action">${icon('left',16)}Scenes</button>
+          <button id="fps-reset" class="action">Reset</button>
+          <button id="fps-off" class="action">Turn off</button></div>
+      </div>`,true);
+      $('fps-back').onclick=()=>this.open();
+      $('fps-reset').onclick=()=>{this.stats.clear();this.report();};
+      $('fps-off').onclick=()=>{
+        this.stats=null;
+        this.badge.classList.remove('metering');
+        this.badge.textContent='Scenes';
+        const url=new URL(location.href);
+        url.searchParams.delete('fps');
+        try{history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}
+        this.open();
+      };
+    }
+
     open(){
       this.closePhoto?.();
       this.before();
       const s=this.sky;
+      const visitor=this.comet.exposure();
+      const held=visitor&&OrbitaMovie.exposure(s,this.clock,visitor);
       this.show('Scenes',`<div id="gallery">
         <div id="scene-list" role="group" aria-label="Scenes"></div>
         <p id="scene-caption"></p>
@@ -24763,9 +26387,25 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           </select>${icon('down',15)}</div>
           <label class="calm"><input id="scene-calm" type="checkbox">Reduce motion</label>
           <button id="scene-photo" class="with-icon action" title="Snapshot (U)" aria-keyshortcuts="U">${icon('camera',18)}Snapshot</button>
+          <label><input id="scene-comets" type="checkbox">Visiting comets</label>
+          <button id="scene-visit" class="with-icon action" title="Call a comet (W)" aria-keyshortcuts="W">${icon('comet',18)}Call</button>
         </div>
       </div>`,true);
-      $('scene-photo').onclick=()=>this.photo();
+      if(this.stats) {
+        const b=document.createElement('button');
+        b.id='fps-open';b.className='action';b.textContent='Frame stats';
+        b.onclick=()=>this.report();
+        $('dialog-title').append(b);
+      }
+      $('scene-photo').onclick=()=>this.photo(held);
+      $('scene-comets').onchange=e=>{
+        this.comet.auto=e.target.checked;
+        this.write('comets',this.comet.auto);
+      };
+      $('scene-visit').onclick=()=>{
+        $('dialog').close();
+        this.comet.action();
+      };
       for(const [key,text] of Object.entries(periods)) $('scene-period').add(new Option(text,key));
       $('scene-period').onchange=e=>{this.period=e.target.value;this.save();};
       for(const speed of speeds) $('scene-speed').add(new Option(format(speed),String(speed)));
@@ -24803,12 +26443,19 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if (e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.isComposing) return false;
       const s=this.sky;
       const stop=()=>{e.preventDefault();return true;};
+      if(this.shown&&$('frame-report')){
+        if(e.code==='KeyC'){this.open();return stop();}
+        return false;
+      }
       if(this.shown&&$('photo')) {
         if(e.code==='KeyC'){this.open();return stop();}
         if(e.code==='KeyU'){$('dialog').close();return stop();}
         return false;
       }
-      if(e.code==='KeyU'){this.photo();return stop();}
+      if(e.code==='KeyU'){
+        if(this.shown)$('scene-photo').click();else this.photo();
+        return stop();
+      }
       if (e.code==='KeyC') {
         if(this.shown)$('dialog').close();else this.open();
         return stop();
@@ -24817,6 +26464,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         this.next(e.shiftKey?-1:1);return stop();
       }
       if(this.shown) {
+        if(e.code==='KeyW'){$('scene-visit').click();return stop();}
         if (e.code==='Space'&&!e.target.matches('input,select')&&!(tabbed&&e.target.matches('button'))) {
           this.play();return stop();
         }
@@ -25103,7 +26751,13 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
   });
   sky.names=read('names',true)!==false;
-  const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,
+  const comet=new OrbitaComet({sky,clock,audio,read,notify,invalidate,score:()=>score,muted:()=>!volume,
+    available:()=>!recording&&!echo.active&&!sounds.active&&!roll.zoomed&&!roll.entering&&!selected(),
+    flash(note,now) {
+      sky.flash(note.id,true,now,note);
+      keys.flash(note.id,true);
+    }});
+  const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,comet,
     free:()=>listening()&&!echo.active&&!recording&&!sounds.active&&!roll.zoomed&&!selected()&&
       $('lights-panel').hidden&&!dialog.open&&!document.hidden,
     strike:id=>perform(planet(id)),before(){
@@ -25170,6 +26824,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     });
     const time=clock.seconds, beat=clock.beat;
     player.tick(false,time);
+    const visiting=comet.tick(now,beat);
     // The full-size roll hides the entire scene. Keep following the audio
     // and flashing the playable keys without drawing behind the editor.
     if (!roll.zoomed) {
@@ -25178,6 +26833,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(clock.pending&&clock.media&&sky.fade)sky.blend(now,true);
       else sky.draw(beat,time,now);
     }
+    if(camera.stats)camera.sample(now,clock.playing&&!roll.zoomed&&!dialog.open&&!document.hidden);
     roll.tick(beat);
     if (clock.metronome) $('metro').classList.toggle('beat',clock.playing && beat%1<.15);
     const p=sky.selected!=null&&selected();
@@ -25189,10 +26845,11 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         lastStep=current;
       }
     }
-    if (clock.playing||echo.playing||(!roll.zoomed&&sky.active(now))) invalidate();
+    if (clock.playing||echo.playing||visiting||(!roll.zoomed&&sky.active(now))) invalidate();
   }
   function updatePlayer() {
     const playing=clock.playing;
+    if(!playing&&comet.fly?.playing)comet.stop();
     document.body.classList.toggle('starting',clock.pending);
     $('play').setAttribute('aria-busy',String(clock.pending));
     $('play').dataset.output=clock.media||clock.native?'media':'live';
@@ -25250,6 +26907,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   }
   function seek(beat) {
     if (!listening()||!Number.isFinite(beat)) return;
+    comet.seek(beat);
     clock.seek(beat);
     camera.anchor(beat,3);
     sky.clear();
@@ -25458,7 +27116,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     updateKey();
     historyState();
     sky.load(score);
-    if(!listening()||!clock.prefer&&!OrbitaPlayer.apple) audio.prepare(score);
+    audio.prepare(!listening()||clock.prepared.off&&!clock.prefer&&!OrbitaPlayer.apple?score:null);
     if (!advanced) clock.sync(score,reset);
     schedule();
     if (reset) sky.clear();
@@ -25471,6 +27129,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       roll.expand(!listening()&&!!score.loop?.notes.length);
     }
     if (selected()) updateEditor();
+    comet.track(listening()?radio.current:null);
     camera.track(listening()?radio.current:null,advanced);
     player.refresh();
     saveWork();
@@ -25673,6 +27332,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   }
 
   function show(title,html,keepTake=false) {
+    if(keepTake)comet.hide();else comet.stop();
     sounds.finish();
     if(!keepTake)stopRecording();
     closeKey();
@@ -25691,6 +27351,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         <p><strong>Start Radio.</strong> Press Y and choose a style. Radio writes music on your device. Tap the heart or press N to save a favourite. Tap minus or press Shift + N to play the next piece and hear less like this one. The right arrow skips without rating.</p>
         <p><strong>Develop a theme.</strong> In Radio, choose More like this beside a piece. New melodies will borrow some of its rhythm, mood and instruments. You can save your ratings and history to a file in Radio settings.</p>
         <p><strong>Listen to Classics.</strong> The collection has eight pieces. Find their earlier versions in Sketches. The Archive brings together Before Dawn and Blue Windows.</p>
+        <p><strong>Catch a comet.</strong> Tap the comet or press Catch to hear a short reply in tune with the music. Press W to call a comet and W again to catch it. You can turn off visiting comets in Scenes.</p>
         <p><strong>Save a snapshot.</strong> Press U or choose Snapshot under Scenes. Choose a shape and save a PNG without labels while the music plays.</p>
         <p><strong>Explore the artwork.</strong> Open the queue and tap the image beside the title or press C. Use the arrow keys to change tracks. Choose PNG to save the artwork.</p>
         <p><strong>Play along.</strong> Use the keys as the music plays. Recording or editing a note keeps the current track in the studio. Open Queue to resume listening.</p>
@@ -25712,6 +27373,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       <div class="shortcuts">
         <div>Play or pause <kbd>Space</kbd></div>
         <div>Open or close the queue <kbd>Q</kbd></div>
+        <div>Call or catch a comet <kbd>W</kbd></div>
         <div>Play a note <kbd>1 – 8</kbd></div>
         <div>Edit a planet <kbd>Shift + 1 – 8</kbd></div>
         <div>Instruments <kbd>I</kbd></div>
@@ -26184,6 +27846,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     if (e.repeat || (control && tabbed)) return;
     if (camera.keyboard(e,tabbed)) return;
+    if (e.code==='KeyW') { e.preventDefault();comet.action();return; }
     if (e.code==='KeyQ') { player.open();return; }
     if (e.code==='KeyY') { air.open();return; }
     if (e.code==='KeyN'&&listening()) { air.vote(e.shiftKey?-1:1);return; }
@@ -26252,7 +27915,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     saveRadio();
   });
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden) {echo.suspend();saveRadio();}
+    if (document.hidden) {camera.stats?.pause();comet.stop();echo.suspend();saveRadio();}
     else invalidate();
   });
   updateNames();
