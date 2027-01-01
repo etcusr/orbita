@@ -1,5 +1,5 @@
 /* Orbita • The live instrument and the offline renderer share one signal path. */
-(() => {
+(function install() {
   'use strict';
 
   const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
@@ -67,6 +67,17 @@
   ];
   const takes = [];
   const anchors = new Map();
+  const incoming=new Map();
+  function useAnchor(ctx,key) {
+    if(!anchors.has(key)&&incoming.has(key)){
+      const {data,rate,hz,trim}=incoming.get(key);
+      const buffer=ctx.createBuffer(1,data.length,rate);
+      buffer.copyToChannel(data,0);
+      anchors.set(key,{buffer,hz,trim});
+      incoming.delete(key);
+    }
+    return anchors.get(key);
+  }
   const halls = new Map();
   const waves = new Map();
   const electronic=voice=>voice>=12;
@@ -82,7 +93,7 @@
   function synth(ctx,voice,midi,accent) {
     const key=window.OrbitaSynth.zone(voice,midi);
     const id=(ctx===memory?'pcm/':'')+voice+'/'+key+(accent?'+':'');
-    if (anchors.has(id)) return anchors.get(id);
+    if (anchors.has(id)||incoming.has(id)) return useAnchor(ctx,id);
     const {data,rate,hz}=window.OrbitaSynth.oscillator(voice,key,accent);
     const buffer=ctx.createBuffer(1,data.length,rate);
     buffer.copyToChannel(data,0);
@@ -150,7 +161,7 @@
 
   function anchor(ctx, voice, octave) {
     const key = (ctx===memory?'pcm/':'') + voice + '/' + octave;
-    if (anchors.has(key)) return anchors.get(key);
+    if (anchors.has(key)||incoming.has(key)) return useAnchor(ctx,key);
     const source = take(voice);
     const factor = 2 ** octave;
     const data = transpose(source, factor, voicing[voice].onset);
@@ -271,7 +282,7 @@
     const pitch = 440 * 2 ** ((clamp(midi, 24, 96) - 69) / 12);
     const accent = voice>=16 && velocity>=.68;
     const sample = electronic(voice) ? synth(ctx,voice,clamp(midi,24,96),accent) :
-      anchor(ctx, voice, Math.round(Math.log2(pitch / take(voice).hz)));
+      anchor(ctx, voice, Math.round(Math.log2(pitch / window.ORBIT_SAMPLES[voice].hz)));
     const speed = voice===15?1:pitch / sample.hz;
     const tilt = voice===15?0:clamp(60 - midi, -24, 22) / 48;
     // Keep bright partials from dominating when a low take is pitched up.
@@ -459,6 +470,23 @@
   }
 
   window.OrbitaAudio = class OrbitaAudio {
+    static install=install;
+    // In a worker, gather only new PCM anchors. In the page, turn them
+    // into AudioBuffers on demand using the device's actual context.
+    static sent=new Set();
+    static bank(){
+      const entries=[];
+      for(const [id,p] of anchors) {
+        if(this.sent.has(id))continue;
+        this.sent.add(id);
+        entries.push({key:id.slice(4),rate:p.buffer.sampleRate,hz:p.hz,trim:p.trim,data:p.buffer.getChannelData(0)});
+      }
+      return entries;
+    }
+    static accept(banks){
+      for(const asset of banks)if(!anchors.has(asset.key))incoming.set(asset.key,asset);
+      while(incoming.size>64)incoming.delete(incoming.keys().next().value);
+    }
     static tapFirst=ios;
     static get supported() {return !!liveContext();}
     static sample(event) {

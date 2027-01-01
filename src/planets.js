@@ -546,26 +546,28 @@
       const depth = 19 * Math.min(4.5, (r * 155 / width) ** .76);
       const age = rng(), limit = (r < 3.5 ? 1.54 : 1.51 + 1.48 * age) * r;
       for (let j = 0; j < debris.length; j++) debris[j] = rng();
-      const x0 = Math.floor(cx - limit / stretch), x1 = cx + limit / stretch;
       const y1 = Math.min(height, cy + limit);
-      const bound = limit / r, scale = smooth(5, 25, r);
+      const rim = .54 + .12 * age, bound = limit / r, scale = smooth(5, 25, r);
+      // Scan the ellipse itself. Avoid evaluating both smoothstep
+      // shoulders on samples that lie on just one side of the rim.
       for (let y = Math.max(0, Math.floor(cy - limit)); y < y1; y++) {
         const v = (y - cy) / r;
-        for (let x = x0; x < x1; x++) {
+        if (v * v >= bound * bound) continue;
+        const span = Math.sqrt(bound * bound - v * v) * r / stretch;
+        for (let x = Math.ceil(cx - span); x < cx + span; x++) {
           const u = (x - cx) * stretch / r;
           const d = Math.sqrt(u * u + v * v);
-          if (d >= bound) continue;
           const p = 2 * (y * width + (x + width) % width);
           let light = 0;
           if (d < 1.41) {
-            const wall = (1 - smooth(1, 1.41, d)) * smooth(.75, .99, d);
-            const bowl = d < .96 ? 1 - smooth(.54 + .12 * age, .96, d) : 0;
-            const peak = d < .263 ? (1 - smooth(.038, .263, d)) * scale : 0;
+            const wall = d <= .75 ? 0 : d < .99 ? ease((d - .75) / .24) : d <= 1 ? 1 : 1 - ease((d - 1) / .41);
+            const bowl = d <= rim ? 1 : d < .96 ? 1 - ease((d - rim) / (.96 - rim)) : 0;
+            const peak = scale && d < .263 ? scale * (1 - smooth(.038, .263, d)) : 0;
             pixels[p] += depth * (.47 * wall - bowl + .55 * peak);
             light = 38 * wall - 17 * bowl + 22 * peak;
           }
           if (d > .93) {
-            const ejecta = (1 - smooth(1, 3, d)) * smooth(.93, 1.06, d);
+            const ejecta = (d <= 1 ? 1 : 1 - ease((d - 1) * .5)) * (d >= 1.06 ? 1 : ease((d - .93) / .13));
             const ray = debris[(Math.atan2(u, v) / TAU * 64 + 64) & 63];
             light += 68 * ejecta * ray * ray * age;
           }
@@ -1128,9 +1130,22 @@
 
     let current, previousX, previousY, previousTurn, previousD, previousWeather, previousBlend;
     let limit = 1280, slow = 0;
+    function drawSheet(ctx,x,y,radius) {
+      const k = radius/224;
+      ctx.drawImage(preview.sheet.canvas, x-512*k, y-300*k, 1024*k, 600*k);
+    }
     function lowDetail(ctx, kind, x, y, radius, lightX, lightY, turns, weather) {
       previewTime = weather.time;
-      if (preview?.kind !== kind) {
+      if (weather.small) {
+        // A single CPU preview can fade over the first hardware frames.
+        const b = preview?.sheet || layer(1024, 600);
+        b.clearRect(0,0,1024,600);
+        chart(b,kind,512,300,224,lightX,lightY,turns,weather);
+        preview = {kind, sheet:b};
+        drawSheet(ctx,x,y,radius);
+        return true;
+      }
+      if (preview?.kind !== kind || preview?.sheet) {
         preview = cache.get(kind) || create(kind, { ...bodies[kind], w: 128, d: kind === 4 ? 160 : 112 });
       }
       drawBody(ctx, preview, x, y, radius, lightX, lightY, turns, weather.depth);
@@ -1226,7 +1241,8 @@
       if (blend) {
         ctx.save();
         ctx.globalAlpha *= blend;
-        drawBody(ctx, preview, x, y, radius, lightX, lightY, turns, weather.depth);
+        if (preview.sheet) drawSheet(ctx,x,y,radius);
+        else drawBody(ctx, preview, x, y, radius, lightX, lightY, turns, weather.depth);
         ctx.restore();
       }
       // Software WebGL can block on drawImage. Only reduce the moving
@@ -1342,6 +1358,192 @@
     }
   }
 
+  // The atlas already has a colour map for each world. On mobile a
+  // fallback must avoid generating and lighting hundreds of thousands
+  // of texels in JS per frame. Project by meridian, then by
+  // parallel. The two native resampling passes cost O(diameter) draws.
+  function layer(w,h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    return canvas.getContext('2d');
+  }
+  let longitudes, globe, bands, ice, terrain, lightMap, terrainId, evening;
+  function projection(kind, turns, inclination) {
+    const d = 512, r = d / 2;
+    const source = window.OrbitaMiniatures.image;
+    if (!source.naturalWidth) return null;
+    const field = longitudes ??= layer(d, 384);
+    const result = globe ??= layer(d, d);
+    const atlas = terrain ??= layer(768, 468);
+    if (terrainId !== kind) {
+      terrainId = kind;
+      const col = 256 * (kind % 4), row = 128 * (kind >> 2);
+      // Isolate the crop before magnifying the surface.
+      const tile = layer(256,128);
+      tile.drawImage(source,col,row+1,256,126,0,0,256,128);
+      // Chroma subsampling can contaminate the outer texel of a crop.
+      // Continue the map through the seam between the last intact pair.
+      for (let i=0; i<2; i++) {
+        const x = i ? 0 : 255;
+        tile.globalAlpha = 1;
+        tile.drawImage(source,col+254,row+1,1,126,x,0,1,128);
+        tile.globalAlpha = (i+1)/3;
+        tile.drawImage(source,col+1,row+1,1,126,x,0,1,128);
+      }
+      atlas.drawImage(tile.canvas,0,42,768,384);
+      atlas.drawImage(tile.canvas,0,0,256,1,0,0,768,42);
+      atlas.drawImage(tile.canvas,0,127,256,1,0,426,768,42);
+      const grit = layer(96,96), dust = grit.createImageData(96,96);
+      const values = new Uint32Array(dust.data.buffer);
+      for (let i=0; i<values.length; i++) values[i] = 0xff000000 + 0x10101*(lattice[i]*256|0);
+      grit.putImageData(dust,0,0);
+      atlas.save();
+      atlas.globalCompositeOperation = 'overlay';
+      atlas.globalAlpha = kind===4 || kind===6 ? .105 : .19;
+      atlas.fillStyle = atlas.createPattern(grit.canvas,'repeat');
+      atlas.fillRect(0,0,768,468);
+      atlas.restore();
+    }
+    const offset = Math.asin(inclination)*384/Math.PI;
+    for (let i = 0; i < d; i++) {
+      const a = Math.asin((i + .5 - r) / r);
+      const u = (2.5 + turns + a / TAU) % 1;
+      field.drawImage(atlas.canvas,766*u,42-offset*Math.cos(a),2,384,i,0,1,384);
+    }
+    result.clearRect(0, 0, d, d);
+    for (let i = 0; i < d; i++) {
+      const y = (i + .5 - r) / r;
+      const v = .5 + Math.asin(y) * 2 / TAU;
+      const half = Math.ceil(1+r*Math.sqrt(1-y*y));
+      result.drawImage(field.canvas,0,382*v,d,2,r-half,i,2*half,1);
+    }
+    return result.canvas;
+  }
+  // Diffuse lighting varies much more slowly than the surface. Keep
+  // a separate coarse irradiance map, including the ring shadow.
+  function twilight(c, lx, ly, lz, s, rings) {
+    const n = 88;
+    if (!lightMap) {
+      const ctx = layer(n,n), frame = ctx.createImageData(n,n);
+      const opacity = Uint8ClampedArray.from({length:1025}, (_,i)=>{
+        const dot = i/512-1;
+        return 234-239*Math.sqrt(Math.max(.012,.08+dot))*smooth(-.23,.14,dot);
+      });
+      const heights = Float32Array.from({length:n*n},(_,i)=>{
+        const x = (2*(i%n)+1)/n-1, y = (2*(i/n|0)+1)/n-1;
+        return Math.sqrt(Math.max(0,1-x*x-y*y));
+      });
+      new Uint32Array(frame.data.buffer).fill(0x00120501);
+      lightMap = {ctx,frame,opacity,heights};
+    }
+    const {ctx,frame,opacity,heights} = lightMap;
+    const cos = Math.sqrt(1-s*s), axis = cos*ly-s*lz;
+    const cast = rings && .54*smooth(.018,.19,Math.abs(axis));
+    for(let i=0,p=0;i<n;i++) {
+      const y = (2*i+1)/n-1;
+      for(let j=0;j<n;j++,p++) {
+        const x = (2*j+1)/n-1, z = heights[p];
+        const mu = x*lx+y*ly+z*lz;
+        let a = mu<=-1 ? 234 : mu>=1 ? 0 : opacity[512+512*mu|0];
+        if (cast && mu>-.08) {
+          const t = (s*z-cos*y)/axis;
+          if(t>0) {
+            const r = Math.sqrt(1+t*(2*mu+t));
+            const shade = cast*smooth(-.08,.22,mu)*smooth(1.09,1.58,r)*(1-smooth(1.68,2.29,r));
+            a += (236-a)*shade;
+          }
+        }
+        frame.data[4*p+3] = a;
+      }
+    }
+    ctx.putImageData(frame,0,0);
+    c.drawImage(ctx.canvas,-1,-1,2,2);
+  }
+  function jewels(c, s, lx, ly, lz) {
+    const a = 2.2, w = 1152, h = 352;
+    if (!bands) {
+      bands = layer(w,h);
+      bands.setTransform(w/(2*a),0,0,h/(2*a),w/2,h/2);
+      const g = bands.createRadialGradient(0,0,1,0,0,2.25);
+      const data = iceProfile();
+      for (let i=0; i<1024; i+=3) {
+        const k = 4*i;
+        g.addColorStop(i/1024, `rgba(${data[k]},${data[k+1]},${data[k+2]},${data[k+3]/255})`);
+      }
+      bands.fillStyle = g;
+      bands.fillRect(-a,-a,2*a,2*a);
+    }
+    const b = ice ??= layer(w,h);
+    b.globalCompositeOperation = 'copy';
+    b.drawImage(bands.canvas,0,0);
+    // The planetary shadow is a cylinder intersecting the ring plane.
+    const k = Math.sqrt(1-s*s), north = Math.abs(k*ly-s*lz);
+    b.save();
+    b.setTransform(w/(2*a),0,0,h/(2*a),w/2,h/2);
+    b.rotate(Math.atan2(s*ly+k*lz,lx));
+    b.scale(1/Math.max(.01,north),1);
+    b.globalCompositeOperation = 'source-atop';
+    const g = b.createRadialGradient(0,0,.91,0,0,1.08);
+    g.addColorStop(0,'#040617e8');
+    g.addColorStop(1,'#04061700');
+    b.fillStyle = g;
+    b.fillRect(-1.1,-1.1,1.1,2.2);
+    b.restore();
+    c.drawImage(b.canvas,-a,-a*s,2*a,2*a*s);
+    return () => c.drawImage(b.canvas,0,h/2,w,h/2,-a,0,2*a,a*s);
+  }
+  function chart(c, kind, x, y, radius, lightX, lightY, turns, weather) {
+    const body = bodies[kind], {tilt,haze,accent} = body;
+    const depth = weather.depth, k = Math.sqrt(1 - depth*depth);
+    const s = kind === 4 ? .239 + .059 * Math.sin(weather.time * .18 - .44) : body.s;
+    const angle = Math.atan2(lightY,lightX) - tilt;
+    const map = projection(kind,turns,s);
+    c.save();
+    c.translate(x,y);
+    c.scale(radius,radius);
+    c.save();
+    c.rotate(tilt);
+    const front = kind === 4 && jewels(c,s,k*Math.cos(angle),k*Math.sin(angle),depth);
+    const halo = c.createRadialGradient(0,0,.98,0,0,1.069);
+    halo.addColorStop(0,accent+'98');
+    halo.addColorStop(.4,accent+'1d');
+    halo.addColorStop(1,accent+'00');
+    c.fillStyle = halo;
+    c.fillRect(-1.07,-1.07,2.14,2.14);
+    c.save();
+    c.beginPath();
+    c.arc(0,0,1,0,TAU);
+    c.clip();
+    if (map) c.drawImage(map,-1,-1,2,2);
+    else { c.fillStyle = accent; c.fillRect(-1,-1,2,2); }
+    twilight(c,k*Math.cos(angle),k*Math.sin(angle),depth,s,kind===4);
+    if (kind===2 || kind===3) {
+      const x = Math.sqrt(.5-.5*depth);
+      c.rotate(angle);
+      const g = c.createRadialGradient(x,0,0,x,0,.24);
+      g.addColorStop(0,'#fff2c25a');
+      g.addColorStop(.42,'#fff3d922');
+      g.addColorStop(1,'#ffe9bd00');
+      c.fillStyle=g;c.fillRect(-1,-1,2,2);
+    }
+    const air = c.createRadialGradient(0,0,.65,0,0,1);
+    air.addColorStop(0,'#b5e1ff00');
+    air.addColorStop(.68,accent+'13');
+    air.addColorStop(.94,'#b5e1ff33');
+    air.addColorStop(1,'#d7eaff95');
+    c.globalAlpha = .23+.74*haze;
+    c.fillStyle=air;c.fillRect(-1,-1,2,2);
+    c.globalAlpha = 1;
+    if(front)front();
+    c.restore();
+    c.restore();
+    if (evening?.kind !== kind) evening = {...body,kind,s,c:Math.sqrt(1-s*s)};
+    afterDark(c,evening,lightX,lightY,turns,weather);
+    c.restore();
+    return true;
+  }
+
   let gpu, cpuBody;
   // Radius is the globe, in caller units. The atmosphere fades by 1.12 R.
   // Atlas has an inclined equatorial ring out to 2.19 R. Positive phase
@@ -1359,6 +1561,7 @@
       console.warn('Using the software planet renderer', error);
       gpu = null;
     }
+    if (weather?.small) return chart(ctx, kind, x, y, radius, lightX, lightY, turns, weather);
     let d = 416;
     if (weather && !fixed) {
       const m = ctx.getTransform(), px = radius * Math.hypot(m.a, m.b);

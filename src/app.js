@@ -134,6 +134,7 @@
     prefer:requested==='live'?false:requested==='player'||!OrbitaAudio.supported||
       read('mediaPlayer',OrbitaPlayer.apple)===true,
     current:()=>listening()?radio.current:null,
+    queued:next=>radio.items[next.index],
     file:track=>OrbitaListening.file(track?.id?track:radio.items[track?.index]),
     paused(){ if(listening()){radio.paused=true;saveRadio();} },
     direct() {
@@ -606,7 +607,7 @@
     updateKey();
     historyState();
     sky.load(score);
-    if(!listening()||!clock.prefer) audio.prepare(score);
+    if(!listening()||!clock.prefer&&!OrbitaPlayer.apple) audio.prepare(score);
     if (!advanced) clock.sync(score,reset);
     schedule();
     if (reset) sky.clear();

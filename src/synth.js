@@ -1,6 +1,6 @@
 /* The synthesized instruments are played from short, deterministic
    oscillator banks. Both the live player and the renderer read these waves. */
-(function(root){
+(function install(root){
   'use strict';
   const rate=32000, tau=2*Math.PI;
   const sine=Float32Array.from({length:16384},(_,i)=>Math.sin(i*tau/16384));
@@ -264,5 +264,5 @@
     if(voice===16||voice===17) return 4*Math.round(midi/4);
     return voice===15?(keys.includes(midi)?midi:38):6*Math.round(midi/6);
   }
-  root.OrbitaSynth={oscillator,zone};
+  root.OrbitaSynth={oscillator,zone,install};
 })(window);

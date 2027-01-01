@@ -272,7 +272,8 @@
         // A temporary drop in frame rate must not start another worker.
         const ratio=types[this.scene].factory?this.sourceDpr:dpr;
         this.renderer().draw(c,{w,h,dpr:ratio,pixelRatio:dpr,detail:this.detail,score,mode,beat,now,time:this.elapsed,reduce,
-          hits,energy,focus,fixed:!!this.actions.renderSize,entering:!!this.fade,...this.viewpoint()});
+          hits,energy,focus,fixed:!!this.actions.renderSize,precise:this.quality.mode==='detail',
+          entering:!!this.fade,...this.viewpoint()});
         if(this.taps.length) this.trails(c,now);
         c.restore();
       }

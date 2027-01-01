@@ -126,7 +126,14 @@
       z:ratio*.9474*sin(a),size:.084*(1+.21*sin(a)),kind:id===4?7:0};
   }
 
-  function moon(c,m,cx,cy,r,lx,ly,lz,t,dark=0,live=false) {
+  // A portrait shares the live orbit sheet, including its prelit
+  // fallback. The central world and fixed renders use separate maps.
+  const orbit={cx:0,cy:0,actions:{invalidate(){}}};
+  function moons(near,far,lx,ly,t) {
+    const positions=[near,far].filter(Boolean).map(m=>({p:{id:m.kind},x:-lx,y:-ly}));
+    OrbitaMiniatures.frame(orbit,positions,t*.72);
+  }
+  function moon(c,m,cx,cy,r,lx,ly,lz,t,dark=0,live=false,small=false) {
     const x=cx+m.x*r,y=cy+m.y*r,size=r*m.size;
     const d=(lx*m.x+ly*m.y)*Math.sqrt(1-lz*lz)+lz*m.z;
     if (d<0) dark=max(dark,.86*(1-smooth(.83,1.52,m.x*m.x+m.y*m.y+m.z*m.z-d*d)));
@@ -136,7 +143,8 @@
     }
     if (dark<1) {
       c.globalAlpha=1-dark;
-      PlanetArt.draw(c,m.kind,x,y,size,lx,ly,t*.72+6*m.kind,live);
+      if(small) OrbitaMiniatures.paint(c,m.kind,x,y,size);
+      else PlanetArt.draw(c,m.kind,x,y,size,lx,ly,t*.72+6*m.kind,live);
       c.globalAlpha=1;
     }
   }
@@ -269,15 +277,17 @@
       glow(c,cx+lx*r*.92,cy+ly*r*.92,r*.92,tint,.45+light*.23);
       c.globalCompositeOperation='source-over';
       sun(c,sx,sy,star,light,t,blind,this.corona??=corona());
+      const small=!f.fixed&&!f.precise&&window.OrbitaMiniatures?.close();
+      if(small) moons(near,far,lx,ly,t);
       const pass=m=>{
-        moon(c,m,cx,cy,r,lx,ly,lz,t,m===near?dark:0,!f.fixed&&!f.reduce&&f.dpr);
+        moon(c,m,cx,cy,r,lx,ly,lz,t,m===near?dark:0,!f.fixed&&!f.reduce&&f.dpr,small);
         if (m===near&&d<star*2+m.size*r) contact(c,m,cx,cy,r,sx,sy,d,star,light,blind);
       };
       const front=far&&far.z>near.z?far:near;
       const back=front===near?far:near;
       if (back&&back.z<=0) pass(back);
       if (front.z<=0) pass(front);
-      const weather={moon:near,depth:lz,time:t,pulse:.65*energy+.35*light,entering:f.entering};
+      const weather={moon:near,depth:lz,time:t,pulse:.65*energy+.35*light,entering:f.entering,small};
       PlanetArt.portrait(c,id,cx,cy,r,lx,ly,spin+Tau*(t/periods[id]+.197*id),f.fixed||f.reduce,weather);
       gleam(c,cx,cy,r,lx,ly,light,tint);
 

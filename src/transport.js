@@ -29,12 +29,16 @@
     get beat() {
       return this.baseBeat + (this.playing? Math.max(0,this.engine.now()-this.startTime)*this.rate:0);
     }
-    async play() {
+    async play(ready) {
       if (this.playing || this.pending) return;
       const attempt=++this.epoch;
       this.pending=true;
       try {
-        await this.engine.unlock();
+        // Open the device in the gesture. Set the downbeat only after
+        // the opening notes are prepared, and honour a pause in between.
+        const launch=this.engine.unlock();
+        if(ready){this.onState();await Promise.all([launch,ready]);}
+        else await launch;
         if (attempt!==this.epoch) return;
         this.pending=false;
         this.playing=true;

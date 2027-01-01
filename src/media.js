@@ -9,8 +9,7 @@
   const apple=OrbitaAudio.tapFirst||/Version\/[\d.]+.*Safari\//.test(navigator.userAgent);
   const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 
-  // Generate a playable file synchronously in the gesture. No microphone,
-  // server, autoplay trick, live context or OfflineAudioContext is needed.
+  // The same renderer runs on a worker and as a synchronous fallback.
   function recording(events,seconds,space) {
     if(!(seconds>0&&seconds<=300)) throw RangeError('Track duration');
     const size=Math.round(seconds*rate);
@@ -87,6 +86,114 @@
     return new Blob([bytes],{type:'audio/wav'});
   }
 
+  // Only application code is copied into the worker. Notes and samples
+  // are sent separately as structured data. On a cold live start, send the
+  // opening chord first and prepare the rest while it is already playing.
+  function produce(render) {
+    self.onmessage=({data})=>{
+      if(data.samples){self.ORBIT_SAMPLES=data.samples;return;}
+      try {
+        if(!data.live)return self.postMessage(render(data.events,data.seconds,data.space));
+        let first=true, through=.9;
+        for(const n of data.events){
+          if(n.time>through){
+            const banks=OrbitaAudio.bank();
+            if(banks.length||first)self.postMessage({banks,ready:first});
+            first=false;
+            through=n.time+3;
+          }
+          OrbitaAudio.sample(n);
+        }
+        self.postMessage({banks:OrbitaAudio.bank(),ready:true});
+        self.postMessage(true);
+      } catch {
+        self.postMessage(null);
+      }
+    };
+  }
+  class AudioQueue {
+    constructor(){
+      this.items=[];
+      this.off=typeof Worker!=='function';
+    }
+    get(track){ return this.items.find(entry=>entry.track===track); }
+    plan(first,next,live){
+      if(this.off)return;
+      const wanted=[first, next!==first&&next].filter(Boolean);
+      for(const entry of this.items) {
+        if(this.live===live&&wanted.includes(entry.track)) continue;
+        if(entry===this.job)this.end();
+        entry.ready();entry.resolve(null);
+      }
+      if(live!==this.live)this.items=[];
+      this.live=live;
+      this.items=wanted.map(track=>this.get(track)||this.create(track));
+      this.pump();
+    }
+    create(track){
+      const entry={track};
+      entry.first=new Promise(resolve=>entry.ready=resolve);
+      entry.done=new Promise(resolve=>entry.resolve=resolve);
+      return entry;
+    }
+    end(){
+      clearTimeout(this.timer);
+      if(this.worker){
+        this.worker.onmessage=this.worker.onerror=this.worker.onmessageerror=null;
+        this.worker.terminate();
+        this.worker=null;
+      }
+      if(this.url)URL.revokeObjectURL(this.url);
+      this.url=this.job=null;
+    }
+    fail(){
+      this.end();
+      this.off=true;
+      for(const entry of this.items){entry.ready();entry.resolve(null);}
+      this.items=[];
+    }
+    pump(){
+      if(this.job||this.off)return;
+      const entry=this.items.find(item=>!item.data);
+      if(!entry) {
+        clearTimeout(this.timer);
+        if(this.worker)this.timer=setTimeout(()=>this.end(),3500);
+        return;
+      }
+      clearTimeout(this.timer);
+      this.job=entry;
+      try {
+        if(!this.worker){
+          const source='const window=self,rate='+rate+',tau='+tau+',S={maxLoopNotes:'+S.maxLoopNotes+'},clamp='+clamp+';'+
+            '('+OrbitaSynth.install+')(self);('+OrbitaAudio.install+')(self);('+produce+')('+recording+');';
+          this.url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+          this.worker=new Worker(this.url);
+          this.worker.postMessage({samples:ORBIT_SAMPLES});
+        }
+        const {track}=entry, {score,beats}=track, speed=score.bpm/60;
+        const events=S.events(score,0,beats).map(n=>({...n,time:n.beat/speed}));
+        const worker=this.worker;
+        worker.onerror=e=>{e.preventDefault();this.fail();};
+        worker.onmessageerror=()=>this.fail();
+        worker.onmessage=({data})=>{
+          if(this.job!==entry)return;
+          if(!data)return this.fail();
+          if(data.banks){
+            OrbitaAudio.accept(data.banks);
+            if(data.ready){entry.open=true;entry.ready();}
+            return;
+          }
+          entry.data=data;
+          entry.resolve(data);
+          this.job=null;
+          this.pump();
+        };
+        this.timer=setTimeout(()=>this.fail(),this.live?5000:30000);
+        worker.postMessage({live:this.live,events,seconds:beats/speed,space:score.space/100});
+      } catch {this.fail();}
+    }
+  }
+
   class Player extends OrbitaTransport {
     static apple=apple;
     static recording=recording;
@@ -97,6 +204,7 @@
       this.localOnly=false;
       this.gain=.75;
       this.failures=[];
+      this.prepared=new AudioQueue();
     }
     get seconds(){
       if(!this.media) return super.seconds;
@@ -209,16 +317,30 @@
         try {this.element.volume=value;} catch {}
       }
     }
+    online(track){
+      if(!this.localOnly&&track?.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false)
+        return this.options.file?.(track);
+    }
+    prepare(){
+      const local=t=>t&&!this.online(t)&&this.cached?.track!==t?t:null;
+      const live=!this.native;
+      const now=this.available&&(apple||!live)&&this.options.current();
+      const next=now&&this.options.queued?.(this.plan.next);
+      this.prepared.plan(live?now:local(now),live?next:local(next),live);
+    }
+    cachedURL(track,blob){
+      this.drop();
+      this.cached={track,url:URL.createObjectURL(blob)};
+      return this.cached.url;
+    }
     file(track,events,seconds) {
-      // Only a published catalogue entry may resolve to an online recording.
-      if(!this.localOnly&&track.id&&/^https?:$/.test(location.protocol)&&navigator.onLine!==false) {
-        const release=this.options.file?.(track);
-        if(release)return release;
-      }
+      const release=this.online(track);
+      if(release)return release;
       if(this.cached?.track!==track) {
-        const data=recording(events,seconds,track.score.space/100);
-        this.drop();
-        this.cached={track,url:URL.createObjectURL(data)};
+        this.prepare();
+        const entry=this.prepared.get(track);
+        if(entry&&!entry.data)return {wait:entry.done,offset:0};
+        this.cachedURL(track,entry?.data||recording(events,seconds,track.score.space/100));
       }
       return {url:this.cached.url,offset:0};
     }
@@ -236,7 +358,10 @@
     play() {
       if(this.playing||this.pending)return;
       this.dismiss();
-      if(!this.native)return super.play();
+      if(!this.native){
+        this.prepare();
+        return super.play(this.prepared.get(this.options.current())?.first);
+      }
       return this.start();
     }
     async start(direct=null){
@@ -248,7 +373,7 @@
       this.pending=true;
       const fail=err=>{
         if(this.media!==m)return;
-        const local=m.url?.startsWith('blob:');
+        const local=m.local||m.url?.startsWith('blob:');
         const code=el.error?.code;
         this.failures.push((local?'WAV':'M4A')+' '+(code?'E'+code:err?.name||'Error'));
         if(this.failures.length>2)this.failures.shift();
@@ -269,16 +394,40 @@
         m.url=source.url;
         m.offset=source.offset;
         if(!this.cached?.url||m.url!==this.cached.url)this.drop();
-        el.onerror=()=>{if(el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
-        const same=el.getAttribute('src')===m.url&&!el.error;
-        if(!same)el.src=m.url;
-        this.setVolume(this.gain);
-        this.position();
-        // Start in the original gesture. A running album needs no new
-        // play() when it reaches the next chapter via native controls.
-        const running=same&&!el.paused&&!el.ended;
-        const first=direct||running?Promise.resolve():el.play();
-        this.onState();
+        const error=()=>{if(this.media===m&&el.error)fail(new DOMException('Media '+el.error.code,'NotSupportedError'));};
+        let first;
+        if(source.wait){
+          m.local=true;
+          el.pause();
+          el.removeAttribute('src');
+          el.replaceChildren();
+          el.load();
+          el.onerror=error;
+          this.setVolume(this.gain);
+          // Keep the original trusted play request pending. Assigning src
+          // directly or calling load() after this point would abort it.
+          first=el.play();
+          first?.catch(()=>{});
+          this.onState();
+          const blob=await source.wait;
+          if(this.media!==m)return;
+          const ready=blob||recording(events,seconds,track.score.space/100);
+          m.url=this.cachedURL(track,ready);
+          const child=document.createElement('source');
+          child.type='audio/wav';
+          child.src=m.url;
+          child.onerror=()=>{if(this.media===m)fail(new DOMException('Bad WAV','NotSupportedError'));};
+          el.append(child);
+        } else {
+          el.onerror=error;
+          const same=(el.getAttribute('src')===m.url||el.firstElementChild?.src===m.url)&&!el.error;
+          if(!same){el.replaceChildren();el.src=m.url;}
+          this.setVolume(this.gain);
+          this.position();
+          const running=same&&!el.paused&&!el.ended;
+          first=direct||running?Promise.resolve():el.play();
+          this.onState();
+        }
         m.timeout=()=>fail(new DOMException('No media response','TimeoutError'));
         m.timer=setTimeout(m.timeout,waitLimit);
         await first;
@@ -338,7 +487,17 @@
     sync(score,restart=false) {
       this.dismiss();
       if(this.media)this.halt();
+      // A hard change can arrive while the next instruments are still
+      // cold. Do not start the new clock until its opening attack is ready.
+      const current=restart&&apple&&!this.prefer&&(this.pending||this.playing)&&
+        !this.prepared.off&&this.options.current();
+      const wait=current&&!this.prepared.get(current)?.open;
+      if(wait){this.plan=null;super.pause();}
       super.sync(score,restart);
+      if(wait){
+        this.prepared.plan(current,null,true);
+        super.play(this.prepared.get(current)?.first);
+      }
     }
     setMetronome(on) {
       const transfer=on&&this.media;
@@ -351,6 +510,7 @@
       const transfer=this.media&&beats===null;
       if(transfer)this.halt();
       super.sequence(beats,next,onAdvance);
+      this.prepare();
       if(transfer)super.play();
     }
     seek(beat) {
