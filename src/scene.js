@@ -282,29 +282,11 @@
       if(canvas.width!==Math.round(w*this.dpr))canvas.width=Math.round(w*this.dpr);
       if(canvas.height!==Math.round(full*this.dpr))canvas.height=Math.round(full*this.dpr);
       this.ctx.setTransform(this.dpr,0,0,this.dpr,0,this.top*this.dpr);
-      if(this.view.nebula){
-        const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*full)));
-        const quick=!this.actions.renderSize&&!this.motion.matches&&!OrbitaNebula.ready();
-        const key=w+'-'+full+'-'+ratio+'-'+this.palette+'-'+quick;
-        if(key!==this.spaceKey){
-          this.space.width=Math.round((w+2*pad)*ratio);
-          this.space.height=Math.round((full+2*pad)*ratio);
-          const c=this.space.getContext('2d');
-          c.setTransform(ratio,0,0,ratio,0,0);
-          const W=w+2*pad,H=full+2*pad;
-          const night=c.createRadialGradient(.5*W,.53*H,0,.5*W,.5*H,.59*Math.max(W,H));
-          night.addColorStop(0,'#0e1226aa');
-          night.addColorStop(.55,'#0b102b75');night.addColorStop(1,'#080d1626');
-          c.fillStyle=night;c.fillRect(0,0,W,H);
-          OrbitaNebula.draw(c,W,H,this.palette,true,quick);
-          if(quick&&!this.ready) this.ready=OrbitaNebula.notify(()=>{
-            this.ready=null;
-            if(!this.alternate&&this.view.nebula) this.layout();
-          });
-          this.stars=nearStars(w,h,this.palette);
-          this.spaceKey=key;
-        }
-      }
+      // A new score can take us straight from orbits to a different
+      // scene. Keep the first view ready, then tint a replacement sky
+      // only if an actual orbital frame will use it.
+      this.spaceDirty=true;
+      if(this.view.nebula&&!this.spaceKey)this.paintSpace();
 
       // On very small phones the upper-right orbit can run under the
       // scene picker. Measure once per layout, never on a playback frame.
@@ -317,6 +299,32 @@
       this.project(this.pose?.phase||0,this.lastMove);
       this.debris.layout(this);
       this.actions.invalidate();
+    }
+
+    paintSpace() {
+      const {w,h,full}=this;
+      this.spaceDirty=false;
+      const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*full)));
+      const quick=!this.actions.renderSize&&!this.motion.matches&&!OrbitaNebula.ready();
+      const key=w+'-'+full+'-'+ratio+'-'+this.palette+'-'+quick;
+      if(key!==this.spaceKey){
+        this.space.width=Math.round((w+2*pad)*ratio);
+        this.space.height=Math.round((full+2*pad)*ratio);
+        const c=this.space.getContext('2d');
+        c.setTransform(ratio,0,0,ratio,0,0);
+        const W=w+2*pad,H=full+2*pad;
+        const night=c.createRadialGradient(.5*W,.53*H,0,.5*W,.5*H,.59*Math.max(W,H));
+        night.addColorStop(0,'#0e1226aa');
+        night.addColorStop(.55,'#0b102b75');night.addColorStop(1,'#080d1626');
+        c.fillStyle=night;c.fillRect(0,0,W,H);
+        OrbitaNebula.draw(c,W,H,this.palette,true,quick);
+        if(quick&&!this.ready) this.ready=OrbitaNebula.notify(()=>{
+          this.ready=null;
+          if(!this.alternate&&this.view.nebula) this.layout();
+        });
+        this.stars=nearStars(w,h,this.palette);
+        this.spaceKey=key;
+      }
     }
 
     pixelRatio(dpr,w,h) {
@@ -342,6 +350,7 @@
         pan.stamp=null;
       }
       if (!this.view.nebula) return;
+      if(this.spaceDirty)this.paintSpace();
       if (pan.stamp!==null) {
         const k=1-Math.exp(-clamp(now-pan.stamp,0,160)/126);
         pan.x+=(pan.dx-pan.x)*k;

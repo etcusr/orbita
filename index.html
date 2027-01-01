@@ -7294,29 +7294,11 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       if(canvas.width!==Math.round(w*this.dpr))canvas.width=Math.round(w*this.dpr);
       if(canvas.height!==Math.round(full*this.dpr))canvas.height=Math.round(full*this.dpr);
       this.ctx.setTransform(this.dpr,0,0,this.dpr,0,this.top*this.dpr);
-      if(this.view.nebula){
-        const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*full)));
-        const quick=!this.actions.renderSize&&!this.motion.matches&&!OrbitaNebula.ready();
-        const key=w+'-'+full+'-'+ratio+'-'+this.palette+'-'+quick;
-        if(key!==this.spaceKey){
-          this.space.width=Math.round((w+2*pad)*ratio);
-          this.space.height=Math.round((full+2*pad)*ratio);
-          const c=this.space.getContext('2d');
-          c.setTransform(ratio,0,0,ratio,0,0);
-          const W=w+2*pad,H=full+2*pad;
-          const night=c.createRadialGradient(.5*W,.53*H,0,.5*W,.5*H,.59*Math.max(W,H));
-          night.addColorStop(0,'#0e1226aa');
-          night.addColorStop(.55,'#0b102b75');night.addColorStop(1,'#080d1626');
-          c.fillStyle=night;c.fillRect(0,0,W,H);
-          OrbitaNebula.draw(c,W,H,this.palette,true,quick);
-          if(quick&&!this.ready) this.ready=OrbitaNebula.notify(()=>{
-            this.ready=null;
-            if(!this.alternate&&this.view.nebula) this.layout();
-          });
-          this.stars=nearStars(w,h,this.palette);
-          this.spaceKey=key;
-        }
-      }
+      // A new score can take us straight from orbits to a different
+      // scene. Keep the first view ready, then tint a replacement sky
+      // only if an actual orbital frame will use it.
+      this.spaceDirty=true;
+      if(this.view.nebula&&!this.spaceKey)this.paintSpace();
 
       // On very small phones the upper-right orbit can run under the
       // scene picker. Measure once per layout, never on a playback frame.
@@ -7329,6 +7311,32 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       this.project(this.pose?.phase||0,this.lastMove);
       this.debris.layout(this);
       this.actions.invalidate();
+    }
+
+    paintSpace() {
+      const {w,h,full}=this;
+      this.spaceDirty=false;
+      const ratio=Math.min(1.5,this.dpr,Math.sqrt(2190000/(w*full)));
+      const quick=!this.actions.renderSize&&!this.motion.matches&&!OrbitaNebula.ready();
+      const key=w+'-'+full+'-'+ratio+'-'+this.palette+'-'+quick;
+      if(key!==this.spaceKey){
+        this.space.width=Math.round((w+2*pad)*ratio);
+        this.space.height=Math.round((full+2*pad)*ratio);
+        const c=this.space.getContext('2d');
+        c.setTransform(ratio,0,0,ratio,0,0);
+        const W=w+2*pad,H=full+2*pad;
+        const night=c.createRadialGradient(.5*W,.53*H,0,.5*W,.5*H,.59*Math.max(W,H));
+        night.addColorStop(0,'#0e1226aa');
+        night.addColorStop(.55,'#0b102b75');night.addColorStop(1,'#080d1626');
+        c.fillStyle=night;c.fillRect(0,0,W,H);
+        OrbitaNebula.draw(c,W,H,this.palette,true,quick);
+        if(quick&&!this.ready) this.ready=OrbitaNebula.notify(()=>{
+          this.ready=null;
+          if(!this.alternate&&this.view.nebula) this.layout();
+        });
+        this.stars=nearStars(w,h,this.palette);
+        this.spaceKey=key;
+      }
     }
 
     pixelRatio(dpr,w,h) {
@@ -7354,6 +7362,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
         pan.stamp=null;
       }
       if (!this.view.nebula) return;
+      if(this.spaceDirty)this.paintSpace();
       if (pan.stamp!==null) {
         const k=1-Math.exp(-clamp(now-pan.stamp,0,160)/126);
         pan.x+=(pan.dx-pan.x)*k;
@@ -12938,13 +12947,10 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       for(const layer of Object.values(scene))if(layer?.canvas) {
         const c=layer.canvas;
         delete layer.c;
-        if(c.transferToImageBitmap) {
-          layer.canvas=c.transferToImageBitmap();
-          transfer.push(layer.canvas);
-        }else{
-          layer.canvas=c.getContext('2d').getImageData(0,0,c.width,c.height);
-          transfer.push(layer.canvas.data.buffer);
-        }
+        // A GPU-backed bitmap can go blank when its worker is torn
+        // down. Transfer the pixels and let the display own the layers.
+        layer.canvas=c.getContext('2d').getImageData(0,0,c.width,c.height);
+        transfer.push(layer.canvas.data.buffer);
       }
       return {scene,size};
     }
@@ -23242,6 +23248,25 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         this.position();
       }
     }
+    // A broadcast has no printed thumbnail. Let the existing cover cache
+    // paint the next one between cuts, well after the first audio gesture.
+    warmCover() {
+      const r=this.radio;
+      if(this.warming||r.repeat||!this.clock.media||!this.clock.playing)return;
+      const next=r.items[r.upcoming()];
+      if(!Number.isInteger(next.score.seed)||next.score.seed===this.warmed)return;
+      this.warming=true;
+      const paint=()=>{
+        this.warming=false;
+        if(!this.active()||r.repeat||!this.clock.playing||!this.clock.media||
+           r.items[r.upcoming()]!==next||this.clock.seconds<3||
+           R.duration(r.current)-this.clock.seconds<2)return;
+        OrbitaCovers.draw($('art').cloneNode(),next.score,true);
+        this.warmed=next.score.seed;
+      };
+      if(window.requestIdleCallback)requestIdleCallback(paint,{timeout:1100});
+      else setTimeout(paint,80);
+    }
     tick(force=false,t=this.clock.seconds) {
       // Seeking in beats can turn an exact second into e.g. 14.999999999999998.
       // Share a single display time between the studio, player and queue.
@@ -23258,6 +23283,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       const move=force||step!==this.sliderStep;
       if (!move && !changed) return;
       const duration=R.duration(this.radio.current);
+      if(changed&&second>=3&&duration-t>2)this.warmCover();
       const queue=this.shown;
       if (force||changed) {
         const time=mmss(Math.min(second,Math.round(duration)));

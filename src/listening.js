@@ -190,6 +190,25 @@
         this.position();
       }
     }
+    // A broadcast has no printed thumbnail. Let the existing cover cache
+    // paint the next one between cuts, well after the first audio gesture.
+    warmCover() {
+      const r=this.radio;
+      if(this.warming||r.repeat||!this.clock.media||!this.clock.playing)return;
+      const next=r.items[r.upcoming()];
+      if(!Number.isInteger(next.score.seed)||next.score.seed===this.warmed)return;
+      this.warming=true;
+      const paint=()=>{
+        this.warming=false;
+        if(!this.active()||r.repeat||!this.clock.playing||!this.clock.media||
+           r.items[r.upcoming()]!==next||this.clock.seconds<3||
+           R.duration(r.current)-this.clock.seconds<2)return;
+        OrbitaCovers.draw($('art').cloneNode(),next.score,true);
+        this.warmed=next.score.seed;
+      };
+      if(window.requestIdleCallback)requestIdleCallback(paint,{timeout:1100});
+      else setTimeout(paint,80);
+    }
     tick(force=false,t=this.clock.seconds) {
       // Seeking in beats can turn an exact second into e.g. 14.999999999999998.
       // Share a single display time between the studio, player and queue.
@@ -206,6 +225,7 @@
       const move=force||step!==this.sliderStep;
       if (!move && !changed) return;
       const duration=R.duration(this.radio.current);
+      if(changed&&second>=3&&duration-t>2)this.warmCover();
       const queue=this.shown;
       if (force||changed) {
         const time=mmss(Math.min(second,Math.round(duration)));

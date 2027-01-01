@@ -1112,13 +1112,10 @@
       for(const layer of Object.values(scene))if(layer?.canvas) {
         const c=layer.canvas;
         delete layer.c;
-        if(c.transferToImageBitmap) {
-          layer.canvas=c.transferToImageBitmap();
-          transfer.push(layer.canvas);
-        }else{
-          layer.canvas=c.getContext('2d').getImageData(0,0,c.width,c.height);
-          transfer.push(layer.canvas.data.buffer);
-        }
+        // A GPU-backed bitmap can go blank when its worker is torn
+        // down. Transfer the pixels and let the display own the layers.
+        layer.canvas=c.getContext('2d').getImageData(0,0,c.width,c.height);
+        transfer.push(layer.canvas.data.buffer);
       }
       return {scene,size};
     }

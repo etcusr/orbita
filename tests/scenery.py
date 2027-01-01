@@ -60,6 +60,20 @@ def travel(browser, failure):
         assert not summary['installs' if failure else 'sync'],summary
         assert summary['closed']==summary['opened'] and len(summary['opened'])==(1 if failure else 2),summary
         if not failure:
+            # A ready flag and a colourful pixel strip can also describe
+            # the gallery preview. Confirm that the actual observatory
+            # survived worker termination, including its foreground.
+            assert p.evaluate("""()=>{
+                const scene=world.renderer('rise').scene;
+                return ['sky','ice','banks','scope'].every(key=>{
+                    const source=scene[key].canvas, c=document.createElement('canvas');
+                    c.width=c.height=64;
+                    const ctx=c.getContext('2d');
+                    ctx.drawImage(source,0,0,64,64);
+                    return source instanceof HTMLCanvasElement &&
+                        new Set(ctx.getImageData(0,0,64,64).data).size>30;
+                });
+            }""")
             p.evaluate("""()=>{
                 world.go('horizon',true);
                 world.renderer('rise').dispose();
