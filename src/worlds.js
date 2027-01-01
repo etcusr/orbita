@@ -119,10 +119,19 @@
         this.cold=true;
       }
     }
+    endFade() {
+      // Only a captured canvas belongs to this transition. The preview
+      // image may be used again by the scenery loader.
+      if(this.fade&&this.fade.kind!=='preview'){
+        const c=this.fade.frame;
+        c.width=c.height=1;
+      }
+      this.fade=null;
+    }
     // A copy of the old canvas lets the outgoing camera keep travelling
     // while the new renderer takes over, without running two heavy scenes.
     capture(kind) {
-      this.fade=null;
+      this.endFade();
       if (this.motion.matches||this.actions.renderSize||!this.painted||!this.w) return;
       const c=document.createElement('canvas');
       const scale=Math.min(1,Math.sqrt(1760000/(this.canvas.width*this.canvas.height)));
@@ -143,7 +152,7 @@
       if(!instant) {
         this.actions.reserve?.();
         this.capture(name===this.scene?'near':name==='orbits'?'back':'in');
-      } else this.fade=null;
+      } else this.endFade();
       const pending=this.scenery?.job;
       if(pending&&(!this.fade||pending.view!==this.renderers.get(name)))this.scenery.cancel();
       this.scene=name;
@@ -286,7 +295,10 @@
         const opening=!this.painted&&!this.fade&&!reduce&&!!this.scenery;
         if(opening&&types[this.scene].factory)this.preview??=this.scenery.poster(this.scene);
         if(this.preview) {
-          if(!reduce)this.fade={frame:this.preview,kind:'preview',duration:510};
+          if(!reduce){
+            this.endFade();
+            this.fade={frame:this.preview,kind:'preview',duration:510};
+          }
           this.preview=null;
         }
         const key=reduce&&!this.fade?fields.map(k=>this.camera[k]).join(':'):null;
@@ -321,7 +333,7 @@
       if(waiting)fade.wait??=now;
       else fade.start??=now;
       const q=waiting?0:this.motion.matches?1:clamp((now-fade.start)/(fade.duration||(near?540:1010)),0,1);
-      if(q===1){ this.fade=null;return; }
+      if(q===1){ this.endFade();return; }
       const k=smooth(q);
       const fit=Math.max(w/fade.frame.width,h/fade.frame.height);
       const width=fit*fade.frame.width,height=fit*fade.frame.height;
@@ -473,7 +485,7 @@
       this.resize?.disconnect();
       for(const renderer of this.renderers.values()) renderer.dispose?.();
       this.renderers.clear();
-      this.fade=null;
+      this.endFade();
     }
   }
   root.OrbitaScene=Scene;

@@ -281,8 +281,20 @@
       </section>
     </footer>
     <div id="compact" hidden>
+      <div id="credits" aria-hidden="true">
+        <div id="credit-album"></div>
+        <div id="credit-title"></div>
+      </div>
+      <button id="film-cover" class="square" aria-controls="heading" aria-expanded="false" aria-label="Показать плеер" title="Показать плеер" hidden>
+        <canvas id="film-art" width="96" height="96" aria-hidden="true"></canvas>
+        <i data-icon="down" data-size="20"></i>
+      </button>
+      <button id="film-awake" aria-label="Не гасить экран" title="Не гасить экран во время музыки" aria-pressed="false" hidden>
+        <i data-icon="sun" data-size="18"></i><span>Не гасить экран</span>
+      </button>
       <button id="compact-play" class="square" aria-label="Играть"></button>
       <button id="compact-next" class="square" aria-label="Следующая пьеса" title="Следующая пьеса (→)" hidden><i data-icon="next" data-size="18"></i></button>
+      <button id="film-photo" class="square" aria-label="Снимок" title="Снимок (U)" aria-keyshortcuts="U" hidden><i data-icon="camera" data-size="20"></i></button>
       <button id="compact-scenes" class="square" aria-label="Следующая сцена" title="Следующая сцена (X)" aria-keyshortcuts="X"><i data-icon="scenery" data-size="20"></i></button>
       <button id="exit-focus" class="square" title="Показать интерфейс (F)" aria-label="Показать интерфейс"><i data-icon="shrink"></i></button>
     </div>

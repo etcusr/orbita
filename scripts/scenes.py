@@ -76,8 +76,8 @@ CREATE = r"""async () => {
 }"""
 
 
-def screens(browser, folder):
-    """Capture both editions while the keys and the orbital trails are lit."""
+def screens(browser, folder, cinema=False):
+    """Capture the instrument or the opening credits of a real flight."""
     def wait_for_time(page, seconds):
         page.evaluate('''seconds => new Promise((ok,fail)=>{
             const start=performance.now();
@@ -90,21 +90,28 @@ def screens(browser, folder):
             check();
         })''',seconds)
 
-    for locale, name in [('', 'dawn.png'), ('en', 'dawn-en.png')]:
+    for locale, suffix in [('', ''), ('en', '-en')]:
         p = browser.new_page(offline=True, viewport=dict(width=1280, height=720))
-        p.goto((ROOT/locale/'index.html').as_uri()+'#night')
+        route='?scene=galaxy&auto=music&flight=1' if cinema else ''
+        p.goto((ROOT/locale/'index.html').as_uri()+route+'#night')
         p.evaluate('document.fonts.ready')
         if p.is_visible('#listen-start'):
             p.click('#listen-start')
         p.mouse.move(1,1)
         wait_for_time(p,.3)
+        if cinema:
+            p.wait_for_selector('#film-cover[aria-expanded=false]',timeout=7000)
+            wait_for_time(p,3.8)
+            p.screenshot(path=str(folder/('cinema'+suffix+'.jpg')),type='jpeg',quality=94)
+            p.close()
+            continue
         p.evaluate('''() => {
             const el=document.getElementById('seek');
             el.value=11.6;
             el.dispatchEvent(new Event('input'));
         }''')
         wait_for_time(p,12.35)
-        p.screenshot(path=str(folder/name))
+        p.screenshot(path=str(folder/('dawn'+suffix+'.png')))
         p.close()
 
 
@@ -188,7 +195,7 @@ def backdrop(browser, folder):
     print(dest,result)
 
 
-def generate(folder, video, screen=False, limb=False, sheet=False, covers=False, sky=False, wallpaper=False, clouds=False):
+def generate(folder, video, screen=False, limb=False, sheet=False, covers=False, sky=False, wallpaper=False, clouds=False, cinema=False):
     folder.mkdir(exist_ok=True,parents=True)
     flags=['--mute-audio']
     if sys.platform=='darwin':
@@ -204,8 +211,8 @@ def generate(folder, video, screen=False, limb=False, sheet=False, covers=False,
             return materials(browser, folder)
         if limb:
             return globe(browser, folder)
-        if screen:
-            return screens(browser, folder)
+        if screen or cinema:
+            return screens(browser, folder, cinema)
         p = browser.new_page(offline=True)
         p.set_default_timeout(120000)
         p.on('console', lambda message: print(message.text[:160], flush=True))
@@ -238,6 +245,7 @@ if __name__ == '__main__':
     kind=parser.add_mutually_exclusive_group()
     kind.add_argument('--video', action='store_true')
     kind.add_argument('--screen', action='store_true')
+    kind.add_argument('--cinema', action='store_true')
     kind.add_argument('--limb', action='store_true')
     kind.add_argument('--materials', action='store_true')
     kind.add_argument('--sleeves', action='store_true')
@@ -246,4 +254,4 @@ if __name__ == '__main__':
     kind.add_argument('--nebula', action='store_true')
     args=parser.parse_args()
     generate(args.folder,args.video,screen=args.screen,limb=args.limb,sheet=args.materials,
-             covers=args.sleeves,sky=args.backdrop,wallpaper=args.wallpapers,clouds=args.nebula)
+             covers=args.sleeves,sky=args.backdrop,wallpaper=args.wallpapers,clouds=args.nebula,cinema=args.cinema)

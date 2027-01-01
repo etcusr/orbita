@@ -15,6 +15,7 @@ ap.add_argument('-H','--height',type=int,default=844)
 ap.add_argument('-d','--dpr',type=float,default=3)
 ap.add_argument('--profile',action='store_true')
 ap.add_argument('--audio',choices=['live','player'],default='live')
+ap.add_argument('--cinema',action='store_true',help='Measure the whole window after the player folds away')
 ap.add_argument('--quality',choices=['auto','smooth','detail'],default='auto')
 ap.add_argument('--cpu',action='store_true')
 ap.add_argument('--jitless',action='store_true',help='Run without runtime compilation of JavaScript')
@@ -63,7 +64,9 @@ with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
             errors=[]
             p.on('pageerror',lambda e: errors.append(str(e)))
             p.add_init_script('localStorage.setItem("orbita.v1.quality",JSON.stringify('+json.dumps(args.quality)+'))')
-            p.goto(Path(src).resolve().as_uri()+'?audio='+args.audio+'&auto=off&scene='+scene+'#night')
+            query='?audio='+args.audio+'&auto=off&scene='+scene
+            if args.cinema:query+='&flight=1'
+            p.goto(Path(src).resolve().as_uri()+query+'#night')
             p.evaluate('document.fonts.ready')
             if p.is_visible('#listen-start'):p.tap('#listen-start')
             # A fast preview can make a still-loading landscape look
@@ -84,6 +87,7 @@ with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
                  }
                  poll();
             })""")
+            if args.cinema:p.wait_for_selector('#film-cover[aria-expanded=false]',timeout=35000)
             p.evaluate(ready,args.profile)
             assert p.evaluate('document.querySelector("#field").dataset.scene')==scene
             z=p.evaluate('sec=>startProbe(sec)',args.seconds)
@@ -92,7 +96,7 @@ with sync_playwright() as pw,pw.chromium.launch(args=opts) as b:
             dt=[b[0]-a[0] for a,b in zip(raw,raw[1:])]
             work=[r[2] for r in raw]
             def percentile(arr,frac):return round(sorted(arr)[int(frac*(len(arr)-1))],1)
-            z.update(scene=scene,build=src,audio=args.audio,lead=lead,fps=round(1000/statistics.mean(dt),1),
+            z.update(scene=scene,build=src,audio=args.audio,cinema=args.cinema,lead=lead,fps=round(1000/statistics.mean(dt),1),
                      interval95=percentile(dt,.95),long=sum(d>40 for d in dt),
                      js50=percentile(work,.5),js95=percentile(work,.95),
                      mean=round(statistics.mean(work),2))

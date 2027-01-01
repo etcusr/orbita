@@ -264,12 +264,14 @@
       keys.flash(note.id,true);
     }});
   const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,comet,
+    cinema:()=>flight.offer(toggleFocus),
     free:()=>listening()&&!echo.active&&!recording&&!sounds.active&&!roll.zoomed&&!selected()&&
       $('lights-panel').hidden&&!dialog.open&&!document.hidden,
     strike:id=>perform(planet(id)),before(){
       closeEditor();closeKey();closeLights();
       if (roll.zoomed) roll.zoom(false);
     }});
+  const flight=player.flight=new OrbitaFlight({clock,player,notify,camera});
   const sounds=new OrbitaSounds({
     clock,show,play,score:()=>score,layout:()=>keys.layout,
     hit:p=>audition(p,true,true),muted:()=>!volume,mute:()=>$('mute').click(),
@@ -823,7 +825,7 @@
     $('key-panel').hidden=true;
     $('key').setAttribute('aria-expanded','false');
   }
-  function toggleFocus() {
+  function toggleFocus(fromLink=false) {
     stopRecording();
     if (clock.metronome) metronome(false);
     if (roll.zoomed) roll.zoom(false);
@@ -833,7 +835,8 @@
     closeLights();
     $('hint').hidden=true;
     $('compact').hidden=!focused;
-    (focused?$('exit-focus'):$('focus')).focus({preventScroll:true});
+    flight.refresh();
+    if(fromLink!==true)(focused?$('exit-focus'):$('focus')).focus({preventScroll:true});
     invalidate();
   }
 
@@ -892,7 +895,7 @@
         <div>Переключить систему <kbd>← →</kbd></div>
         <div>Сдвинуть выбранную планету <kbd>Shift + ← →</kbd></div>
         <div>Случайная система <kbd>R</kbd></div>
-        <div>Скрыть интерфейс <kbd>V</kbd></div>
+        <div>Кинозал / скрыть интерфейс <kbd>V</kbd></div>
         <div>Вид сверху <kbd>O</kbd></div>
         <div>Включить или выключить звук <kbd>M</kbd></div>
         <div>Отменить правку <kbd>⌘ / Ctrl + Z</kbd></div>
@@ -1434,6 +1437,7 @@
   const startAt=radio.position;
   update(true);
   if (listening() && startAt) seek(startAt);
+  flight.start(()=>toggleFocus(true));
 
   // Start only if the browser itself starts the audio context. A blocked
   // context stays ready for Play or Space, never for an unrelated click.

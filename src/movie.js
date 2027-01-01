@@ -20,9 +20,9 @@
     return image;
   }
 
-  function backdrop(w,h,img) {
-    const bg=surface(w,h);
+  function backdrop(w,h,img,bg=surface(w,h)) {
     const c=bg.getContext('2d',{alpha:false});
+    c.save();
     const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight);
     const iw=img.naturalWidth*scale, ih=img.naturalHeight*scale;
     c.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
@@ -33,7 +33,6 @@
     g.addColorStop(.96,'#03060bc9');
     c.fillStyle=g;
     c.fillRect(0,0,w,h);
-    c.save();
     c.translate(w*.5,h*.47);c.scale(w*.75,h*.8);
     const edge=c.createRadialGradient(0,0,.2,0,0,1);
     edge.addColorStop(0,'#060a1400');
@@ -141,6 +140,7 @@
     function close(shot) {
       if(!shot.sky) return;
       shot.sky.dispose();
+      shot.sky.space.width=shot.sky.space.height=1;
       shot.view.width=shot.view.height=1;
       shot.sky=shot.view=null;
     }
@@ -221,7 +221,12 @@
         c.globalAlpha=1;
       }
     }
-    return {canvas,draw,dispose:()=>shots.forEach(close)};
+    function dispose(){
+      shots.forEach(close);
+      lettering.width=lettering.height=1;
+      if(background)background.width=background.height=1;
+    }
+    return {canvas,draw,dispose};
   }
 
   // Capture the camera, note envelopes and time once. Changing aspect
@@ -241,7 +246,7 @@
       try {
         if(scene==='orbits') {
           await OrbitaDebris.ready();
-          c.drawImage(backdrop(w,h,await artwork()),0,0);
+          backdrop(w,h,await artwork(),canvas);
           const holder=document.createElement('div'),target=surface(w,h);
           holder.append(target);
           const sky=new OrbitaScene(holder,{invalidate(){},readOnly:true,

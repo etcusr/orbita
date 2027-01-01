@@ -1,18 +1,20 @@
 [English README](README.en.md) · [Play Orbita in English](https://etcusr.github.io/orbita/en/)
 
-# Орбита 4.9
+# Орбита 4.10
 
-**[Поймать комету](https://etcusr.github.io/orbita/?scene=galaxy&auto=music&comet=1#night)** · [Полёт с музыкой · 17 с](https://etcusr.github.io/orbita/examples/comet.mp4)
+Восемь планет играют, когда проходят через светлые точки на орбитах. Подыграйте им на клавишах под небом или нажимайте **1–8**. В «Орбите» 20 инструментов и 22 авторские пьесы. Оценивайте музыку, и радио будет сочинять новые пьесы с учётом вашего вкуса.
 
-**[Новая «Классика» · 10:38](https://etcusr.github.io/orbita/#classic)** · [Скачать альбом с главами](https://etcusr.github.io/orbita/examples/classic.m4a) · [Ранние эскизы](https://etcusr.github.io/orbita/#sketches)
+**[Кинозал · Ночная линия](https://etcusr.github.io/orbita/?scene=galaxy&auto=music&flight=1#night)** · [Полёт с радио](https://etcusr.github.io/orbita/?scene=galaxy&auto=music&flight=1#radio) · [Открыть студию](https://etcusr.github.io/orbita/#studio)
 
-**[Начать у чёрной дыры](https://etcusr.github.io/orbita/?scene=horizon&auto=music#classic)** · [Рассвет в обсерватории](https://etcusr.github.io/orbita/#rise) · [Атлас крупным планом](https://etcusr.github.io/orbita/#planet=5) · [Шесть сцен со звуком · 38 с](https://etcusr.github.io/orbita/examples/horizon.mp4)
+[![«Ночная линия» в кинозале. Нажмите на кадр, чтобы начать полёт.](examples/cinema.jpg)](https://etcusr.github.io/orbita/?scene=galaxy&auto=music&flight=1#night)
 
-**[Включить радио](https://etcusr.github.io/orbita/#radio)** · [Оценки и рекомендации](#радио)
-
-**[Слушать «Ночную линию» · 6:43](https://etcusr.github.io/orbita/#night)** · [Скачать M4A](https://etcusr.github.io/orbita/examples/night.m4a) · [Архив · 7:54](https://etcusr.github.io/orbita/#all) · [Выбрать звук](https://etcusr.github.io/orbita/#sounds) · [Открыть студию](https://etcusr.github.io/orbita/#studio)
-
-«Орбита» — музыкальный инструмент в виде планетария. Каждая планета играет, когда проходит через светлую точку на своей орбите. Под небом у неё есть своя неподвижная клавиша. Можно подыграть альбому, записать партию или разобрать любую из 22 пьес по нотам.
+| В браузере | Ещё в «Орбите» |
+|---|---|
+| **[Слушать «Ночную линию» · 6:43](https://etcusr.github.io/orbita/#night)** | [Скачать M4A](https://etcusr.github.io/orbita/examples/night.m4a) · [Архив · 7:54](https://etcusr.github.io/orbita/#all) |
+| **[Новая «Классика» · 10:38](https://etcusr.github.io/orbita/#classic)** | [Скачать альбом с главами](https://etcusr.github.io/orbita/examples/classic.m4a) · [Ранние эскизы](https://etcusr.github.io/orbita/#sketches) |
+| **[Включить радио](https://etcusr.github.io/orbita/#radio)** | [Оценки и рекомендации](#радио) · [Выбрать звук](https://etcusr.github.io/orbita/#sounds) |
+| **[Поймать комету](https://etcusr.github.io/orbita/?scene=galaxy&auto=music&comet=1#night)** | [Полёт с музыкой · 17 с](https://etcusr.github.io/orbita/examples/comet.mp4) |
+| **[Начать у чёрной дыры](https://etcusr.github.io/orbita/?scene=horizon&auto=music#classic)** | [Рассвет в обсерватории](https://etcusr.github.io/orbita/#rise) · [Атлас крупным планом](https://etcusr.github.io/orbita/#planet=5) · [Шесть сцен со звуком · 38 с](https://etcusr.github.io/orbita/examples/horizon.mp4) |
 
 При первом открытии [сайта](https://etcusr.github.io/orbita/) в очереди стоит **«Ночная линия»**. Если музыка сама не началась, нажмите **Слушать** или **пробел**. При следующем визите «Орбита» вспомнит очередь, позицию и паузу. Черновик останется в студии.
 
@@ -29,6 +31,14 @@
 Кнопки **EN** и **RU** в верхней панели меняют язык сайта. У [английской версии](https://etcusr.github.io/orbita/en/) и русской в одном браузере общие черновик, очередь и коллекция. Названия ваших работ и текст открыток остаются на языке оригинала.
 
 ## Сцены
+
+### Кинозал
+
+Откройте **Сцены → Кинозал**, нажмите **V** или значок с четырьмя уголками. Во время прослушивания небо займёт всё окно. При смене пьесы появятся короткие титры. Нажмите миниатюру обложки внизу, чтобы развернуть плеер, перемотать музыку или поставить оценку. Стрелка вниз свернёт плеер. Камера сохраняет кадр без титров и кнопок. Для выхода нажмите четыре уголка, **V** или **Esc**. На цифровой раскладке работает и **F**.
+
+В развёрнутом плеере можно включить **Не гасить экран**, если браузер поддерживает эту функцию. Выбор действует до выхода из кинозала. На паузе и в скрытой вкладке экран может погаснуть как обычно. При низком заряде устройство может отклонить запрос.
+
+### Шесть видов неба
 
 [![Орбиты, полёт сквозь галактику, кольца Атласа, полярное сияние, чёрная дыра и обсерватория](examples/scenes.png)](https://etcusr.github.io/orbita/examples/horizon.mp4)
 
@@ -343,11 +353,13 @@ python3 -B scripts/scenes.py --video
 - Для `test:webkit` нужны macOS, Swift 6 и WebKit. Файл `tests/SmokeWebKit.swift` открывает инструмент и открытку в изолированных WebView, заглушает выход звука внутри теста и сравнивает время аккордов на соседних кругах.
 - `scripts/showcase.py` заново экспортирует «После полуночи» через интерфейс в `.scratch/showcase`. Можно указать другую папку первым аргументом. Для ролика нужен браузер с кодировщиками.
 
+- С флагом `--cinema` тест `tests/autoflight.py` проверяет минуту полёта через шесть сцен с сенсорным управлением. В `tests/frames.py` этот флаг включает замер на всё окно со свёрнутым плеером.
+- `tests/flight.py` проверяет плеер в кинозале на 16 размерах окна и имитирует управление экраном. `tests/awake.test.js` проверяет отключение этой функции на паузе и при выходе, в том числе при запоздалом ответе браузера.
 - `tests/frames.py` измеряет интервалы кадров и время работы JavaScript на одном фрагменте «Ночной линии». Для сравнения укажите несколько HTML-файлов подряд. Вариант `--audio player` проверяет встроенный плеер с местной записью, `--audio live` включает синтез. Перед замером сценарий ждёт готовности сцены и завершения перехода от миниатюры. Размер окна по умолчанию 390 × 844. Производительность зависит от компьютера, на котором проходит тест.
 - Для замера без быстрой компиляции JavaScript используйте `python3 -B tests/frames.py --jitless --profile -s orbits -w 402 -H 637 -d 3`. Это отдельный режим Chromium на вашем компьютере. Ключ `--cpu` отключает и аппаратное ускорение графики.
 - `python3 -B scripts/scenes.py --materials assets` рассчитывает миниатюры планет, Солнца и астероидов. Запустите тот же сценарий с `--sleeves assets` для обложек или `--backdrop assets` для копии звёздного неба в WebP. После обновления ресурсов заново выполните `npm run build`.
 - `python3 -B scripts/scenes.py --wallpapers` создаёт три вертикальные заставки. С помощью `python3 -B scripts/scenes.py --nebula assets` можно заново вычислить карту плотности туманности.
-- `scripts/scenes.py` рисует шесть миниатюр WebP для `assets/scenes` и одну иллюстрацию для README. С флагом `--video` собирает 38-секундный ролик, с `--screen` снимает обе версии плеера. Команда `python3 -B scripts/scenes.py --limb assets` заново рассчитывает ночную сторону планеты из `scripts/limb.mjs`. По умолчанию результат сохраняется в `.scratch/scenes`.
+- `scripts/scenes.py` рисует шесть миниатюр WebP для `assets/scenes` и одну иллюстрацию для README. Флаг `--video` собирает 38-секундный ролик. С флагом `--screen` скрипт снимает обе версии плеера, с `--cinema` — начальные титры. Команда `python3 -B scripts/scenes.py --limb assets` заново рассчитывает ночную сторону планеты из `scripts/limb.mjs`. По умолчанию результат сохраняется в `.scratch/scenes`.
 
 ### Запись альбомов
 

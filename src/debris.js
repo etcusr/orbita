@@ -29,8 +29,8 @@
     {seed:6,tau:28.81,px:-.34,py:.49,r:.128},
     {seed:3,tau:32.05,px:.356,py:-.484,r:.081}
   ];
-  function sheet(small) {
-    const canvas=document.createElement('canvas');
+  function sheet(small,canvas) {
+    canvas??=document.createElement('canvas');
     const size=canvas.width=canvas.height=small?704:1344;
     const c=canvas.getContext('2d'),R=size*.443;
     const rnd=OrbitaSun.rng(7341);
@@ -113,7 +113,7 @@
       this.art.fast=OrbitaMiniatures.active(s);
       if(s.orbits.length<3||!s.view.nebula||this.dust&&this.small===this.dim)return;
       this.dim=this.small;
-      this.dust=sheet(this.small);
+      this.dust=sheet(this.small,this.dust);
     }
     stream(c,s,time,detail=1) {
       const n=s.orbits.length;

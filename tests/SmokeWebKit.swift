@@ -249,6 +249,15 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     $('dismiss').click();
     const savedStation=JSON.stringify(station());
     $('scenes').click();
+    $('film-enter').click();
+    const heading=$('heading');
+    assert(!$('compact').hidden && !$('film-cover').hidden, 'Cinema');
+    $('film-cover').click();
+    assert(heading.parentElement===$('compact') && heading.contains($('play')), 'One player in cinema');
+    $('exit-focus').click();
+    assert(heading.parentElement.tagName==='MAIN' && heading.contains($('play')) &&
+      JSON.stringify(station())===savedStation, 'Same controls and position after cinema');
+    $('scenes').click();
     await until(()=>document.querySelectorAll('#gallery img.loaded').length===6, 'Offline scene gallery');
     $('scene-calm').click();
     $('scene-galaxy').click();
@@ -287,7 +296,7 @@ final class LocalCheck: NSObject, WKNavigationDelegate {
     assert($('play-label').textContent !== 'Пауза', 'Pause postcard');
     checkOutput();
     await probe.ctx.close();
-    return 'WebKit · Night Line, earlier albums, radio, ratings, six scenes, seek, cover, twenty voices, eight ensembles, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
+    return 'WebKit · Night Line, earlier albums, radio, ratings, cinema, six scenes, seek, cover, twenty voices, eight ensembles, octet, keyboard, chord, recording, repeat, solo, save/load, WAV, MIDI and playable postcard passed';
     """
 
     func check(card: String? = nil) {

@@ -48,7 +48,12 @@
     let type='wav', length=30, whole=false, busy=false, vertical=false, preview, profile, job, revision=0;
     const canvas=$('film-preview');
     const active=()=>dialog.open && btn.isConnected;
-    dialog.addEventListener('close',()=>{revision++;job?.abort();preview?.dispose?.();},{once:true});
+    function release() {
+      preview?.dispose?.();
+      preview=profile=null;
+      canvas.width=canvas.height=1;
+    }
+    dialog.addEventListener('close',()=>{revision++;job?.abort();release();},{once:true});
     $('cancel-film').onclick=()=>job?.abort();
     const descriptions={
       wav:'Стереозапись с начала композиции. Звучание планет и реверберация сохранятся. Громкость устройства на запись не влияет.',
@@ -87,8 +92,8 @@
         const view=await OrbitaMovie.create({piece,canvas,events:timeline(),seconds:length,mode,camera,
           titled:$('titled').checked,tour,reserve});
         if (!current()) {view.dispose();return;}
-        view.draw(tour?length*.34:2.6);
         preview=view;
+        view.draw(tour?length*.34:2.6);
         profile=codec;
         const format=codec.ext==='mp4'?'MP4':'WebM';
         $('output-type').textContent=format+' со звуком · '+width+' × '+height+' · 30 кадров/с';
@@ -96,6 +101,7 @@
         btn.innerHTML=icon('download',17)+'Скачать '+format;
       } catch {
         if (!current()) return;
+        release();
         $('film-poster').hidden=true;
         $('output-type').textContent='Не удалось подготовить кадр. Попробуйте другой формат.';
         btn.textContent='Видео недоступно';
@@ -125,8 +131,7 @@
         b.setAttribute('aria-pressed',!whole&&Number(b.dataset.seconds)===length);
       }
       if (film) return prepare();
-      preview?.dispose?.();
-      preview=null;
+      if(preview)release();
       btn.innerHTML=icon('download',17)+({wav:'Скачать WAV',mid:'Скачать MIDI',json:'Скачать систему',html:'Скачать открытку'})[type];
     }
     for (const b of $('formats').children) b.onclick=()=>{ if (!busy) { type=b.dataset.type; options(); } };

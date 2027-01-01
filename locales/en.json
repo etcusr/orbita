@@ -810,5 +810,16 @@
   "Замеры идут при воспроизведении с открытой сценой и хранятся только в этой вкладке.": "Measurements run while the music plays with the scene visible. They stay in this tab.",
   "Сбросить": "Reset",
   "Выключить": "Turn off",
-  "Статистика": "Frame stats"
+  "Статистика": "Frame stats",
+  "Экран останется включённым, пока играет музыка": "The screen will stay on while music plays",
+  "Не удалось оставить экран включённым": "Couldn’t keep the screen on",
+  "Свернуть плеер": "Collapse player",
+  "Показать плеер": "Show player",
+  "Не гасить экран": "Keep screen on",
+  "Не гасить экран во время музыки": "Keep the screen on while music plays",
+  "Кинозал / скрыть интерфейс": "Cinema / hide controls",
+  "Кинозал": "Cinema",
+  "Выйти из кинозала (V)": "Exit cinema (V)",
+  "Кинозал (V)": "Cinema (V)",
+  "Сцены (C)": "Scenes (C)"
 }

@@ -15,8 +15,8 @@ PROBE="""()=>{
 }"""
 
 
-CHECK="""()=>{
-    const names='sleeve title play prev next listen-start clock seek song-time reset repeat volume mute like less scenes world-name world-next world-back world-reset world-in world-out record loop-open key space bpm';
+CHECK="""ids=>{
+    const names=ids||'sleeve title play prev next listen-start clock seek song-time reset repeat volume mute like less scenes world-name world-next world-back world-reset world-in world-out record loop-open key space bpm';
     const boxes=[],problems=[];
 
     for(const id of names.split(' ')) {

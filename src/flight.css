@@ -1,0 +1,117 @@
+/* Fold the whole player above the same small row of camera controls. */
+#credits { display:none }
+#dialog-title:has(#film-enter) { display:flex; align-items:center; gap:13px }
+#film-enter { color:var(--gold); border-color:#f2ca8b69; gap:6px; min-height:32px; border-radius:20px;
+  letter-spacing:0; font:650 .8rem Manrope,sans-serif }
+@media(max-width:455px) {
+  #dialog-title:has(#film-enter) { gap:8px }
+  #film-enter { font-size:.75rem; padding-inline:10px }
+  #dialog-title:has(#fps-open) #film-enter svg { display:none }
+}
+@media(max-width:368px) {
+  #dialog-title:has(#film-enter):has(#fps-open) { gap:5px; font-size:1.15rem }
+  #dialog-title:has(#fps-open) :is(#film-enter,#fps-open) { padding-inline:6px; font-size:.69rem; white-space:nowrap }
+}
+#compact.flight {
+  --aisle:max(9px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --tap:44px;
+  position:absolute; inset:auto 0 calc(clamp(14px,4.7vh,54px) + env(safe-area-inset-bottom)) 0;
+  width:max-content; max-width:calc(100% - var(--aisle)*2); margin:0 auto; align-items:center;
+  gap:4px; padding:6px; border:1px solid #fff3; border-radius:33px;
+  color:#fff9ed; background:linear-gradient(105deg,#131b2ee8,#0a0f1be6 62%,#151827e6);
+  box-shadow:0 6px 26px #0103094f, inset 0 1px #ffffff08;
+  opacity:1; transition:opacity .55s;
+}
+#compact.flight>button { height:var(--tap); touch-action:manipulation; margin:0 }
+#compact.flight>.square { width:var(--tap); border-radius:50% }
+#compact.flight #compact-play { background:var(--gold); color:#14111b }
+#compact.flight #compact-play:active { background:#ffe2af }
+#film-cover canvas { width:88%; height:88%; border:1px solid #ffffff36; border-radius:50% }
+#film-cover svg,.flight.expanded #film-cover canvas,
+.flight.expanded :is(#compact-play,#compact-next) { display:none }
+.flight.expanded #film-cover svg { display:block }
+#compact.expanded {
+  width:min(770px,100% - var(--aisle)*2); flex-wrap:wrap; justify-content:center;
+  padding:15px 19px 6px; gap:0 10px; border-radius:23px;
+  background:linear-gradient(112deg,#0f1629f2,#070c17f5 62%,#11192af2)
+}
+#compact.expanded #heading {
+  position:relative; inset:auto; display:grid; width:100%; max-width:none; flex-basis:100%;
+  margin:0 0 4px; padding-bottom:12px; border-bottom:1px solid #fff2;
+}
+#compact.expanded #heading #track-votes { margin-right:-5px }
+#compact.expanded #heading::before { display:none }
+#compact.expanded #film-cover { margin-right:auto }
+#compact.expanded #exit-focus { margin-left:auto }
+#film-awake {
+  font-size:.8rem; font-weight:650; gap:8px; padding:0 13px;
+  color:#e4e6ee; border-radius:24px;
+}
+#film-awake[aria-pressed=true] { color:var(--gold); background:#ffdfaa18 }
+#compact.illuminated #film-awake svg { filter:drop-shadow(0 0 4px #f4cb84a0) }
+#compact.illuminated:not(.expanded) #film-cover::before {
+  content:''; position:absolute; width:7px; height:7px; border-radius:100%;
+  background:var(--gold); box-shadow:0 0 0 2px #121822; transform:translate(13px,13px)
+}
+#compact.flight:not(.expanded) #credits {
+  display:block; position:absolute; bottom:calc(100% + clamp(20px,4vh,44px)); left:50%;
+  transform:translateX(-50%); pointer-events:none; text-align:center;
+  width:min(89vw,940px); container-type:inline-size; opacity:0;
+  text-shadow:0 2px 6px #000b,0 6px 30px #0009;
+  transition:opacity 1.15s ease;
+}
+#credits::before {
+  content:''; position:absolute; z-index:-1; inset:-65% -16% -45%; pointer-events:none;
+  background:radial-gradient(ellipse at center,#070a16ba 0%,#06081475 35%,transparent 71%);
+}
+#compact.flight.caption #credits { opacity:1; transition-duration:.65s }
+#credit-title { font:400 clamp(1.42rem,var(--fit,10vw),min(5.1vw,8vh,4.8rem))/1.28 Prata,Georgia,serif;
+  letter-spacing:-.031em; text-wrap:balance; overflow-wrap:anywhere; color:#fff8eb }
+#credit-album { font-size:clamp(.65rem,1.08vw,.8rem); margin:0 0 10px; color:#ffdaa0;
+  font-weight:750; letter-spacing:.18em; text-transform:uppercase }
+@media(hover:hover) {
+  #compact.flight>.square:hover,#film-awake:hover { background:#ffffff19; color:var(--gold) }
+  #compact.flight #compact-play:hover { background:#ffe0ac }
+}
+@media(min-width:980px) and (min-height:511px) {
+  #compact.expanded #heading { --cover:100px; --display:2.1rem; column-gap:15px }
+}
+@media(max-width:979px),(max-height:510px) {
+  #compact.expanded { width:min(646px,100% - var(--aisle)*2); gap:0 6px; padding:13px 15px 5px }
+}
+@media(max-width:720px) and (min-height:511px),(max-width:549px) {
+  #credit-title { font-size:clamp(1.35rem,var(--fit,10vw),min(8.7vw,5.6vh)) }
+}
+@media(max-width:549px) {
+  #compact.flight { gap:3px }
+  #compact.expanded { padding:13px 12px 4px; gap:0 3px }
+  #compact.expanded #heading { padding-bottom:8px }
+  #film-awake { padding:0 7px; font-size:.76rem; gap:6px }
+}
+@media(max-width:374px) {
+  #compact.flight { --tap:40px; --aisle:max(5px,env(safe-area-inset-left),env(safe-area-inset-right)) }
+  #compact.expanded { padding:10px 7px 3px; gap:0 }
+  #film-awake { padding:0 4px; font-size:.68rem; gap:4px }
+  #compact.expanded #heading { --cover:39px; column-gap:8px }
+  #compact.expanded #heading #track-line { column-gap:4px }
+}
+@media(max-height:510px) {
+  #compact.flight { --tap:39px; bottom:calc(10px + env(safe-area-inset-bottom)) }
+  #compact.expanded { padding-top:9px; gap:0 5px }
+  #compact.expanded #heading { padding-bottom:7px; margin-bottom:2px }
+  #compact.flight:not(.expanded) #credits { bottom:calc(100% + 13px) }
+  #credit-album { font-size:.58rem; margin-bottom:6px }
+}
+@media(prefers-reduced-motion:reduce) {
+  #compact.flight:not(.expanded) #credits { transition:none }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #compact.flight.caption #credits { animation:film-title .95s var(--ease) both }
+  #compact.expanded #heading { animation:fold-up .28s var(--ease) }
+}
+@keyframes film-title {
+  from { opacity:0; transform:translate(-50%,7px) }
+}
+@keyframes fold-up {
+  from { opacity:.3; transform:translateY(4px) }
+}

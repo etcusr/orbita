@@ -39,7 +39,7 @@
       this.progress=-1;
       $('scenes').onclick=()=>this.open();
       $('comet-photo').onclick=()=>this.photo();
-      $('compact-scenes').onclick=()=>this.next(1);
+      $('compact-scenes').onclick=()=>$('compact').classList.contains('expanded')?this.open():this.next(1);
       $('world-back').onclick=()=>this.step(-1);
       $('world-next').onclick=()=>this.step(1);
       $('world-name').onclick=()=>this.strike(this.sky.planet);
@@ -282,6 +282,7 @@
         revision++;
         task?.abort();
         formatsReady.clear();
+        img.removeAttribute('src');
         release();
         if(this.closePhoto===done)this.closePhoto=null;
         dialog.removeEventListener('close',done);
@@ -407,6 +408,7 @@
           <button id="scene-visit" class="with-icon action" title="Позвать комету (W)" aria-keyshortcuts="W">${icon('comet',18)}Позвать</button>
         </div>
       </div>`,true);
+      this.cinema?.();
       if(this.stats) {
         const b=document.createElement('button');
         b.id='fps-open';b.className='action';b.textContent='Статистика';

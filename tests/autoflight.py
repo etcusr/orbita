@@ -109,17 +109,20 @@ def verify_notes(notes,starts):
     print(len(played),'live notes, worst onset error',round(worst,3),'ms',flush=True)
 
 
-def flight(browser,audio,english=False,public=False):
+def flight(browser,audio,english=False,public=False,cinema=False):
     edition='en/' if english else ''
     file=ROOT/edition/'index.html'
     # In quick mode all six shots fit inside the first uninterrupted minute.
     uri=(PUBLIC+edition if public else file.as_uri())+'?auto=quick'
     if audio=='player':
         uri+='&audio=player'
+    if cinema:
+        uri+='&scene=galaxy&flight=1'
     uri+='#night'
     print(uri,flush=True)
     with browser.new_context(offline=not public,reduced_motion='no-preference',
-                             viewport=dict(width=1280,height=800)) as ctx:
+                             viewport=dict(width=402,height=637) if cinema else dict(width=1280,height=800),
+                             has_touch=cinema,is_mobile=cinema,device_scale_factor=3 if cinema else 1) as ctx:
         page=ctx.new_page()
         errors=[]
         page.on('pageerror',lambda e: errors.append(str(e)))
@@ -129,7 +132,10 @@ def flight(browser,audio,english=False,public=False):
             assert response.status==200 and response.body()==file.read_bytes(), 'Unexpected release on Pages'
         expected=page.evaluate(PROBE)
         assert expected['duration']>SECONDS+1 and page.text_content('#title')==expected['title']
-        page.click('#listen-start',timeout=8000)
+        if cinema:
+            page.tap('#listen-start',timeout=8000)
+        else:
+            page.click('#listen-start',timeout=8000)
         # Playwright's wait_for_function uses eval, disabled by the site's CSP.
         started=monotonic()
         while True:
@@ -139,6 +145,10 @@ def flight(browser,audio,english=False,public=False):
             assert monotonic()-started<elapsed+12, ('Audio clock stopped',elapsed)
             page.wait_for_timeout(200)
         out=page.evaluate('flight.read()')
+        if cinema:
+            assert page.is_visible('#compact.flight #film-cover[aria-expanded=false]')
+            assert page.evaluate('getComputedStyle(document.getElementById("credits")).opacity==="0"')
+            assert out['scenes'][0][1]=='galaxy'
         print(' → '.join(f'{name} {at:.2f}s' for at,name in out['scenes']),
               '· clock drift',round(out['maxDrift']*1000,1),'ms',flush=True)
         assert not errors and not out['problems'], (errors,out['problems'])
@@ -160,10 +170,11 @@ def flight(browser,audio,english=False,public=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--english',action='store_true')
+    parser.add_argument('--cinema',action='store_true',help='Start in the galaxy with a phone viewport and touch input')
     parser.add_argument('--public',action='store_true',help='Check the current release on GitHub Pages')
     parser.add_argument('--audio',choices=['live','player','both'],default='both')
     args=parser.parse_args()
     flags=['--mute-audio','--autoplay-policy=document-user-activation-required']
     with sync_playwright() as pw,pw.chromium.launch(args=flags) as browser:
         for output in (['live','player'] if args.audio=='both' else [args.audio]):
-            flight(browser,output,args.english,args.public)
+            flight(browser,output,args.english,args.public,args.cinema)

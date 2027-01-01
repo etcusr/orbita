@@ -144,6 +144,7 @@
       $('prev').innerHTML=icon(active?'reset':'left',active?20:16);
       $('next').innerHTML=icon(active?'next':'right',active?20:16);
       $('reset').innerHTML=icon(active?'restart':'reset',active?18:21);
+      this.flight?.refresh();
       if(document.activeElement!==focus&&focus?.isConnected)focus.focus({preventScroll:true});
     }
     refresh() {
@@ -178,6 +179,7 @@
       const live=this.live;
       if(live&&this.clock.playing)$('listen-start').hidden=true;
       document.body.classList.toggle('on-air',live);
+      this.flight?.refresh();
       if (this.shown) {
         const name=live?'Пауза':'Играть';
         $('q-play').innerHTML=icon(live?'pause':'play',19);

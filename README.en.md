@@ -1,18 +1,20 @@
 [Русская версия](README.md) · [English website](https://etcusr.github.io/orbita/en/)
 
-# Orbita 4.9
+# Orbita 4.10
 
-**[Catch a comet](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&comet=1#night)** · [Watch the flight with sound · 17 s](https://etcusr.github.io/orbita/examples/comet.mp4)
+Eight planets play as they cross bright points on their orbits. Play along on the keys beneath the sky or press **1–8**. There are 20 instruments and 22 original pieces. Rate a piece and the radio will write new music influenced by your choices.
 
-**[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** · [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches)
+**[Cinema · Night Line](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&flight=1#night)** · [Fly with the radio](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&flight=1#radio) · [Open the studio](https://etcusr.github.io/orbita/en/#studio)
 
-**[Start at the black hole](https://etcusr.github.io/orbita/en/?scene=horizon&auto=music#classic)** · [Sunrise at the observatory](https://etcusr.github.io/orbita/en/#rise) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all six scenes with sound · 38 s](https://etcusr.github.io/orbita/examples/horizon.mp4)
+[![Night Line in Orbita’s cinema. Click to begin the flight.](examples/cinema-en.jpg)](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&flight=1#night)
 
-**[Start Radio](https://etcusr.github.io/orbita/en/#radio)** · [Ratings and recommendations](#radio)
-
-**[Play Night Line · 6:43](https://etcusr.github.io/orbita/en/#night)** · [Download M4A](https://etcusr.github.io/orbita/examples/night-en.m4a) · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) · [Open the studio](https://etcusr.github.io/orbita/en/#studio)
-
-Orbita is a musical instrument shaped like a planetarium. Each planet plays a note as it crosses a bright point on its orbit. Each has a fixed key beneath the sky. Play along with an album, record a part of your own or take any of the 22 pieces apart note by note.
+| In the browser | More to explore |
+|---|---|
+| **[Play Night Line · 6:43](https://etcusr.github.io/orbita/en/#night)** | [Download M4A](https://etcusr.github.io/orbita/examples/night-en.m4a) · [Archive · 7:54](https://etcusr.github.io/orbita/en/#all) |
+| **[Play the new Classics · 10:38](https://etcusr.github.io/orbita/en/#classic)** | [Download with chapters](https://etcusr.github.io/orbita/examples/classic-en.m4a) · [Original sketches](https://etcusr.github.io/orbita/en/#sketches) |
+| **[Start Radio](https://etcusr.github.io/orbita/en/#radio)** | [Ratings and recommendations](#radio) · [Try the instruments](https://etcusr.github.io/orbita/en/#sounds) |
+| **[Catch a comet](https://etcusr.github.io/orbita/en/?scene=galaxy&auto=music&comet=1#night)** | [Watch the flight with sound · 17 s](https://etcusr.github.io/orbita/examples/comet.mp4) |
+| **[Start at the black hole](https://etcusr.github.io/orbita/en/?scene=horizon&auto=music#classic)** | [Sunrise at the observatory](https://etcusr.github.io/orbita/en/#rise) · [Atlas up close](https://etcusr.github.io/orbita/en/#planet=5) · [Watch all six scenes with sound · 38 s](https://etcusr.github.io/orbita/examples/horizon.mp4) |
 
 On your first visit, [Orbita](https://etcusr.github.io/orbita/en/) queues **Night Line**. If playback doesn’t start automatically, tap **Listen** or press **Space**. Orbita remembers your queue, playback position and pause state. Your studio draft stays available while you listen.
 
@@ -29,6 +31,14 @@ Tap **▶** once to play consecutive chapters of the same album. If a stalled do
 Use **RU** or **EN** at the top to change languages. The two editions of the website share one local library, draft, queue and playback position. Your own titles and messages keep their spelling.
 
 ## Scenes
+
+### Cinema
+
+Choose **Scenes → Cinema**, press **V** or tap the four corners to fill the window with the sky. Each new piece gets a few seconds of opening credits. Tap the cover thumbnail at the bottom to bring back the player, scrub through a track or rate it. The down arrow folds the player away. The camera saves the scene without the controls or credits. Use the four corners, **V** or **Esc** to leave. **F** also works in the number layout.
+
+When supported, **Keep screen on** in the expanded player lasts for one cinema session. Pausing or hiding the tab releases the screen. A device running low on battery may decline the request.
+
+### The six views
 
 [![Orbits, a flight through the galaxy, the rings of Atlas, northern lights, a black hole and the observatory](examples/scenes.png)](https://etcusr.github.io/orbita/examples/horizon.mp4)
 
@@ -349,11 +359,13 @@ python3 -B scripts/scenes.py --video
 - **WebKit tests** require macOS, Swift 6 and WebKit. `tests/SmokeWebKit.swift` opens the instrument and a postcard in isolated web views, mutes the test output and compares chord timing on successive loops.
 - **Showcase** exports After Midnight through the interface into `.scratch/showcase`. Pass a different output directory as the first argument. The video needs a browser with compatible encoders.
 
+- Use `--cinema` with `tests/autoflight.py` for one minute through all six views with touch input. The same option in `tests/frames.py` measures the sky with the controls folded away.
+- `tests/flight.py` checks the same controls in the sky and the studio at 16 window sizes. It simulates an optional screen wake lock. `tests/awake.test.js` checks that closing cinema or pausing releases even a late reply.
 - `tests/frames.py` measures frame intervals and JavaScript time on the same passage of Night Line. Pass several HTML paths to compare builds. Use `--audio player` for the native player with a locally generated recording or `--audio live` for live synthesis. Sampling starts after the scene loads and the preview fades away. The default viewport is 390 × 844. Timings reflect the machine running the test.
 - Run `python3 -B tests/frames.py --jitless --profile -s orbits -w 402 -H 637 -d 3` to test Chromium on the host without just-in-time compilation. Add `--cpu` to disable hardware graphics acceleration as well.
 - `python3 -B scripts/scenes.py --materials assets` generates the small planets, sun and asteroids. Run the same script with `--sleeves assets` for album covers or `--backdrop assets` for the WebP copy of the star field. Run `npm run build` after refreshing the assets.
 - Run `python3 -B scripts/scenes.py --wallpapers` to create the three phone wallpapers. Run `python3 -B scripts/scenes.py --nebula assets` to rebuild the density map for the emission nebula.
-- `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Pass `--video` for the 38-second film or `--screen` for both player screenshots. Run `python3 -B scripts/scenes.py --limb assets` to regenerate the planetary night side from `scripts/limb.mjs`. The default destination is `.scratch/scenes`.
+- `scripts/scenes.py` renders six WebP previews for `assets/scenes` and an illustration for the README. Use `--video` for the 38-second film, `--screen` for both player screenshots and `--cinema` to capture the opening credits. Run `python3 -B scripts/scenes.py --limb assets` to regenerate the planetary night side from `scripts/limb.mjs`. The default destination is `.scratch/scenes`.
 
 ### Render the albums
 

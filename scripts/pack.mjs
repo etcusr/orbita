@@ -42,7 +42,8 @@ styles+='\n'+await read('src/air.css');
 styles+='\n'+await read('src/camera.css');
 styles+='\n'+await read('src/player.css');
 styles+='\n'+await read('src/comet.css');
-controls=(await scripts(['src/media','src/director','src/scenery']))+'\n'+controls;
+styles+='\n'+await read('src/flight.css');
+controls=(await scripts(['src/media','src/director','src/scenery','src/awake','src/flight']))+'\n'+controls;
 const scenes=['orbits','galaxy','planet','aurora','horizon','rise'];
 const previews=Object.fromEntries(await Promise.all(scenes.map(async name=>
   [name,await readData('assets/scenes/'+name+'.webp','image/webp')])));

@@ -327,11 +327,23 @@
     if(!gl.getProgramParameter(loc.p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(loc.p));
     for(const n of loc.names)loc[n]=gl.getUniformLocation(loc.p,n);
   }
+  function release(device){
+    device?.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
   function screenDevice(){
     const screen=layer(1,1);
-    const gl=screen.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,
-      failIfMajorPerformanceCaveat:true});
-    if(!gl)return null;
+    let gl;
+    try {
+      gl=screen.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,
+        failIfMajorPerformanceCaveat:true});
+      return gl?link(gl,screen):null;
+    } catch(error) {
+      if(gl)release({gl});
+      console.warn('Using the software horizon',error);
+      return null;
+    }
+  }
+  function link(gl,screen){
     // Start both links while the worker is integrating the ray table.
     const parallel=gl.getExtension('KHR_parallel_shader_compile');
     const scene=program(gl,render,['route','exits','field','stars','viewport','eye','sound','part']);
@@ -825,7 +837,11 @@
     draw(c,f){
       if(!(f.w>0&&f.h>0))return;
       if(!this.dev){
-        this.dev=shared??={users:0,rays:this.ready||rays()};
+        // A snapshot can arrive while the incoming camera is waiting
+        // for its programs to link. Share that pending context as well.
+        if(shared)release(this.device);
+        this.dev=shared??={users:0,rays:this.ready||rays(),device:this.device};
+        this.device=undefined;
         this.dev.users++;
         this.ready=null;
       }
@@ -833,17 +849,17 @@
       const frame=state(f,this.tracks);
       try {
         if(dev.gpu===undefined){
-          const device=this.device===undefined?screenDevice():this.device;
-          if(f.entering&&!f.fixed&&device?.waiting()){
-            this.device=device;
-            return false;
-          }
-          this.device=null;
-          dev.gpu=device?gpu(dev.rays,device):null;
+          if(dev.device===undefined)dev.device=screenDevice();
+          if(f.entering&&!f.fixed&&dev.device?.waiting())return false;
+          dev.gpu=dev.device?gpu(dev.rays,dev.device):null;
+          dev.device=undefined;
         }
         if(dev.gpu?.draw(c,frame))return;
       } catch(error) {
         console.warn('Using the software horizon',error);
+        release(dev.device);
+        dev.device=undefined;
+        dev.rays.grain=dev.rays.sphere=null;
         dev.gpu?.dispose();
         dev.gpu=null;
       }
@@ -857,10 +873,11 @@
     }
     dispose(){
       this.ready=null;
-      this.device?.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      release(this.device);
       this.device=undefined;
       if(!this.dev)return;
       if(!--this.dev.users) {
+        release(this.dev.device);
         this.dev.gpu?.dispose();
         this.dev.cpu?.dispose();
         this.dev.light?.dispose();

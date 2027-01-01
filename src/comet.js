@@ -32,7 +32,7 @@
       const measure=()=>{this.bounds=null;};
       if(root.ResizeObserver){
         const observer=new ResizeObserver(measure);
-        for(const el of [this.node.parentElement,this.toolbar,$('heading'),$('viewfinder')])observer.observe(el);
+        for(const el of [this.node.parentElement,this.toolbar,$('heading'),$('viewfinder'),$('compact')])observer.observe(el);
       }
       root.addEventListener('resize',measure);
       root.addEventListener('pagehide',()=>this.stop());
@@ -126,7 +126,7 @@
     layout() {
       const main=this.node.parentElement.getBoundingClientRect();
       const {width:w,height:h}=main;
-      const top=Math.max($('heading').getBoundingClientRect().bottom,$('viewfinder').getBoundingClientRect().bottom)-main.top;
+      const top=$('compact').hidden?Math.max($('heading').getBoundingClientRect().bottom,$('viewfinder').getBoundingClientRect().bottom)-main.top:0;
       const dock=$('compact').hidden?this.toolbar:$('compact');
       const bottom=clamp(dock.getBoundingClientRect().top-main.top-6,0,h);
       const margin=clamp(w*.08,37,106);

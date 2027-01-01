@@ -2379,6 +2379,124 @@ body.docked:not(.echoing,.focused,.zoom-roll,.show-roll) #field { top:105px }
   #catch-comet kbd { display:none }
 }
 
+/* Fold the whole player above the same small row of camera controls. */
+#credits { display:none }
+#dialog-title:has(#film-enter) { display:flex; align-items:center; gap:13px }
+#film-enter { color:var(--gold); border-color:#f2ca8b69; gap:6px; min-height:32px; border-radius:20px;
+  letter-spacing:0; font:650 .8rem Manrope,sans-serif }
+@media(max-width:455px) {
+  #dialog-title:has(#film-enter) { gap:8px }
+  #film-enter { font-size:.75rem; padding-inline:10px }
+  #dialog-title:has(#fps-open) #film-enter svg { display:none }
+}
+@media(max-width:368px) {
+  #dialog-title:has(#film-enter):has(#fps-open) { gap:5px; font-size:1.15rem }
+  #dialog-title:has(#fps-open) :is(#film-enter,#fps-open) { padding-inline:6px; font-size:.69rem; white-space:nowrap }
+}
+#compact.flight {
+  --aisle:max(9px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --tap:44px;
+  position:absolute; inset:auto 0 calc(clamp(14px,4.7vh,54px) + env(safe-area-inset-bottom)) 0;
+  width:max-content; max-width:calc(100% - var(--aisle)*2); margin:0 auto; align-items:center;
+  gap:4px; padding:6px; border:1px solid #fff3; border-radius:33px;
+  color:#fff9ed; background:linear-gradient(105deg,#131b2ee8,#0a0f1be6 62%,#151827e6);
+  box-shadow:0 6px 26px #0103094f, inset 0 1px #ffffff08;
+  opacity:1; transition:opacity .55s;
+}
+#compact.flight>button { height:var(--tap); touch-action:manipulation; margin:0 }
+#compact.flight>.square { width:var(--tap); border-radius:50% }
+#compact.flight #compact-play { background:var(--gold); color:#14111b }
+#compact.flight #compact-play:active { background:#ffe2af }
+#film-cover canvas { width:88%; height:88%; border:1px solid #ffffff36; border-radius:50% }
+#film-cover svg,.flight.expanded #film-cover canvas,
+.flight.expanded :is(#compact-play,#compact-next) { display:none }
+.flight.expanded #film-cover svg { display:block }
+#compact.expanded {
+  width:min(770px,100% - var(--aisle)*2); flex-wrap:wrap; justify-content:center;
+  padding:15px 19px 6px; gap:0 10px; border-radius:23px;
+  background:linear-gradient(112deg,#0f1629f2,#070c17f5 62%,#11192af2)
+}
+#compact.expanded #heading {
+  position:relative; inset:auto; display:grid; width:100%; max-width:none; flex-basis:100%;
+  margin:0 0 4px; padding-bottom:12px; border-bottom:1px solid #fff2;
+}
+#compact.expanded #heading #track-votes { margin-right:-5px }
+#compact.expanded #heading::before { display:none }
+#compact.expanded #film-cover { margin-right:auto }
+#compact.expanded #exit-focus { margin-left:auto }
+#film-awake {
+  font-size:.8rem; font-weight:650; gap:8px; padding:0 13px;
+  color:#e4e6ee; border-radius:24px;
+}
+#film-awake[aria-pressed=true] { color:var(--gold); background:#ffdfaa18 }
+#compact.illuminated #film-awake svg { filter:drop-shadow(0 0 4px #f4cb84a0) }
+#compact.illuminated:not(.expanded) #film-cover::before {
+  content:''; position:absolute; width:7px; height:7px; border-radius:100%;
+  background:var(--gold); box-shadow:0 0 0 2px #121822; transform:translate(13px,13px)
+}
+#compact.flight:not(.expanded) #credits {
+  display:block; position:absolute; bottom:calc(100% + clamp(20px,4vh,44px)); left:50%;
+  transform:translateX(-50%); pointer-events:none; text-align:center;
+  width:min(89vw,940px); container-type:inline-size; opacity:0;
+  text-shadow:0 2px 6px #000b,0 6px 30px #0009;
+  transition:opacity 1.15s ease;
+}
+#credits::before {
+  content:''; position:absolute; z-index:-1; inset:-65% -16% -45%; pointer-events:none;
+  background:radial-gradient(ellipse at center,#070a16ba 0%,#06081475 35%,transparent 71%);
+}
+#compact.flight.caption #credits { opacity:1; transition-duration:.65s }
+#credit-title { font:400 clamp(1.42rem,var(--fit,10vw),min(5.1vw,8vh,4.8rem))/1.28 Prata,Georgia,serif;
+  letter-spacing:-.031em; text-wrap:balance; overflow-wrap:anywhere; color:#fff8eb }
+#credit-album { font-size:clamp(.65rem,1.08vw,.8rem); margin:0 0 10px; color:#ffdaa0;
+  font-weight:750; letter-spacing:.18em; text-transform:uppercase }
+@media(hover:hover) {
+  #compact.flight>.square:hover,#film-awake:hover { background:#ffffff19; color:var(--gold) }
+  #compact.flight #compact-play:hover { background:#ffe0ac }
+}
+@media(min-width:980px) and (min-height:511px) {
+  #compact.expanded #heading { --cover:100px; --display:2.1rem; column-gap:15px }
+}
+@media(max-width:979px),(max-height:510px) {
+  #compact.expanded { width:min(646px,100% - var(--aisle)*2); gap:0 6px; padding:13px 15px 5px }
+}
+@media(max-width:720px) and (min-height:511px),(max-width:549px) {
+  #credit-title { font-size:clamp(1.35rem,var(--fit,10vw),min(8.7vw,5.6vh)) }
+}
+@media(max-width:549px) {
+  #compact.flight { gap:3px }
+  #compact.expanded { padding:13px 12px 4px; gap:0 3px }
+  #compact.expanded #heading { padding-bottom:8px }
+  #film-awake { padding:0 7px; font-size:.76rem; gap:6px }
+}
+@media(max-width:374px) {
+  #compact.flight { --tap:40px; --aisle:max(5px,env(safe-area-inset-left),env(safe-area-inset-right)) }
+  #compact.expanded { padding:10px 7px 3px; gap:0 }
+  #film-awake { padding:0 4px; font-size:.68rem; gap:4px }
+  #compact.expanded #heading { --cover:39px; column-gap:8px }
+  #compact.expanded #heading #track-line { column-gap:4px }
+}
+@media(max-height:510px) {
+  #compact.flight { --tap:39px; bottom:calc(10px + env(safe-area-inset-bottom)) }
+  #compact.expanded { padding-top:9px; gap:0 5px }
+  #compact.expanded #heading { padding-bottom:7px; margin-bottom:2px }
+  #compact.flight:not(.expanded) #credits { bottom:calc(100% + 13px) }
+  #credit-album { font-size:.58rem; margin-bottom:6px }
+}
+@media(prefers-reduced-motion:reduce) {
+  #compact.flight:not(.expanded) #credits { transition:none }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #compact.flight.caption #credits { animation:film-title .95s var(--ease) both }
+  #compact.expanded #heading { animation:fold-up .28s var(--ease) }
+}
+@keyframes film-title {
+  from { opacity:0; transform:translate(-50%,7px) }
+}
+@keyframes fold-up {
+  from { opacity:.3; transform:translateY(4px) }
+}
+
 /*
 Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
 
@@ -2829,8 +2947,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </section>
     </footer>
     <div id="compact" hidden>
+      <div id="credits" aria-hidden="true">
+        <div id="credit-album"></div>
+        <div id="credit-title"></div>
+      </div>
+      <button id="film-cover" class="square" aria-controls="heading" aria-expanded="false" aria-label="Show player" title="Show player" hidden>
+        <canvas id="film-art" width="96" height="96" aria-hidden="true"></canvas>
+        <i data-icon="down" data-size="20"></i>
+      </button>
+      <button id="film-awake" aria-label="Keep screen on" title="Keep the screen on while music plays" aria-pressed="false" hidden>
+        <i data-icon="sun" data-size="18"></i><span>Keep screen on</span>
+      </button>
       <button id="compact-play" class="square" aria-label="Play"></button>
       <button id="compact-next" class="square" aria-label="Next track" title="Next track (→)" hidden><i data-icon="next" data-size="18"></i></button>
+      <button id="film-photo" class="square" aria-label="Snapshot" title="Snapshot (U)" aria-keyshortcuts="U" hidden><i data-icon="camera" data-size="20"></i></button>
       <button id="compact-scenes" class="square" aria-label="Next scene" title="Next scene (X)" aria-keyshortcuts="X"><i data-icon="scenery" data-size="20"></i></button>
       <button id="exit-focus" class="square" title="Show controls (F)" aria-label="Show controls"><i data-icon="shrink"></i></button>
     </div>
@@ -2859,6 +2989,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
 (function () {
   'use strict';
   const paths = {
+    sun:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v2.5m0 17V23M1 12h2.5m17 0H23M4.2 4.2 6 6m12 12 1.8 1.8M4.2 19.8 6 18M18 6l1.8-1.8',
     comet:'M10 10.4C10.8 15 11.6 15.8 16.2 16.6C11.6 17.4 10.8 18.2 10 22.8C9.2 18.2 8.4 17.4 3.8 16.6C8.4 15.8 9.2 15 10 10.4ZM13.3 13.3l7.5-7.5M7 10.8l8.4-8.4M17.3 13.8l4.7-4.7',
     camera:'M3 8a2 2 0 0 1 2-2h3l1.5-2h5L16 6h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0M18 9h.01',
     scenery:'M3 5.5Q3 3.5 5 3.5H19Q21 3.5 21 5.5V18.5Q21 20.5 19 20.5H5Q3 20.5 3 18.5ZM3 15.5l4.6-5 5.2 5.6 3.6-3.9 4.5 4.6M15.2 8a1.3 1.3 0 1 0 2.6 0 1.3 1.3 0 1 0-2.6 0',
@@ -6459,8 +6590,8 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
     {seed:6,tau:28.81,px:-.34,py:.49,r:.128},
     {seed:3,tau:32.05,px:.356,py:-.484,r:.081}
   ];
-  function sheet(small) {
-    const canvas=document.createElement('canvas');
+  function sheet(small,canvas) {
+    canvas??=document.createElement('canvas');
     const size=canvas.width=canvas.height=small?704:1344;
     const c=canvas.getContext('2d'),R=size*.443;
     const rnd=OrbitaSun.rng(7341);
@@ -6543,7 +6674,7 @@ window.ORBIT_SAMPLES = [{"name": "felt", "hz": 260.9, "rate": 48000, "pcm": "AAA
       this.art.fast=OrbitaMiniatures.active(s);
       if(s.orbits.length<3||!s.view.nebula||this.dust&&this.small===this.dim)return;
       this.dim=this.small;
-      this.dust=sheet(this.small);
+      this.dust=sheet(this.small,this.dust);
     }
     stream(c,s,time,detail=1) {
       const n=s.orbits.length;
@@ -11520,11 +11651,23 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     if(!gl.getProgramParameter(loc.p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(loc.p));
     for(const n of loc.names)loc[n]=gl.getUniformLocation(loc.p,n);
   }
+  function release(device){
+    device?.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
   function screenDevice(){
     const screen=layer(1,1);
-    const gl=screen.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,
-      failIfMajorPerformanceCaveat:true});
-    if(!gl)return null;
+    let gl;
+    try {
+      gl=screen.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,
+        failIfMajorPerformanceCaveat:true});
+      return gl?link(gl,screen):null;
+    } catch(error) {
+      if(gl)release({gl});
+      console.warn('Using the software horizon',error);
+      return null;
+    }
+  }
+  function link(gl,screen){
     // Start both links while the worker is integrating the ray table.
     const parallel=gl.getExtension('KHR_parallel_shader_compile');
     const scene=program(gl,render,['route','exits','field','stars','viewport','eye','sound','part']);
@@ -12018,7 +12161,11 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     draw(c,f){
       if(!(f.w>0&&f.h>0))return;
       if(!this.dev){
-        this.dev=shared??={users:0,rays:this.ready||rays()};
+        // A snapshot can arrive while the incoming camera is waiting
+        // for its programs to link. Share that pending context as well.
+        if(shared)release(this.device);
+        this.dev=shared??={users:0,rays:this.ready||rays(),device:this.device};
+        this.device=undefined;
         this.dev.users++;
         this.ready=null;
       }
@@ -12026,17 +12173,17 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       const frame=state(f,this.tracks);
       try {
         if(dev.gpu===undefined){
-          const device=this.device===undefined?screenDevice():this.device;
-          if(f.entering&&!f.fixed&&device?.waiting()){
-            this.device=device;
-            return false;
-          }
-          this.device=null;
-          dev.gpu=device?gpu(dev.rays,device):null;
+          if(dev.device===undefined)dev.device=screenDevice();
+          if(f.entering&&!f.fixed&&dev.device?.waiting())return false;
+          dev.gpu=dev.device?gpu(dev.rays,dev.device):null;
+          dev.device=undefined;
         }
         if(dev.gpu?.draw(c,frame))return;
       } catch(error) {
         console.warn('Using the software horizon',error);
+        release(dev.device);
+        dev.device=undefined;
+        dev.rays.grain=dev.rays.sphere=null;
         dev.gpu?.dispose();
         dev.gpu=null;
       }
@@ -12050,10 +12197,11 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     }
     dispose(){
       this.ready=null;
-      this.device?.gl.getExtension('WEBGL_lose_context')?.loseContext();
+      release(this.device);
       this.device=undefined;
       if(!this.dev)return;
       if(!--this.dev.users) {
+        release(this.dev.device);
         this.dev.gpu?.dispose();
         this.dev.cpu?.dispose();
         this.dev.light?.dispose();
@@ -13904,10 +14052,19 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         this.cold=true;
       }
     }
+    endFade() {
+      // Only a captured canvas belongs to this transition. The preview
+      // image may be used again by the scenery loader.
+      if(this.fade&&this.fade.kind!=='preview'){
+        const c=this.fade.frame;
+        c.width=c.height=1;
+      }
+      this.fade=null;
+    }
     // A copy of the old canvas lets the outgoing camera keep travelling
     // while the new renderer takes over, without running two heavy scenes.
     capture(kind) {
-      this.fade=null;
+      this.endFade();
       if (this.motion.matches||this.actions.renderSize||!this.painted||!this.w) return;
       const c=document.createElement('canvas');
       const scale=Math.min(1,Math.sqrt(1760000/(this.canvas.width*this.canvas.height)));
@@ -13928,7 +14085,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(!instant) {
         this.actions.reserve?.();
         this.capture(name===this.scene?'near':name==='orbits'?'back':'in');
-      } else this.fade=null;
+      } else this.endFade();
       const pending=this.scenery?.job;
       if(pending&&(!this.fade||pending.view!==this.renderers.get(name)))this.scenery.cancel();
       this.scene=name;
@@ -14071,7 +14228,10 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         const opening=!this.painted&&!this.fade&&!reduce&&!!this.scenery;
         if(opening&&types[this.scene].factory)this.preview??=this.scenery.poster(this.scene);
         if(this.preview) {
-          if(!reduce)this.fade={frame:this.preview,kind:'preview',duration:510};
+          if(!reduce){
+            this.endFade();
+            this.fade={frame:this.preview,kind:'preview',duration:510};
+          }
           this.preview=null;
         }
         const key=reduce&&!this.fade?fields.map(k=>this.camera[k]).join(':'):null;
@@ -14106,7 +14266,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       if(waiting)fade.wait??=now;
       else fade.start??=now;
       const q=waiting?0:this.motion.matches?1:clamp((now-fade.start)/(fade.duration||(near?540:1010)),0,1);
-      if(q===1){ this.fade=null;return; }
+      if(q===1){ this.endFade();return; }
       const k=smooth(q);
       const fit=Math.max(w/fade.frame.width,h/fade.frame.height);
       const width=fit*fade.frame.width,height=fit*fade.frame.height;
@@ -14258,7 +14418,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.resize?.disconnect();
       for(const renderer of this.renderers.values()) renderer.dispose?.();
       this.renderers.clear();
-      this.fade=null;
+      this.endFade();
     }
   }
   root.OrbitaScene=Scene;
@@ -16587,6 +16747,218 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   };
 })(window);
 
+/* One explicit choice per cinema session. A screen lock belongs to a
+   single stretch of visible playback, even if its promise resolves late. */
+(function(root) {
+  'use strict';
+  const drop=async lock=>{
+    try { if(lock&&!lock.released)await lock.release(); } catch {}
+  };
+
+  class OrbitaAwake {
+    constructor(changed=()=>{}) {
+      this.changed=changed;
+      this.available=this.chosen=this.held=this.failed=false;
+      this.playing=this.away=false;
+      try {
+        this.available=root.isSecureContext!==false&&typeof root.navigator?.wakeLock?.request==='function';
+      } catch {}
+      if(!this.available)return;
+      root.document.addEventListener('visibilitychange',()=>this.sync());
+      root.addEventListener('pagehide',()=>{this.away=true;this.sync();});
+      root.addEventListener('pageshow',()=>{this.away=false;this.sync();});
+    }
+    choose(on) {this.sync(this.available&&!!on,true);}
+    play(on) {this.playing=!!on;this.sync();}
+    leave() {this.choose(false);}
+
+    wanted(chosen) {
+      return chosen&&this.playing&&!this.away&&!root.document.hidden&&root.document.visibilityState!=='hidden';
+    }
+    set(chosen,lock,failed=false) {
+      const notify=chosen!==this.chosen||!!lock!==this.held||failed!==this.failed;
+      this.chosen=chosen;
+      this.lock=lock;
+      this.held=!!lock;
+      this.failed=failed;
+      if(notify)this.changed();
+    }
+    sync(chosen=this.chosen,retry=false) {
+      if(!this.wanted(chosen)) {
+        this.pending=null;
+        const old=this.lock;
+        this.set(chosen,null);
+        if(old)drop(old);
+      } else if(!this.lock&&!this.pending&&(!this.failed||retry)) {
+        const token=this.pending={};
+        this.set(chosen,null);
+        if(this.pending===token)this.acquire(token);
+      }
+    }
+    async acquire(token) {
+      let lock;
+      try {lock=await root.navigator.wakeLock.request('screen');} catch {}
+      if(this.pending!==token)return drop(lock);
+      this.pending=null;
+      if(!this.wanted(this.chosen))return drop(lock);
+      if(!lock||lock.released)return this.set(true,null,true);
+      // A revoked lock is a refusal for this stretch. Never re-request
+      // from its release listener, even if the player is still running.
+      lock.addEventListener('release',()=>{
+        if(this.lock===lock)this.set(this.chosen,null,this.wanted(this.chosen));
+      },{once:true});
+      this.set(true,lock);
+    }
+  }
+  if(typeof module!=='undefined')module.exports=OrbitaAwake;
+  else root.OrbitaAwake=OrbitaAwake;
+})(globalThis);
+
+/* The cinema uses the real listening controls. Their media element, range
+   input, focus order and vote handlers all survive opening the panel. */
+(function(root){
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const label=(button,text)=>{
+    button.title=text;
+    button.setAttribute('aria-label',text);
+  };
+  class Flight {
+    constructor({clock,player,notify,camera}) {
+      this.clock=clock;
+      this.player=player;
+      this.notify=notify;
+      this.dock=$('compact');
+      this.cover=$('film-cover');
+      this.light=$('film-awake');
+      this.awake=new OrbitaAwake(()=>this.lamp());
+      this.cover.onclick=()=>this.expand(!this.open);
+      this.light.onclick=()=>{
+        this.awake.choose(!this.awake.chosen);
+        if(this.awake.chosen&&!this.clock.playing)this.notify('The screen will stay on while music plays');
+      };
+      $('film-photo').onclick=()=>camera.photo();
+      const hold=()=>{
+        if(this.collapse)this.stay();
+      };
+      this.dock.addEventListener('pointerdown',hold,true);
+      this.dock.addEventListener('keydown',hold,true);
+      this.dock.addEventListener('focusin',hold);
+      $('dialog').addEventListener('close',hold);
+    }
+    offer(toggle) {
+      if(!this.player.docked)return;
+      const b=document.createElement('button');
+      b.id='film-enter';
+      b.className='action with-icon';
+      b.innerHTML=this.enabled?icon('shrink',15)+'Exit':icon('expand',15)+'Cinema';
+      b.title=this.enabled?'Exit cinema (V)':'Cinema (V)';
+      b.setAttribute('aria-keyshortcuts','V');
+      b.onclick=()=>{
+        $('dialog').close();
+        toggle();
+      };
+      $('dialog-title').append(b);
+    }
+    start(toggle) {
+      const url=new URL(location.href);
+      if(url.searchParams.get('flight')!=='1')return;
+      url.searchParams.delete('flight');
+      try{history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}
+      if(!this.player.docked)return;
+      toggle();
+      if(!this.clock.playing) {
+        this.expand(true);
+        this.prime=true;
+      }
+    }
+    lamp() {
+      const a=this.awake;
+      if(a.failed) {
+        a.choose(false);
+        this.notify('Couldn’t keep the screen on');
+        return;
+      }
+      this.light.setAttribute('aria-pressed',String(a.chosen));
+      this.dock.classList.toggle('illuminated',a.held);
+    }
+    stay() {
+      clearTimeout(this.collapse);
+      this.collapse=0;
+      this.prime=false;
+    }
+    expand(open) {
+      this.stay();
+      this.open=open;
+      const title=$('heading');
+      if(open)this.dock.prepend(title);
+      else if(title.parentElement===this.dock)$('viewfinder').before(title);
+      this.dock.classList.toggle('expanded',open);
+      this.cover.setAttribute('aria-expanded',String(open));
+      label(this.cover,open?'Collapse player':'Show player');
+      const scenes=$('compact-scenes');
+      scenes.setAttribute('aria-label',open?'Scenes':'Next scene');
+      scenes.title=open?'Scenes (C)':'Next scene (X)';
+      scenes.setAttribute('aria-keyshortcuts',open?'C':'X');
+      this.light.hidden=!open||!this.awake.available;
+      if(this.enabled&&!open)this.credit();
+      if(open||!this.enabled)this.dim();
+    }
+    dim(){
+      clearTimeout(this.end);
+      this.dock.classList.remove('caption');
+    }
+    credit() {
+      this.dim();
+      if(!this.enabled||this.open)return;
+      this.dock.classList.add('caption');
+      if(this.clock.playing)this.end=setTimeout(()=>this.dim(),4700);
+    }
+    refresh() {
+      const on=!this.dock.hidden&&this.player.docked;
+      if(!on&&!this.enabled)return;
+      const entered=on!==this.enabled;
+      if(entered) {
+        this.enabled=on;
+        this.dock.classList.toggle('flight',on);
+        this.cover.hidden=$('film-photo').hidden=!on;
+      }
+      if(!on) {
+        this.awake.leave();
+        this.expand(false);
+        this.piece=this.playing=null;
+        return;
+      }
+      const current=this.player.radio.current;
+      const change=this.piece!==current;
+      const playing=this.clock.playing;
+      const start=this.playing!==playing;
+      this.playing=playing;
+      this.awake.play(playing);
+      if(change) {
+        this.piece=current;
+        OrbitaCovers.draw($('film-art'),current.score,true);
+        $('credit-title').textContent=current.score.name;
+      }
+      $('credit-title').style.setProperty('--fit',$('title').style.getPropertyValue('--fit'));
+      $('credit-album').textContent=$('counter').textContent;
+      if(!playing&&this.collapse)this.stay();
+      if(this.prime&&playing&&!this.collapse) {
+        // The link opens on the normal Safari gesture. Keep the buttons
+        // still through it. Any further interaction leaves the panel open.
+        this.collapse=setTimeout(()=>{
+          if($('dialog').open||document.hidden||!this.clock.playing||!$('sound-recovery').hidden)return this.stay();
+          const move=$('heading').contains(document.activeElement);
+          this.expand(false);
+          if(move)this.cover.focus({preventScroll:true});
+        },2250);
+      }
+      if(change||start||entered)this.credit();
+    }
+  }
+  root.OrbitaFlight=Flight;
+})(window);
+
 // Standard MIDI File, format 1. No browser MIDI device or permission is needed.
 (() => {
   'use strict';
@@ -17173,9 +17545,9 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     return image;
   }
 
-  function backdrop(w,h,img) {
-    const bg=surface(w,h);
+  function backdrop(w,h,img,bg=surface(w,h)) {
     const c=bg.getContext('2d',{alpha:false});
+    c.save();
     const scale=Math.max(w/img.naturalWidth,h/img.naturalHeight);
     const iw=img.naturalWidth*scale, ih=img.naturalHeight*scale;
     c.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
@@ -17186,7 +17558,6 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     g.addColorStop(.96,'#03060bc9');
     c.fillStyle=g;
     c.fillRect(0,0,w,h);
-    c.save();
     c.translate(w*.5,h*.47);c.scale(w*.75,h*.8);
     const edge=c.createRadialGradient(0,0,.2,0,0,1);
     edge.addColorStop(0,'#060a1400');
@@ -17294,6 +17665,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     function close(shot) {
       if(!shot.sky) return;
       shot.sky.dispose();
+      shot.sky.space.width=shot.sky.space.height=1;
       shot.view.width=shot.view.height=1;
       shot.sky=shot.view=null;
     }
@@ -17374,7 +17746,12 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         c.globalAlpha=1;
       }
     }
-    return {canvas,draw,dispose:()=>shots.forEach(close)};
+    function dispose(){
+      shots.forEach(close);
+      lettering.width=lettering.height=1;
+      if(background)background.width=background.height=1;
+    }
+    return {canvas,draw,dispose};
   }
 
   // Capture the camera, note envelopes and time once. Changing aspect
@@ -17394,7 +17771,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       try {
         if(scene==='orbits') {
           await OrbitaDebris.ready();
-          c.drawImage(backdrop(w,h,await artwork()),0,0);
+          backdrop(w,h,await artwork(),canvas);
           const holder=document.createElement('div'),target=surface(w,h);
           holder.append(target);
           const sky=new OrbitaScene(holder,{invalidate(){},readOnly:true,
@@ -18540,7 +18917,12 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     let type='wav', length=30, whole=false, busy=false, vertical=false, preview, profile, job, revision=0;
     const canvas=$('film-preview');
     const active=()=>dialog.open && btn.isConnected;
-    dialog.addEventListener('close',()=>{revision++;job?.abort();preview?.dispose?.();},{once:true});
+    function release() {
+      preview?.dispose?.();
+      preview=profile=null;
+      canvas.width=canvas.height=1;
+    }
+    dialog.addEventListener('close',()=>{revision++;job?.abort();release();},{once:true});
     $('cancel-film').onclick=()=>job?.abort();
     const descriptions={
       wav:'Stereo recording from the beginning of the piece, including the planets and reverb. Your device volume has no effect on the recording.',
@@ -18579,8 +18961,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         const view=await OrbitaMovie.create({piece,canvas,events:timeline(),seconds:length,mode,camera,
           titled:$('titled').checked,tour,reserve});
         if (!current()) {view.dispose();return;}
-        view.draw(tour?length*.34:2.6);
         preview=view;
+        view.draw(tour?length*.34:2.6);
         profile=codec;
         const format=codec.ext==='mp4'?'MP4':'WebM';
         $('output-type').textContent=format+' with audio · '+width+' × '+height+' · 30 fps';
@@ -18588,6 +18970,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         btn.innerHTML=icon('download',17)+'Download '+format;
       } catch {
         if (!current()) return;
+        release();
         $('film-poster').hidden=true;
         $('output-type').textContent='Could not prepare the preview. Try another format.';
         btn.textContent='Video unavailable';
@@ -18617,8 +19000,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         b.setAttribute('aria-pressed',!whole&&Number(b.dataset.seconds)===length);
       }
       if (film) return prepare();
-      preview?.dispose?.();
-      preview=null;
+      if(preview)release();
       btn.innerHTML=icon('download',17)+({wav:'Download WAV',mid:'Download MIDI',json:'Download system',html:'Download postcard'})[type];
     }
     for (const b of $('formats').children) b.onclick=()=>{ if (!busy) { type=b.dataset.type; options(); } };
@@ -24120,6 +24502,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       $('prev').innerHTML=icon(active?'reset':'left',active?20:16);
       $('next').innerHTML=icon(active?'next':'right',active?20:16);
       $('reset').innerHTML=icon(active?'restart':'reset',active?18:21);
+      this.flight?.refresh();
       if(document.activeElement!==focus&&focus?.isConnected)focus.focus({preventScroll:true});
     }
     refresh() {
@@ -24154,6 +24537,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       const live=this.live;
       if(live&&this.clock.playing)$('listen-start').hidden=true;
       document.body.classList.toggle('on-air',live);
+      this.flight?.refresh();
       if (this.shown) {
         const name=live?'Pause':'Play';
         $('q-play').innerHTML=icon(live?'pause':'play',19);
@@ -25903,7 +26287,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       const measure=()=>{this.bounds=null;};
       if(root.ResizeObserver){
         const observer=new ResizeObserver(measure);
-        for(const el of [this.node.parentElement,this.toolbar,$('heading'),$('viewfinder')])observer.observe(el);
+        for(const el of [this.node.parentElement,this.toolbar,$('heading'),$('viewfinder'),$('compact')])observer.observe(el);
       }
       root.addEventListener('resize',measure);
       root.addEventListener('pagehide',()=>this.stop());
@@ -25997,7 +26381,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     layout() {
       const main=this.node.parentElement.getBoundingClientRect();
       const {width:w,height:h}=main;
-      const top=Math.max($('heading').getBoundingClientRect().bottom,$('viewfinder').getBoundingClientRect().bottom)-main.top;
+      const top=$('compact').hidden?Math.max($('heading').getBoundingClientRect().bottom,$('viewfinder').getBoundingClientRect().bottom)-main.top:0;
       const dock=$('compact').hidden?this.toolbar:$('compact');
       const bottom=clamp(dock.getBoundingClientRect().top-main.top-6,0,h);
       const margin=clamp(w*.08,37,106);
@@ -26194,7 +26578,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       this.progress=-1;
       $('scenes').onclick=()=>this.open();
       $('comet-photo').onclick=()=>this.photo();
-      $('compact-scenes').onclick=()=>this.next(1);
+      $('compact-scenes').onclick=()=>$('compact').classList.contains('expanded')?this.open():this.next(1);
       $('world-back').onclick=()=>this.step(-1);
       $('world-next').onclick=()=>this.step(1);
       $('world-name').onclick=()=>this.strike(this.sky.planet);
@@ -26437,6 +26821,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         revision++;
         task?.abort();
         formatsReady.clear();
+        img.removeAttribute('src');
         release();
         if(this.closePhoto===done)this.closePhoto=null;
         dialog.removeEventListener('close',done);
@@ -26562,6 +26947,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
           <button id="scene-visit" class="with-icon action" title="Call a comet (W)" aria-keyshortcuts="W">${icon('comet',18)}Call</button>
         </div>
       </div>`,true);
+      this.cinema?.();
       if(this.stats) {
         const b=document.createElement('button');
         b.id='fps-open';b.className='action';b.textContent='Frame stats';
@@ -26929,12 +27315,14 @@ window.OrbitaIceLight = function OrbitaIceLight() {
       keys.flash(note.id,true);
     }});
   const camera=new OrbitaCamera({sky,show,play,notify,read,write,clock,comet,
+    cinema:()=>flight.offer(toggleFocus),
     free:()=>listening()&&!echo.active&&!recording&&!sounds.active&&!roll.zoomed&&!selected()&&
       $('lights-panel').hidden&&!dialog.open&&!document.hidden,
     strike:id=>perform(planet(id)),before(){
       closeEditor();closeKey();closeLights();
       if (roll.zoomed) roll.zoom(false);
     }});
+  const flight=player.flight=new OrbitaFlight({clock,player,notify,camera});
   const sounds=new OrbitaSounds({
     clock,show,play,score:()=>score,layout:()=>keys.layout,
     hit:p=>audition(p,true,true),muted:()=>!volume,mute:()=>$('mute').click(),
@@ -27488,7 +27876,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     $('key-panel').hidden=true;
     $('key').setAttribute('aria-expanded','false');
   }
-  function toggleFocus() {
+  function toggleFocus(fromLink=false) {
     stopRecording();
     if (clock.metronome) metronome(false);
     if (roll.zoomed) roll.zoom(false);
@@ -27498,7 +27886,8 @@ window.OrbitaIceLight = function OrbitaIceLight() {
     closeLights();
     $('hint').hidden=true;
     $('compact').hidden=!focused;
-    (focused?$('exit-focus'):$('focus')).focus({preventScroll:true});
+    flight.refresh();
+    if(fromLink!==true)(focused?$('exit-focus'):$('focus')).focus({preventScroll:true});
     invalidate();
   }
 
@@ -27557,7 +27946,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
         <div>Switch systems <kbd>← →</kbd></div>
         <div>Shift the selected planet <kbd>Shift + ← →</kbd></div>
         <div>Random system <kbd>R</kbd></div>
-        <div>Hide controls <kbd>V</kbd></div>
+        <div>Cinema / hide controls <kbd>V</kbd></div>
         <div>Top view <kbd>O</kbd></div>
         <div>Mute or unmute <kbd>M</kbd></div>
         <div>Undo edit <kbd>⌘ / Ctrl + Z</kbd></div>
@@ -28099,6 +28488,7 @@ window.OrbitaIceLight = function OrbitaIceLight() {
   const startAt=radio.position;
   update(true);
   if (listening() && startAt) seek(startAt);
+  flight.start(()=>toggleFocus(true));
 
   // Start only if the browser itself starts the audio context. A blocked
   // context stays ready for Play or Space, never for an unrelated click.
