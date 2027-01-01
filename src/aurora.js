@@ -30,17 +30,17 @@
     static factory=polar;
     static terrain=root.OrbitaFjord;
     static pose=pose;
-    bakeArgs(size) {
+    bakeArgs(size,fixed=false) {
       if(this.gpu===undefined) {
         try {this.gpu=root.OrbitaBoreal?.()||null;}
         catch {this.gpu=null;}
       }
-      return size;
+      return fixed?size:[...size,true];
     }
-    build(w,h,dpr=1) {
+    build(w,h,dpr=1,fast=false) {
       const ratio=min(dpr,1.8,sqrt(1680000/(w*h)),4096/(w*1.4),4096/(h*.68));
       this.release();
-      this.layers=root.OrbitaFjord(max(2,round(w*ratio)),max(2,round(h*ratio)));
+      this.layers=root.OrbitaFjord(max(2,round(w*ratio)),max(2,round(h*ratio)),fast);
       this.size=[w,h,dpr];
     }
     tiles(transfer) {

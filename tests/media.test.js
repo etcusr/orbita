@@ -65,7 +65,7 @@ test('unsorted events keep their timing, per-note gates, panning and velocity la
   assert.ok((await mix(skipped, .5, 1)).every(x => !x));
 });
 
-test('a dense loop reuses only the same pitch, dynamic layer and note length', async () => {
+test('a dense loop reuses the waveform and applies the gate to each strike', async () => {
   // Start with a cropped tail to exercise unsorted events and a later
   // request for a longer piece of the very same waveform.
   const strike = { ...note, voice: 17, hold: .25 };
@@ -77,6 +77,23 @@ test('a dense loop reuses only the same pitch, dynamic layer and note length', a
   ];
   const repeated = [ ...audible, ...Array(Score.maxLoopNotes).fill({ ...note, velocity: 0 }) ];
   assert.deepEqual(await mix(repeated, 1.2, .4), await mix(audible, 1.2, .4));
+});
+
+test('cached resampling is independent of which part of a recording arrived first', async () => {
+  // A sparse track longer than 12 s can share a waveform. Each interval
+  // below starts after the previous release, so addition order is immaterial.
+  const strikes = [
+    { ...note, voice: 17, time: .41, pan: 1, hold: 1.54 },
+    { ...note, voice: 17, time: 4, velocity: .73, hold: .25 },
+    { ...note, voice: 17, time: 6, pan: .3, hold: .02 },
+    { ...note, voice: 17, time: 8, velocity: .82, hold: .95 },
+    { ...note, voice: 17, time: 13.99, hold: .52 }
+  ];
+  const expected = await mix(strikes, 14, .5);
+  const croppedFirst = await mix([...strikes].reverse(), 14, .5);
+  assert.ok(croppedFirst.equals(expected), 'a cropped note must not trim later attacks');
+  assert.ok(expected.subarray(offset(1.02), offset(1.08)).some(Boolean));
+  assert.ok(expected.subarray(offset(8.68), offset(8.75)).some(Boolean));
 });
 
 // A narrow-band energy measurement on the stable part of the note.

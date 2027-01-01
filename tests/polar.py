@@ -23,6 +23,26 @@ HOLD = r"""(()=>{
   };
 })()"""
 
+# Only the live landscape opts into the GPU relief pass. A still must always
+# use the full CPU model, even in a browser with OffscreenCanvas and WebGL.
+RELIEF = r"""()=>{
+  const live=renderer.layers;
+  const still=new OrbitaAurora();
+  const fixed=still.bakeArgs([...renderer.size],true);
+  still.build(...fixed);
+  const delta={};
+  for(const key of ['far','near','left','right']){
+    const bytes=c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    const a=bytes(live[key]),b=bytes(still.layers[key]);
+    if(a.length!==b.length)throw Error('Mountain plate size changed');
+    let sum=0;
+    for(let i=0;i<a.length;i++)sum+=Math.abs(a[i]-b[i]);
+    delta[key]=sum/a.length;
+  }
+  still.dispose();
+  return {fast:jobs.find(j=>j.stopped)?.size[3],print:fixed.length,delta};
+}"""
+
 INSPECT = r"""name=>{
   const View={aurora:OrbitaAurora,horizon:OrbitaHorizon,galaxy:OrbitaGalaxy}[name];
   const draw=View.prototype.draw,build=View.prototype.build;
@@ -83,7 +103,8 @@ def visit(browser,scene,errors):
         page.add_init_script(HOLD)
         page.on('pageerror',lambda e: errors.append(str(e)))
         page.on('console',lambda m:errors.append(m.text[:330]) if m.type=='error' or
-                'GL_INVALID' in m.text or 'Using the software' in m.text or 'Using the Canvas' in m.text else None)
+                'GL_INVALID' in m.text or 'Using 2D terrain' in m.text or 'Using the software' in m.text
+                or 'Using the Canvas' in m.text else None)
         page.goto((root/'index.html').as_uri()+'?audio=live&auto=off&scene='+scene+'#night')
         page.evaluate('document.fonts.ready')
         eventually(page,"""()=>{
@@ -97,7 +118,12 @@ def visit(browser,scene,errors):
         print(scene,values,flush=True)
         assert values['motion']>2 and values['pan']>1,values
         assert values['voice']>.035 and values['calm']<.1,values
-        if scene=='aurora':assert values['water']>2
+        if scene=='aurora':
+            assert values['water']>2
+            relief=page.evaluate(RELIEF)
+            print('relief',relief,flush=True)
+            assert relief['fast'] and relief['print']==3,relief
+            assert max(relief['delta'].values())<.4,relief
         assert not values['natives'] and values['done'],values
         if scene!='aurora':
             page.set_viewport_size(dict(width=428,height=720))

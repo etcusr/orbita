@@ -1,6 +1,6 @@
 /* A glacial valley in moonlight. The four transparent plates share a waterline.
    The function is also the constructor passed to the scenery worker. */
-function OrbitaFjord(w,h) {
+function OrbitaFjord(w,h,accelerate) {
   'use strict';
   const {min,max,abs,round,sqrt,floor,sin,cos,exp,ceil,PI}=Math;
   const sat=a=>a<0?0:a>1?1:a;
@@ -26,6 +26,134 @@ function OrbitaFjord(w,h) {
     const c=a+s*(arr[(n+1)&65535]-a);
     return c+t*(b+s*(arr[(n+180)&65535]-b)-c);
   }
+  // Bake just the two relief maps in the terrain worker. CPU shading keeps
+  // the occlusion order of the snow, shoreline, houses and trees intact.
+  function relief() {
+    if(typeof document!=='undefined'||typeof OffscreenCanvas!=='function')return;
+    if(!new Uint8Array(new Uint16Array([1]).buffer)[0])return;
+    let gl,p,buffer;
+    const textures=[],shaders=[];
+    function dispose(){
+      if(!gl||gl.isContextLost())return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.useProgram(null);
+      if(buffer)gl.deleteFramebuffer(buffer);
+      for(const tex of textures)gl.deleteTexture(tex);
+      if(p)gl.deleteProgram(p);
+      for(const shader of shaders)gl.deleteShader(shader);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }
+    try{
+      gl=new OffscreenCanvas(1,1).getContext('webgl2',{alpha:false,antialias:false,
+        depth:false,stencil:false,failIfMajorPerformanceCaveat:true});
+      if(!gl)return;
+      const ext=gl.getExtension('WEBGL_debug_renderer_info');
+      if(ext&&/swiftshader|llvmpipe/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))){
+        dispose();return;
+      }
+      p=gl.createProgram();
+      function compile(type,src) {
+        const shader=gl.createShader(type);
+        shaders.push(shader);
+        gl.shaderSource(shader,src);gl.compileShader(shader);
+        gl.attachShader(p,shader);
+      }
+      compile(gl.VERTEX_SHADER,`#version 300 es
+        void main(){
+          gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
+        }`);
+      compile(gl.FRAGMENT_SHADER,`#version 300 es
+        precision highp float;
+        precision highp int;
+        precision highp sampler2D;
+        uniform sampler2D lattice,curve;
+        uniform vec4 world,params;
+        out vec4 result;
+        float sampleAt(int k){return texelFetch(lattice,ivec2(k&255,(k>>8)&255),0).r;}
+        float ease(float x){return x*x*(3.-2.*x);}
+        float field(float x,float z){
+          int n=int(floor(x))+179*int(floor(z));
+          float s=ease(fract(x)),t=ease(fract(z));
+          return mix(mix(sampleAt(n),sampleAt(n+1),s),mix(sampleAt(n+179),sampleAt(n+180),s),t);
+        }
+        vec4 row(int i){return texelFetch(curve,ivec2(i,0),0);}
+        float ridge(vec2 ij){
+          float t=ij.y/params.y,z=t*(params.w>0.?1.:1.04),taper=(1.-t)*(1.-.26*t);
+          float rib=(1.-t)*(.26+1.57*smoothstep(0.,.29,t));
+          vec4 data=row(int(ij.x));
+          float u=ij.x/world.x-.2,x=(u+t*data.y)*params.x,off=params.z;
+          float arc=field(7.*x,2.1*z+off+1.)*.022+field(21.*x,5.*z+off)*.009;
+          float s=x+.61*arc+.0027*field(64.*x,12.*z+off+4.);
+          float q=clamp(ij.x+(data.y+arc)*t*world.x,0.,world.z+.999);
+          int k=int(floor(q));
+          float y=mix(row(k).x,row(k+1).x,fract(q));
+          float block=(.40-abs(field(s*18.+off,z*2.7+off)))*.064+
+            (.39-abs(field(s*39.+off,z*5.7+off+11.)))*.033+
+            (.335-abs(field(s*89.,z*12.+off+8.)))*.014+
+            field(s*185.+off,z*17.+off)*.0042+field(s*386.,z*39.+off)*.002+
+            field(s*739.,z*111.+off)*.00087;
+          float level=y*taper+data.z*rib*block+data.w*t*(1.-t)*2.1;
+          return clamp(level,0.,.346)*world.y;
+        }
+        float granite(vec2 ij){
+          float t=(ij.x-1.)/params.x,v=(ij.y-1.-world.w)/params.x,area=params.z;
+          float s=t+v*.28+.011*field(t*29.,v*18.)+.002*field(t*111.,v*98.+area);
+          float z=v-.24*t+.009*field(t*15.,34.*v+area)+.0018*field(t*131.,v*69.);
+          float fault=abs(field(s*13.,z*8.+area)),shards=abs(field(s*27.,z*30.+2.));
+          float cracks=abs(field(s*85.,z*46.+area)),veins=field(134.*s,233.*z);
+          float stripe=field(48.*s,119.*z+area),blade=abs(field(s*219.,z*92.));
+          float relief=.042*fault+.021*shards+.0072*cracks+.0022*blade+
+            .004*smoothstep(-.3,.32,stripe)+.0015*stripe+.0011*veins+.00061*field(s*527.,402.*z);
+          return params.x*relief;
+        }
+        void main(){
+          vec2 pos=gl_FragCoord.xy-.5;
+          float z=params.y>0.?ridge(pos):granite(pos);
+          // Transfer floating-point height through a core RGBA8 target
+          // so older drivers need no float framebuffer extension.
+          uint v=floatBitsToUint(z);
+          result=vec4(uvec4(v,v>>8,v>>16,v>>24)&255u)/255.;
+        }`);
+      gl.linkProgram(p);
+      buffer=gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+      gl.disable(gl.DITHER);
+      for(let i=0;i<3;i++){
+        const tex=gl.createTexture();
+        textures.push(tex);
+        gl.activeTexture(gl.TEXTURE0+i);
+        gl.bindTexture(gl.TEXTURE_2D,tex);
+        for(const tag of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,tag,gl.NEAREST);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.R32F,256,256,0,gl.RED,gl.FLOAT,arr);
+      if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+      gl.useProgram(p);
+      const loc=key=>gl.getUniformLocation(p,key);
+      gl.uniform1i(loc('lattice'),0);
+      gl.uniform1i(loc('curve'),1);
+      const params=loc('params'),world=loc('world');
+      function draw(width,height,out,values,profile){
+        if(profile){
+          gl.activeTexture(gl.TEXTURE1);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,width,1,0,gl.RGBA,gl.FLOAT,profile);
+        }
+        gl.activeTexture(gl.TEXTURE2);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,textures[2],0);
+        gl.uniform4f(world,w,h,width-2,water);gl.uniform4fv(params,values);
+        gl.viewport(0,0,width,height);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+        gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(out.buffer,out.byteOffset,out.byteLength));
+        if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Missing relief');
+      }
+      return {draw,dispose};
+    } catch(error) {
+      dispose();
+      console.warn('Using 2D terrain',error);
+    }
+  }
+
   function profile(a,x) {
     let i=2;
     while(i<a.length-2&&x>a[i])i+=2;
@@ -76,7 +204,14 @@ function OrbitaFjord(w,h) {
     }
     const heights=new Float32Array((W+2)*(layers+3));
     const pitch=W+2;
-    for(let j=0;j<=layers;j++) {
+    if(gpu){
+      const shapeMap=new Float32Array(pitch*4);
+      for(let x=0;x<pitch;x++){
+        shapeMap[x*4]=shape[x];shapeMap[x*4+1]=drift[x];
+        shapeMap[x*4+2]=area[x];shapeMap[x*4+3]=shelf[x];
+      }
+      gpu.draw(pitch,layers+1,heights.subarray(pitch,pitch*(layers+2)),[model,layers,off,near?1:0],shapeMap);
+    }else for(let j=0;j<=layers;j++) {
       const t=j/layers,z=t*(near?1:1.04),taper=(1-t)*(1-.26*t);
       const rib=(1-t)*(.26+1.57*ramp(0,.29,t));
       const base=(j+1)*pitch;
@@ -215,7 +350,6 @@ function OrbitaFjord(w,h) {
     ctx.restore();
     return image;
   }
-  const far=range(false),near=range(true);
   function polygon(g,color,pt) {
     g.beginPath();g.moveTo(pt[0],pt[1]);
     for(let i=2;i<pt.length;i+=2)g.lineTo(pt[i],pt[i+1]);
@@ -416,7 +550,6 @@ function OrbitaFjord(w,h) {
       lantern(g,index,water-z,L*(.031+.055*r()),.38+r()*.51);
     }
   }
-  inlet(near);
   // Norway spruce. Hanging tips grow in staggered whorls. Snow clings only
   // to the upper side of a bough, leaving gaps in the crown.
   function spruce(g,x,y,height,r,lit) {
@@ -513,7 +646,8 @@ function OrbitaFjord(w,h) {
     }
     // A second relief, this time viewed face on. Warp the two families of
     // granite fractures together before taking their lighting gradients.
-    for(let x=-1;x<=W;x++){
+    if(gpu)gpu.draw(pitch,H+2,height,[side,-1,area,0]);
+    else for(let x=-1;x<=W;x++){
       const i=min(W-1,max(0,x)),t=x/side;
       if(x/w-.25>end+.01)break;
       const prev=max(0,i-1),next=min(W-1,i+1);
@@ -607,6 +741,15 @@ function OrbitaFjord(w,h) {
     }
     return image;
   }
-  return {far,near,left:crag(true),right:crag(false)};
+  const gpu=accelerate?relief():null;
+  try {
+    const far=range(false),near=range(true);
+    inlet(near);
+    return {far,near,left:crag(true),right:crag(false)};
+  } catch(error) {
+    if(!gpu)throw error;
+    console.warn('Using 2D terrain',error);
+  } finally {gpu?.dispose();}
+  return OrbitaFjord(w,h);
 }
 window.OrbitaFjord=OrbitaFjord;

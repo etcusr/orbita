@@ -21,68 +21,96 @@
     tag(0,'RIFF');int(4,bytes.byteLength-8);tag(8,'WAVE');tag(12,'fmt ');int(16,16);
     word(20,1);word(22,2);int(24,rate);int(28,4*rate);word(32,4);word(34,16);
     tag(36,'data');int(40,4*size);
-    const left=new Float32Array(size),right=new Float32Array(size);
-    // A dense four-beat loop may unfold into 35,840 strikes. Only such
-    // repeated scores need a note cache. 64 s of mono Float64 fit in 11 MiB.
-    const stems=new Map();
-    let budget=events.length>S.maxLoopNotes?64*rate:0;
+
+    // One PCM16 stereo frame and one Float32 channel both occupy four
+    // bytes. Read the right channel before replacing it with the output.
+    const left=new Float32Array(size),right=new Float32Array(bytes,44);
+    // Cache the interpolated waveform before the envelope, so different
+    // note lengths share it. A Float32 store rounds like Math.fround.
+    // The scratch buffer and cache fit in the saved channel (max 64 s).
+    // Dense loops retain the old 64 s Float64 allowance of 11 MiB.
+    const stems=new Map(),limit=Math.min(size,12*rate);
+    let budget=(events.length>S.maxLoopNotes?128*rate:Math.min(size,64*rate))-limit;
+    const scratch=new Float32Array(limit);
+
+    function resample(wave,samples,ratio,start,last){
+      for(let j=start;j<last;j++){
+        const at=j*ratio,i=at|0;
+        wave[j]=samples[i]+(samples[i+1]-samples[i])*(at-i);
+      }
+    }
+    function add(L,R,mono,l,r,last,gate,damp){
+      const sustain=Math.min(last,gate);
+      let j=0,weight=1;
+      for(;j<sustain;j++){
+        const x=mono[j];
+        L[j]+=l*x;
+        R[j]+=r*x;
+      }
+      for(;j<last;j++){
+        weight*=damp;
+        const x=mono[j]*weight;
+        L[j]+=l*x;
+        R[j]+=r*x;
+      }
+    }
     for(const ev of events) {
       if(!(ev.velocity>0&&ev.time>=0&&ev.time<seconds)) continue;
       const {gain,pan,samples,rate:original,hold,release}=OrbitaAudio.sample(ev);
       const begin=Math.round(ev.time*rate),ratio=original/rate;
-      // Resample only the audible part, up to the note release.
-      const length=Math.min(Math.floor((samples.length-1)/ratio),rate*12);
+      const length=Math.min(Math.floor((samples.length-1)/ratio),limit);
       const gate=Math.round(hold*rate);
       const last=Math.min(size-begin,length,gate+Math.round(7*release*rate));
+      if(last<=0) continue;
       const damp=Math.exp(-1/(release*rate));
       const l=gain*Math.cos((pan+1)*tau/8),r=gain*Math.sin((pan+1)*tau/8);
       const key=ev.voice*256+ev.midi+(ev.velocity>=.68&&ev.voice>=16?128:0);
-      const old=stems.get(key);
-      if(old?.gate===gate&&old.mono.length>=last){
-        const {mono}=old;
-        for(let j=0;j<last;j++){
-          left[begin+j]+=l*mono[j];
-          right[begin+j]+=r*mono[j];
-        }
-        continue;
+      let mono=stems.get(key);
+      if(!mono||last>mono.length){
+        const keep=!mono&&last<=budget;
+        const wave=keep?new Float32Array(last):scratch;
+        // A longer strike can reuse even a cropped prefix.
+        if(mono)wave.set(mono);
+        resample(wave,samples,ratio,mono?.length||0,last);
+        if(keep){budget-=last;stems.set(key,wave);}
+        mono=wave;
       }
-      const mono=!old&&last>0&&last<=budget?new Float64Array(last):null;
-      if(mono){budget-=last;stems.set(key,{gate,mono});}
-      let weight=1;
-      for(let j=0;j<last;j++){
-        if(j>=gate) weight*=damp;
-        const at=j*ratio, i=at|0;
-        const x=Math.fround(samples[i]+(samples[i+1]-samples[i])*(at-i))*weight;
-        if(mono)mono[j]=x;
-        left[begin+j]+=l*x;
-        right[begin+j]+=r*x;
-      }
+      add(left.subarray(begin),right.subarray(begin),mono,l,r,last,gate,damp);
     }
+
     // Four unequal delay lines diffuse the room without a convolution bus.
-    const a=new Float32Array(1279),b=new Float32Array(1867);
-    const c=new Float32Array(2357),d=new Float32Array(2953);
-    const wet=clamp(space,0,1)*.39;
-    const tail=Math.min(.18*size,rate*.12);
-    let low=0,l=0,r=0,level=.36;
-    for(let i=0,k=44;i<size;i++,k+=4){
-      const x=left[i],y=right[i];
-      const p=i%a.length,q=i%b.length,u=i%c.length,v=i%d.length;
-      const aa=a[p],bb=b[q],cc=c[u],dd=d[v];
-      const sum=(x+y)*.5;
-      low+=.032*(sum-low);
-      const input=sum-low;
-      a[p]=input+.28*(aa-bb+cc-dd);
-      b[q]=input+.26*(aa+bb-cc-dd);
-      c[u]=input+.27*(aa-bb-cc+dd);
-      d[v]=input+.24*(aa+bb+cc+dd);
-      l+=.54*(aa+cc-l);
-      r+=.54*(bb+dd-r);
-      const vl=x+wet*l,vr=y+wet*r;
-      level=Math.max(.31,Math.abs(vl),Math.abs(vr),level*.99981);
-      const gain=Math.min(1,(size-1-i)/tail)*29500/(.14+level);
-      dv.setInt16(k,vl*gain,true);
-      dv.setInt16(k+2,vr*gain,true);
+    function finish(left,right,size,space,dv){
+      const A=1279,B=1867,C=2357,D=2953;
+      const a=new Float32Array(A),b=new Float32Array(B),c=new Float32Array(C),d=new Float32Array(D);
+      const wet=clamp(space,0,1)*.39;
+      const tail=Math.min(.18*size,rate*.12),fade=size-1-tail;
+      let low=0,l=0,r=0,level=.36;
+      for(let i=0;i<size;i++){
+        const x=left[i],y=right[i];
+        const p=i%A,q=i%B,u=i%C,v=i%D;
+        const aa=a[p],bb=b[q],cc=c[u],dd=d[v];
+        const sum=(x+y)*.5;
+        low+=.032*(sum-low);
+        const input=sum-low,plus=aa+bb,minus=aa-bb;
+        a[p]=input+.28*(minus+cc-dd);
+        b[q]=input+.26*(plus-cc-dd);
+        c[u]=input+.27*(minus-cc+dd);
+        d[v]=input+.24*(plus+cc+dd);
+        l+=.54*(aa+cc-l);
+        r+=.54*(bb+dd-r);
+        const vl=x+wet*l,vr=y+wet*r;
+        level*=.99981;
+        if(level<.31)level=.31;
+        if(vl>level)level=vl;
+        else if(vl<-level)level=-vl;
+        if(vr>level)level=vr;
+        else if(vr<-level)level=-vr;
+        const gain=(i<=fade?29500:(size-1-i)/tail*29500)/(.14+level);
+        // One little-endian write packs both signed PCM16 channels.
+        dv.setUint32(44+i*4,((vl*gain)&0xffff)|((vr*gain)<<16),true);
+      }
     }
+    finish(left,right,size,space,dv);
     return new Blob([bytes],{type:'audio/wav'});
   }
 
